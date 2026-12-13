@@ -292,7 +292,7 @@ describe('Chat E2EE wiring', () => {
     it('preserves <fallback for="urn:xmpp:reply:0"> when OOB fallback is removed', async () => {
       // Removing the OOB fallback must be surgical — unrelated fallbacks (e.g. reply
       // quote for legacy clients) must not be collateral damage.
-      await chat.sendMessage('bob@example.com', 'Nice photo!', { replyTo: { id: 'orig-msg-id', to: 'bob@example.com', fallback: { author: 'Bob', body: 'seen this?' } }, attachment: {
+      await chat.sendMessage('bob@example.com', 'Nice photo!', { replyTo: { message: { type: 'chat', id: 'orig-msg-id', stanzaId: undefined, originId: undefined, conversationId: 'bob@example.com', timestamp: new Date(0), from: 'bob@example.com', body: 'seen this?', isOutgoing: false } }, attachment: {
           url: 'https://upload.example.com/reply.bin',
           name: 'reply.jpg',
           mediaType: 'image/jpeg',
@@ -375,12 +375,13 @@ describe('Chat E2EE wiring', () => {
       expect(captured).toHaveLength(0)
     })
 
-    it('blocks the send (no plaintext) when a selected plugin throws pin-mismatch', async () => {
+    it('blocks the send (no plaintext) when the contact\'s only key waits for a decision', async () => {
       // A plugin is registered (dummy), so encryptOutbound reaches encrypt().
-      // Simulate the OpenPGP pin-mismatch failure: encryption was expected for
-      // this peer, so the message must NOT fall back to cleartext.
+      // Simulate OpenPGP refusing a verified contact's new key until the user
+      // approves it: encryption was expected for this peer, so the message
+      // must NOT fall back to cleartext.
       vi.spyOn(manager, 'encryptOutbound').mockRejectedValue(
-        new E2EEPluginError('permanent', 'pin-mismatch', 'fingerprint changed'),
+        new E2EEPluginError('permanent', 'peer-keys-awaiting-decision', 'every key of bob@example.com waits for a decision'),
       )
 
       await expect(chat.sendMessage('bob@example.com', 'secret')).rejects.toBeInstanceOf(
@@ -1364,7 +1365,7 @@ describe('Chat E2EE wiring', () => {
       // selected plugin failing mid-encrypt must block the retry, never fall
       // back to resending the body in cleartext.
       vi.spyOn(manager, 'encryptOutbound').mockRejectedValue(
-        new E2EEPluginError('permanent', 'pin-mismatch', 'fingerprint changed'),
+        new E2EEPluginError('permanent', 'peer-keys-awaiting-decision', 'every key waits for a decision'),
       )
 
       await expect(
@@ -1452,7 +1453,7 @@ describe('Chat E2EE wiring', () => {
       // failing mid-encrypt must block the edit, never push the corrected
       // body to the server in cleartext.
       vi.spyOn(manager, 'encryptOutbound').mockRejectedValue(
-        new E2EEPluginError('permanent', 'pin-mismatch', 'fingerprint changed'),
+        new E2EEPluginError('permanent', 'peer-keys-awaiting-decision', 'every key waits for a decision'),
       )
 
       await expect(
@@ -2062,9 +2063,8 @@ describe('Chat E2EE wiring', () => {
 
   describe('reply-quote leak protection (cleartext reply to an encrypted message)', () => {
     const encryptedReply = {
-      id: 'orig',
-      to: 'bob@example.com',
-      fallback: { author: 'Bob', body: 'the code is 4471', fromEncrypted: true },
+      message: { type: 'chat' as const, id: 'orig', stanzaId: undefined, originId: undefined, conversationId: 'bob@example.com', timestamp: new Date(0), from: 'bob@example.com', body: 'the code is 4471', isOutgoing: false,
+        securityContext: { protocolId: 'openpgp', trust: 'verified' as const } },
     }
 
     it('strips the quote from the outer body when the reply is sent in CLEARTEXT', async () => {
@@ -2087,7 +2087,7 @@ describe('Chat E2EE wiring', () => {
       const body = sent.getChild('body')?.text() ?? ''
       // The decrypted quote must NOT appear in the cleartext body.
       expect(body).not.toContain('4471')
-      expect(body).not.toContain('> Bob wrote:')
+      expect(body).not.toContain('> bob@example.com wrote:')
       expect(body).toBe('sure thing')
 
       // The reply fallback marker is dropped (its [0, end) region no longer exists)…
@@ -2138,22 +2138,35 @@ describe('Chat E2EE wiring', () => {
       const plainChat = new Chat(deps, new MAM(deps))
 
       await plainChat.sendMessage('bob@example.com', 'sure thing', {
-        replyTo: {
-          id: 'orig',
-          to: 'bob@example.com',
-          fallback: { author: 'Bob', body: 'hello there' }, // fromEncrypted omitted → false
-        },
+        // No securityContext: the quoted message arrived in the clear.
+        replyTo: { message: { type: 'chat', id: 'orig', stanzaId: undefined, originId: undefined, conversationId: 'bob@example.com', timestamp: new Date(0), from: 'bob@example.com', body: 'hello there', isOutgoing: false } },
       })
 
       const sent = captured[0]
       const body = sent.getChild('body')?.text() ?? ''
       // The quote is preserved exactly as today.
-      expect(body).toContain('> Bob wrote:')
+      expect(body).toContain('> bob@example.com wrote:')
       expect(body).toContain('hello there')
       const replyFallback = sent
         .getChildren('fallback', 'urn:xmpp:fallback:0')
         .find((el) => el.attrs?.for === 'urn:xmpp:reply:0')
       expect(replyFallback).toBeDefined()
+    })
+
+    it('refuses to retry a file that first went out encrypted when encryption no longer applies', async () => {
+      const emptyManager = new E2EEManager({
+        storage: new InMemoryStorageBackend(),
+        xmpp: stubXmppPrimitives(async () => {}),
+        account: { jid: 'me@example.com' },
+      })
+      const { deps } = makeDeps({ jid: 'me@example.com', manager: emptyManager, captureStanza: (el) => captured.push(el) })
+      const plainChat = new Chat(deps, new MAM(deps))
+      const attachment = { url: 'https://upload.example.com/file.bin', name: 'file.bin', mediaType: 'application/octet-stream' }
+      await expect(plainChat.resendMessage('bob@example.com', '', 'm1', attachment, undefined, undefined, true))
+        .rejects.toBeInstanceOf(E2EEEncryptionRequiredError)
+      expect(captured).toHaveLength(0)
+      await plainChat.resendMessage('bob@example.com', '', 'm2', attachment)
+      expect(captured).toHaveLength(1)
     })
 
     it('shifts OOB fallback offsets when a cleartext reply to an encrypted message carries an attachment', async () => {
@@ -2170,13 +2183,13 @@ describe('Chat E2EE wiring', () => {
       const plainChat = new Chat(deps, new MAM(deps))
 
       const attachmentUrl = 'https://upload.example.com/file.bin'
-      await plainChat.sendMessage('bob@example.com', 'sure thing', { replyTo: { id: 'orig', to: 'bob@example.com', fallback: { author: 'Bob', body: 'the code is 4471', fromEncrypted: true } }, attachment: { url: attachmentUrl, name: 'file.bin', mediaType: 'application/octet-stream' } })
+      await plainChat.sendMessage('bob@example.com', 'sure thing', { replyTo: { message: { type: 'chat', id: 'orig', stanzaId: undefined, originId: undefined, conversationId: 'bob@example.com', timestamp: new Date(0), from: 'bob@example.com', body: 'the code is 4471', isOutgoing: false, securityContext: { protocolId: 'openpgp', trust: 'verified' } } }, attachment: { url: attachmentUrl, name: 'file.bin', mediaType: 'application/octet-stream' } })
 
       const sent = captured[0]
       const body = sent.getChild('body')?.text() ?? ''
       // Quote stripped, but caption and URL preserved.
       expect(body).not.toContain('4471')
-      expect(body).not.toContain('> Bob wrote:')
+      expect(body).not.toContain('> bob@example.com wrote:')
       expect(body).toContain('sure thing')
       expect(body).toContain(attachmentUrl)
 

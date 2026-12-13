@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Es mostren {{shown}} de {{total}}. Escriu més per concretar",
         "cancel": "Cancel·la",
         "save": "Desa",
         "saving": "Desant...",
@@ -22,6 +23,29 @@
         "dismiss": "Descarta"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Introduïu l’empremta SHA-256 que us ha donat l’administrador del servidor, no la que es mostra aquí.",
+            "administratorFingerprint": "Empremta de l’administrador del servidor",
+            "review": "Revisa el certificat",
+            "intro": "Fluux no ha pogut comprovar qui ha emès aquest certificat. Si l'administrador del servidor us ha donat la seva empremta SHA-256, podeu comprovar-la a continuació. La contrasenya només s'envia després que confieu en el certificat i es comprovi la connexió.",
+            "account": "Compte",
+            "domain": "Servidor",
+            "address": "Adreça",
+            "validity": "Vàlid del {{from}} al {{to}}",
+            "fingerprint": "Empremta SHA-256",
+            "paste": "Empremta de l'administrador del servidor (opcional)",
+            "risk": "Si deixeu això buit, confieu en el certificat mostrat sense comprovar-lo. Qualsevol persona capaç d'interceptar aquesta connexió podria presentar un certificat diferent.",
+            "mismatch": "L'empremta no coincideix.",
+            "trust": "Confia-hi i torna-ho a provar",
+            "cancel": "Cancel·la",
+            "changedTitle": "El certificat ha canviat",
+            "trusted": "Certificat en què vau confiar",
+            "sent": "Certificat que ha enviat el servidor",
+            "forget": "Oblida el certificat",
+            "forgotten": "S'ha oblidat el certificat. El proper inici de sessió farà les comprovacions de certificat habituals.",
+            "notReviewable": "Aquest certificat ha caducat o s'ha emès per a un altre nom, de manera que no s'hi pot confiar.",
+            "failed": "No s'ha pogut completar aquest pas: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Connecta't al teu servidor XMPP",
         "jidLabel": "JID (Jabber ID)",
@@ -58,7 +82,8 @@
                 "expired": "El certificat del servidor ha caducat. Contacteu amb l'administrador del servidor. Si l'adreça és incorrecta, editeu el camp del servidor a continuació.",
                 "nameMismatch": "El certificat del servidor s'ha emès per a un nom d'amfitrió diferent. Comproveu l'adreça del servidor a continuació o contacteu amb l'administrador.",
                 "untrusted": "El certificat del servidor és autofirmat o emès per una autoritat desconeguda, de manera que no es pot confiar. Comproveu l'adreça del servidor o contacteu amb l'administrador.",
-                "generic": "No s'ha pogut verificar el certificat de seguretat del servidor. Comproveu l'adreça del servidor a continuació o contacteu amb l'administrador."
+                "generic": "No s'ha pogut verificar el certificat de seguretat del servidor. Comproveu l'adreça del servidor a continuació o contacteu amb l'administrador.",
+                "changed": "El servidor ha enviat un certificat diferent del que vau confiar per a aquest compte, de manera que s'ha aturat l'inici de sessió. Consulteu l'administrador del servidor abans de confiar en el nou."
             }
         },
         "advancedMode": "Mode avançat"
@@ -77,7 +102,8 @@
         "viewProfile": "Veure perfil",
         "resizeHint": "Arrossega per redimensionar, doble clic per reiniciar",
         "dismiss": "Descarta",
-        "search": "Cerca"
+        "search": "Cerca",
+        "saved": "Desats"
     },
     "newMessage": {
         "title": "Missatge nou",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Què fas ara?",
         "active": "Actiu",
         "activeNow": "Actiu ara",
-        "idle": "Inactiu",
+        "idleMinutes": "Inactiu {{count}}m",
+        "idleHours": "Inactiu {{count}}h",
+        "idleDays": "Inactiu {{count}}d",
         "lastSeen": "Vist per última vegada {{time}}",
         "justNow": "ara mateix",
         "minutesAgo": "fa {{count}}m",
@@ -133,6 +161,7 @@
         "deleteConfirmMessage": "L'historial de missatges s'eliminarà permanentment.",
         "draft": "Esborrany",
         "messageRequestPreview": "Sol·licitud de missatge",
+        "messageRequestCapNotice": "Es mostren els {{limit}} missatges més recents. La resta passa al xat quan acceptes.",
         "messageRequestsHeading": "Sol·licituds de missatge"
     },
     "contacts": {
@@ -144,6 +173,7 @@
         "rename": "Reanomena",
         "removeContact": "Elimina contacte",
         "removeFromRoster": "Elimina dels meus contactes",
+        "removeFromSelection": "Treu {{name}} de la selecció",
         "addContact": "Afegeix un contacte",
         "renameContact": "Reanomena el contacte",
         "displayName": "Nom visible",
@@ -162,6 +192,7 @@
         "contact": "Contacte",
         "startConversation": "Inicia una conversa",
         "addToContacts": "Afegir als Contactes",
+        "copyAddress": "Copia l'adreça",
         "connectedDevices": "Dispositius connectats",
         "about": "Sobre",
         "groups": "Grups",
@@ -174,7 +205,7 @@
         "manage": "Gestiona",
         "searchContacts": "Cerca contactes...",
         "addMoreContacts": "Afegeix més contactes...",
-        "keyboardHint": "Tab/↑↓ per navegar, Enter per seleccionar",
+        "keyboardHint": "Tab/↑↓ per navegar, Enter per seleccionar, Esc per tancar",
         "noContactsFound": "No s'han trobat contactes",
         "pressEnterToAdd": "Prem Enter per afegir",
         "blockUser": "Bloquejar usuari",
@@ -203,7 +234,38 @@
             "glanceEncrypted": "Xifrat, no verificat",
             "glanceNotEncrypted": "No xifrat",
             "glanceDisabled": "Xifratge desactivat",
-            "glanceLocked": "Xifrat, bloquejat"
+            "glanceLocked": "Xifrat, bloquejat",
+            "methodInUse": "En ús",
+            "receivesMessages": "Rep els vostres missatges",
+            "receivesNoMessages": "No rep els vostres missatges",
+            "wouldReceiveMessages": "Rebria amb aquest mètode",
+            "listErrorTitle": "No s'han pogut carregar les claus",
+            "listErrorDescription": "No s'han pogut llegir les claus d'aquest contacte. Torneu-ho a provar.",
+            "tryAgain": "Torna-ho a provar",
+            "needsDecisionTitle": "Esperant la vostra decisió",
+            "needsDecisionDescription": "Els missatges a aquest contacte no es poden xifrar fins que decidiu sobre una clau.",
+            "trustPendingTitle": "Esperant les vostres decisions de confiança anteriors",
+            "trustPendingDescription": "Els missatges a aquest contacte no es poden xifrar fins que aquest dispositiu no tingui les vostres decisions de confiança d'una versió anterior o dels vostres altres dispositius. Es torna a provar automàticament.",
+            "distrustedTitle": "Cap clau de confiança",
+            "distrustedDescription": "No es poden enviar missatges a aquest contacte fins que confieu en una de les seves claus.",
+            "receivesWhenUnlocked": "Rebrà els vostres missatges un cop desbloquegeu",
+            "keyTrust": {
+                "verified": "Verificat",
+                "introduced": "Introduït",
+                "tofu": "De confiança, no verificat",
+                "unknown": "Esperant la vostra decisió",
+                "untrusted": "No és de confiança"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "esperant la vostra decisió",
+                "distrusted": "no hi confieu",
+                "no-key": "el contacte ja no el publica",
+                "invalid-key": "certificat no vàlid",
+                "over-limit": "massa dispositius, aquest s'omet",
+                "trust-pending": "esperant les vostres decisions de confiança d'una versió anterior o dels vostres altres dispositius"
+            },
+            "trustButton": "Confia en aquesta clau",
+            "distrustButton": "No confiïs en aquesta clau"
         },
         "actionsMenu": "Més accions",
         "requestsHeading": "Sol·licituds"
@@ -249,6 +311,7 @@
         "nicknamePlaceholder": "El teu nom visible a la sala",
         "pleaseEnterNickname": "Introdueix un sobrenom",
         "failedToSaveBookmark": "No s'ha pogut desar el marcador",
+        "failedToRemoveBookmark": "No s'ha pogut eliminar el marcador",
         "autoJoinLabel": "Unió automàtica",
         "autoJoinDescription": "Uneix-te automàticament a aquesta sala en connectar",
         "joinRoomTitle": "Uneix-te a una sala",
@@ -284,6 +347,7 @@
         "allMessages": "Tots els missatges",
         "thisSessionOnly": "Només aquesta sessió",
         "alwaysSavedToBookmark": "Sempre (desat al marcador)",
+        "notificationsOff": "Desactivades",
         "showMembers": "Mostra els membres",
         "hideMembers": "Amaga els membres",
         "members": "Membres",
@@ -387,6 +451,7 @@
         "invitingTo": "Convida contactes a {{room}}",
         "selectContacts": "Selecciona contactes",
         "searchContactsToInvite": "Cerca contactes per convidar...",
+        "alreadyInRoom": "Ja és a la sala",
         "inviteReason": "Motiu (opcional)",
         "inviteReasonPlaceholder": "Per què els convides?",
         "inviteError": "No s'han pogut enviar les invitacions",
@@ -415,6 +480,95 @@
         "destroyRoomConfirm": "Això destruirà la sala permanentment i eliminarà tots els membres. Aquesta acció no es pot desfer.",
         "destroyRoomError": "Error en destruir la sala.",
         "dangerZone": "Zona de Perill",
+        "settings": {
+            "sectionsLabel": "Seccions de la configuració de la sala",
+            "unsaved": "Canvis sense desar",
+            "footer": "La configuració de la sala s'aplica a tothom un cop desada. Les notificacions només t'afecten a tu i s'apliquen immediatament.",
+            "currentTopic": "Tema actual",
+            "noTopic": "Sense tema",
+            "topicHint": "Es mostra sota el nom de la sala a la capçalera. Si el canvies, es publica un avís a la sala.",
+            "membersDesc": "Concedeix o retira la pertinença, nomena administradors i bloqueja adreces.",
+            "bulkModerationDesc": "Elimina molts missatges alhora.",
+            "destroyTitle": "Destrueix aquesta sala",
+            "sections": {
+                "general": {
+                    "label": "General",
+                    "description": "Nom, descripció i tema visibles per a tothom."
+                },
+                "notifications": {
+                    "label": "Notificacions",
+                    "description": "Només t'afecta a tu i s'aplica immediatament."
+                },
+                "access": {
+                    "label": "Accés i privadesa",
+                    "description": "Qui pot trobar la sala i entrar-hi, i què hi pot veure."
+                },
+                "permissions": {
+                    "label": "Permisos",
+                    "description": "Què poden fer els participants."
+                },
+                "moderation": {
+                    "label": "Moderació",
+                    "description": "Veu, visitants i les persones que gestionen la sala."
+                },
+                "advanced": {
+                    "label": "Historial i opcions avançades",
+                    "description": "Arxivament i opcions pròpies del servidor."
+                },
+                "danger": {
+                    "label": "Zona de perill",
+                    "description": "Accions irreversibles."
+                }
+            },
+            "groups": {
+                "identity": "Identitat",
+                "notifyMe": "Avisa'm de",
+                "visibility": "Visibilitat",
+                "joining": "Entrada",
+                "participantsCan": "Els participants poden",
+                "privateMessages": "Missatges privats",
+                "memberList": "Llista de membres",
+                "voice": "Veu",
+                "visitors": "Visitants",
+                "people": "Persones",
+                "history": "Historial",
+                "features": "Funcions",
+                "other": "Altres opcions del servidor"
+            },
+            "fields": {
+                "roomName": "Nom de la sala",
+                "roomDesc": "Descripció",
+                "lang": "Idioma",
+                "publicRoom": "Mostra al directori públic",
+                "persistentRoom": "Conserva la sala quan és buida",
+                "publicList": "Tothom pot veure qui hi ha a la sala",
+                "whois": "Adreces reals visibles per a",
+                "membersOnly": "Només membres",
+                "passwordProtected": "Demana una contrasenya",
+                "roomSecret": "Contrasenya",
+                "captchaProtected": "Demana un CAPTCHA",
+                "captchaWhitelist": "Omet el CAPTCHA per a aquestes adreces",
+                "maxUsers": "Nombre màxim de participants",
+                "allowSubscription": "Permet subscriure's sense entrar",
+                "changeSubject": "Canviar el tema",
+                "allowInvites": "Convidar altres persones",
+                "allowQueryUsers": "Consultar altres participants",
+                "allowPm": "Qui pot enviar missatges privats",
+                "allowPmFromVisitors": "Els visitants poden escriure a",
+                "getMemberList": "Qui pot obtenir la llista de membres",
+                "presenceBroadcast": "Anuncia les entrades i sortides de",
+                "moderatedRoom": "Sala moderada",
+                "membersByDefault": "Els usuaris nous tenen veu",
+                "allowVoiceRequests": "Els visitants poden demanar veu",
+                "voiceRequestMinInterval": "Segons entre sol·licituds de veu",
+                "allowVisitorStatus": "Els visitants poden definir un missatge d'estat",
+                "allowVisitorNickChange": "Els visitants poden canviar de sobrenom",
+                "mam": "Arxiva els missatges (MAM)",
+                "enableLogging": "Registre públic",
+                "enableHats": "Insígnies de rol (hats)",
+                "pubsub": "Node PubSub associat"
+            }
+        },
         "createRoom": "Crear Sala",
         "roomName": "Nom de la Sala",
         "roomNamePlaceholder": "p. ex., Xat d'Equip",
@@ -517,6 +671,26 @@
         "reply": "Respon",
         "copyMessage": "Copia el text",
         "replyQuoteHiddenEncrypted": "Cita amagada: l'original estava xifrat",
+        "forwardMessageLink": "Reenvia el missatge",
+        "forwardLinkOnly": "Envia el teu comentari, una còpia citada del missatge i un enllaç a l'original. Tothom a la destinació pot llegir la cita.",
+        "forwardQuotedCopy": "Còpia citada d'un missatge reenviat",
+        "forwardedCopyUnknownAuthor": "un remitent desconegut",
+        "forwardedFromLabel": "Reenviat de",
+        "forwardedCopyDirectChat": "Xat directe",
+        "forwardedCopyOpen": "Obre el missatge original",
+        "forwardedCopyUnknownSource": "una sala desconeguda",
+        "forwardedCopyDiffers": "La còpia reenviada difereix del missatge original",
+        "forwardedCopyClaimed": "Còpia enviada amb el reenviament:",
+        "forwardedOriginNotFound": "El missatge original no és al teu historial",
+        "forwardQuoteOnly": "Envia el teu comentari i una còpia citada del missatge. Tothom a la destinació pot llegir la cita.",
+        "forwardEncryptedOnly": "Aquest missatge és d'un xat xifrat, així que només es pot reenviar a un xat xifrat.",
+        "forwardDestination": "Xat o sala",
+        "forwardChoose": "Tria un xat o una sala",
+        "forwardUnavailable": "Destinació no disponible",
+        "forwardComment": "Comentari (opcional)",
+        "forwardSend": "Envia",
+        "forwardSending": "S'està enviant…",
+        "forwardFailed": "No s'ha pogut enviar el missatge. Es conserven la selecció i el comentari.",
         "forwardMessage": "Reenvia el missatge (properament)",
         "moreReactions": "Més reaccions",
         "reactions": "Reaccions",
@@ -540,14 +714,18 @@
         "scrollToBottom": "Desplaça't a baix",
         "edited": "(editat)",
         "originalMessage": "Original: {{body}}",
+        "originalMessageNotFound": "No s’ha trobat el missatge original",
         "messageWasEdited": "El missatge ha estat editat",
         "audioFile": "Fitxer d'àudio",
         "audio": "Àudio",
         "file": "Fitxer",
+        "fileTypeText": "Fitxer de text",
         "loadingPreview": "Carregant previsualització...",
         "previewUnavailable": "Previsualització no disponible",
         "truncated": "truncat",
         "messageDeleted": "Missatge eliminat",
+        "joinRoomToSeeMessage": "Uneix-te a la sala per veure el missatge",
+        "linkedMessagePreview": "Obre el missatge a la sala",
         "messageModerated": "Missatge eliminat per {{moderator}}",
         "deleteMessage": "Elimina el missatge",
         "deleteMessageConfirm": "Això eliminarà aquest missatge. Aquesta acció no es pot desfer.",
@@ -562,6 +740,22 @@
         "copyMessageLink": "Copia l’enllaç del missatge",
         "linkedMessageUnavailable": "Aquest missatge ja no està disponible",
         "linkedMessageLoadFailed": "No s’ha pogut carregar aquest missatge",
+        "jumpToDate": {
+            "title": "Ves a una data",
+            "date": "Data",
+            "go": "Ves-hi",
+            "searching": "Cercant...",
+            "today": "Avui",
+            "weekAgo": "Fa una setmana",
+            "monthAgo": "Fa un mes",
+            "yearAgo": "Fa un any",
+            "none": "No hi ha missatges el {{date}} ni després",
+            "failed": "No s'ha pogut accedir a l'arxiu de missatges. Torna-ho a provar quan estiguis en línia.",
+            "showingLater": "No hi ha missatges el {{date}}. Es mostra el {{shown}}.",
+            "invalid": "Tria un dia que no sigui en el futur.",
+            "fromPill": "{{date}}. Ves a una data",
+            "showingLatest": "No hi ha missatges el {{date}} ni després. Es mostra l'últim missatge."
+        },
         "copyLinkChoose": "Quin enllaç voleu copiar?",
         "openInBrowser": "Obrir al navegador",
         "saveImage": "Desar la imatge",
@@ -591,19 +785,34 @@
             "verifiedTooltip": "Clau OpenPGP verificada",
             "tofuNewTooltip": "Contacte nou. Verifiqueu l'empremta per a confiança plena",
             "unverifiedKeysetTooltip": "Aquest contacte té una clau nova que no s'ha verificat.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Xifratge en pausa",
+            "blockedTooltip": "La clau del contacte ha canviat. Resoleu-ho per reprendre el xifratge",
             "sendBlockedEncryptionRequired": "Missatge no enviat. El xifratge és obligatori per a aquesta conversa, però ara mateix no està disponible.",
             "sendBlockedKeyChanged": "Missatge no enviat. La clau de xifratge d'aquest contacte ha canviat. Reviseu el canvi de clau abans d'enviar.",
             "sendBlockedKeyLocked": "Missatge no enviat. Desbloquegeu la vostra clau de xifratge per enviar aquest missatge.",
             "sendBlockedKeyConflict": "Missatge no enviat. Resoleu el conflicte de la vostra clau de xifratge abans d'enviar.",
             "sendBlockedGeneric": "Missatge no enviat. El xifratge ha fallat.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Missatge no enviat. No confieu en cap clau d'aquest contacte. Confieu en una d'elles abans d'enviar.",
+            "sendBlockedTrustPending": "Missatge no enviat. Les claus d'aquest contacte esperen les vostres decisions de confiança d'una versió anterior o dels vostres altres dispositius. Torneu-ho a provar d'aquí a un moment.",
+            "heldKeys": {
+                "partial": "{{name}} ha afegit una clau nova després que el verifiquéssiu. No rep missatges fins que hi confieu o la verifiqueu.",
+                "all": "{{name}} ha afegit una clau nova després que el verifiquéssiu. No rep missatges fins que hi confieu o la verifiqueu. Fins aleshores no podeu enviar missatges.",
+                "distrusted": "No confieu en cap clau de {{name}}. No podeu enviar missatges fins que confieu en una d'elles.",
+                "pendingPartial": "Algunes claus de {{name}} no reben missatges fins que aquest dispositiu no tingui les vostres decisions de confiança d'una versió anterior o dels vostres altres dispositius. Es torna a provar automàticament.",
+                "pendingAll": "Les claus de {{name}} no reben missatges fins que aquest dispositiu no tingui les vostres decisions de confiança d'una versió anterior o dels vostres altres dispositius. Fins aleshores no podeu enviar missatges. Es torna a provar automàticament.",
+                "review": "Revisa les claus"
+            },
+            "plaintextForced": "Xifratge desactivat",
+            "plaintextForcedTooltip": "Heu desactivat el xifratge per a aquesta conversa, de manera que els missatges s'envien en text pla",
             "keyLocked": "Xifratge bloquejat",
             "keyLockedTooltip": "Xifratge bloquejat. Feu clic per desbloquejar",
             "encryptedClickToUnlock": "Missatge xifrat. Feu clic per desbloquejar",
             "encryptedCouldNotDecrypt": "No s'ha pogut desxifrar aquest missatge",
+            "previewDecrypting": "S’està desxifrant…",
+            "previewWaiting": "Missatge xifrat · en espera",
+            "previewLocked": "Missatge xifrat · bloquejat",
+            "previewDisabled": "Missatge xifrat · desactivat",
+            "previewVerification": "Missatge xifrat · pendent de verificació",
             "encryptedDecrypting": "Missatge xifrat, desxifrant...",
             "encryptedDisabled": "Xifratge desactivat. Activeu-lo a la configuració",
             "unsupportedMethodTooltip": "Xifrat amb {{method}}, un mètode que aquest dispositiu encara no admet",
@@ -617,8 +826,8 @@
                 "fingerprint_mismatch": "L'empremta digital no coincideix amb el valor anunciat",
                 "uid_mismatch": "La identitat del certificat no coincideix amb l'adreça del contacte"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Desactiva el xifratge per a aquesta conversa",
+            "enableEncryption": "Torna a activar el xifratge",
             "tooltip": {
                 "header": "Xifrat",
                 "protocol": {
@@ -660,22 +869,15 @@
             "confirmSuccess": "Empremta verificada",
             "revokeAction": "Elimina la verificació"
         },
-        "keyChangeBanner": {
-            "title": "La clau de xifratge de {{name}} ha canviat",
-            "body": "Sembla que aquest contacte ha rotat la seva clau de xifratge. Pots verificar la nova empremta per restaurar la confiança plena, o acceptar-la sense verificar per continuar amb confiança bàsica.",
-            "reVerify": "Tornar a verificar",
-            "encryptionBlocked": "El xifratge està en pausa per a aquesta conversa fins que resolguis el canvi.",
-            "acceptWithoutVerifying": "Acceptar sense verificar",
-            "acceptedWithoutVerifying": "Clau nova acceptada. El contacte no està verificat",
-            "acceptFailed": "No s'ha pogut acceptar la clau nova. Torna-ho a provar"
-        },
         "offlinePlaceholder": "Fora de línia. Podràs enviar en reconnectar.",
         "loadImage": "Carrega la imatge",
         "loadVideo": "Carrega el vídeo",
         "loadAudio": "Carrega l'àudio",
         "loadFilePreview": "Carrega la previsualització",
         "showLinkImage": "Mostra la imatge",
-        "emojiSuggestions": "Suggeriments d'emoji"
+        "emojiSuggestions": "Suggeriments d'emoji",
+        "saveMessage": "Desa el missatge",
+        "removeFromSaved": "Treu dels desats"
     },
     "dates": {
         "today": "Avui",
@@ -696,6 +898,9 @@
     "oxNotificationPreviewNeedsPassword": "Introdueix la contrasenya perquè l'extensió de notificacions pugui obtenir els missatges xifrats.",
     "oxNotificationPreviewKeyUnavailable": "La teva clau OpenPGP no es pot fer servir per a les previsualitzacions. Comprova que OpenPGP està desbloquejat i que la clau té una subclau de xifratge no caducada.",
     "oxNotificationPreviewServerUnreachable": "No s'ha pogut contactar amb el servidor per configurar les previsualitzacions. Comprova la connexió i torna-ho a provar.",
+    "oxNotificationPreviewPolicyRefused": "El teu servidor no ha pogut complir el nivell mínim de connexió, de manera que no s'han configurat les previsualitzacions. Les notificacions continuen sent genèriques.",
+    "oxNotificationPreviewPolicyUnsupported": "Aquest dispositiu no pot oferir el nivell mínim de connexió que heu definit, així que les previsualitzacions no s'han configurat. Les notificacions es mantenen genèriques.",
+    "oxNotificationPreviewCertificateUntrusted": "S'ha rebutjat el certificat del servidor, així que les previsualitzacions no s'han configurat. Les notificacions es mantenen genèriques.",
     "oxNotificationPreviewPasswordRefused": "El servidor ha rebutjat aquesta contrasenya.",
     "oxNotificationPreviewPasswordSubmit": "Activa les previsualitzacions",
         "title": "Configuració",
@@ -712,6 +917,20 @@
             "privacy": "Privadesa",
             "mcp": "Integració amb Claude",
             "advanced": "Avançat"
+        },
+        "categoryDescriptions": {
+            "profile": "El teu perfil, el teu compte i els dispositius connectats.",
+            "appearance": "Tema, mode, densitat de visualització i color d'èmfasi.",
+            "accessibility": "Mida del text, amplada de lectura, moviment i transparència.",
+            "language": "Idioma de la interfície i formats regionals.",
+            "notifications": "Tria com i quan t'avisa Fluux.",
+            "encryption": "Claus de xifratge d'extrem a extrem per a les teves converses.",
+            "privacy": "Arxiu de missatges al servidor i baixada automàtica de multimèdia.",
+            "blocked": "Persones que no et poden escriure ni veure el teu estat.",
+            "storage": "Multimèdia en memòria cau en aquest dispositiu i l'espai que ocupa.",
+            "updates": "Mantén Fluux actualitzat.",
+            "mcp": "Configuració del pont local de Claude.",
+            "advanced": "Eines de desenvolupament i diagnòstic."
         },
         "groups": {
             "general": "General",
@@ -804,6 +1023,17 @@
         "notificationStatus": "Notificacions d'escriptori",
         "notificationStatusWeb": "Notificacions",
         "notificationEnabled": "Activades. Rebràs notificacions",
+        "notificationDeniedMac": "Notificacions bloquejades al macOS. Activa-les als ajustos del sistema.",
+        "notificationUnknownMac": "No s’ha pogut llegir el permís de notificacions del macOS. Torna a aquesta pàgina per comprovar-ho.",
+        "notificationUnsupportedMac": "El permís de notificacions no s’admet en aquest entorn.",
+        "badgesEnabled": "Insígnies de la icona activades",
+        "badgesDisabledMac": "Insígnies de la icona desactivades al macOS. Activa-les als ajustos del sistema.",
+        "badgesUnsupported": "Les insígnies de la icona no són compatibles.",
+        "badgesUnknown": "El permís de les insígnies de la icona és desconegut.",
+        "alertsEnabledMac": "Alertes activades al macOS",
+        "alertsDisabledMac": "Alertes desactivades al macOS",
+        "alertsUnsupported": "Les alertes no són compatibles",
+        "alertsUnknown": "Es desconeixen els ajustos d’alertes del macOS",
         "notificationDenied": "Desactivades. Activa-les a la configuració del sistema",
         "notificationDefault": "No configurades. Clica per activar",
         "notificationUnavailable": "No disponible en aquest navegador",
@@ -869,10 +1099,55 @@
             "indexRebuilt": "{{count}} missatges indexats",
             "logs": "Registres",
             "logsDescription": "Obre la carpeta que conté els registres de diagnòstic de Fluux.",
-            "openLogs": "Obre la carpeta de registres"
+            "openLogs": "Obre la carpeta de registres",
+            "saveDiagnostics": "Desa el diagnòstic…",
+            "saveDiagnosticsDescription": "Desa un fitxer de text amb les dades del sistema i els darrers 7 dies del registre. Les adreces de xat se substitueixen i no es puja res. Hi poden quedar noms de sales i sobrenoms. Revisa'l abans de compartir-lo.",
+            "diagnosticsSaved": "Diagnòstic desat",
+            "diagnosticsSaveFailed": "No s'ha pogut desar el diagnòstic"
         },
         "encryption": {
-            "experimental": "Experimental",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Cada xat utilitza un mètode de xifratge. Quan tots dos estan disponibles, es prefereix OMEMO a OpenPGP, tret que un xat estigui fixat a un mètode concret.",
+                "stateOff": "Desactivat",
+                "stateOn": "Activat",
+                "stateLocked": "Bloquejat",
+                "stateOnBackedUp": "Activat, amb còpia de seguretat",
+                "stateOnNoBackup": "Activat, encara sense còpia de seguretat",
+                "stateOnBackupUnconfirmed": "Activat, còpia de seguretat sense confirmar",
+                "stateOnBackupChanged": "Activat, còpia de seguretat canviada",
+                "stateOnBackupOutOfDate": "Activat, còpia de seguretat obsoleta",
+                "stateWaiting": "Activat, esperant connexió",
+                "stateNeedsAttention": "Requereix atenció",
+                "omemoNotUsed": "Encara no s'utilitza",
+                "omemoNotUsedDevices": "Encara no s'utilitza · dispositius al teu compte: {{devices}}",
+                "omemoDescription": "Revisa i elimina els dispositius OMEMO registrats al teu compte."
+            },
+            "omemoDevices": {
+                "title": "Els teus dispositius OMEMO",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "Xifratge d'extrem a extrem OpenPGP",
             "openpgpDescription": "Publica una clau pública al teu servidor i xifra els missatges privats amb contactes que també en tinguin una.",
             "statusLabel": "Estat",
@@ -912,6 +1187,11 @@
             "backupLabel": "Còpia de seguretat de la clau",
             "backupDescription": "Publica una còpia xifrada de la teva clau al teu servidor XMPP. Protegida per una frase de pas que només tu coneixes, i només llegible pel teu compte (access_model: whitelist). Et permet llegir l'historial xifrat en un nou dispositiu després d'iniciar sessió i introduir la frase de pas.",
             "backupAction": "Desa al servidor",
+            "backupCheckAction": "Comprova amb el codi",
+            "backupCheckDialogTitle": "Comprova la còpia del servidor",
+            "backupCheckDialogBody": "Introdueix el codi de la còpia. La còpia només s'obre per comprovar-la: no es restaura, substitueix ni publica res.",
+            "backupCheckConfirm": "Comprova",
+            "backupCheckSuccess": "Còpia de seguretat confirmada",
             "backupDialogTitle": "Desa la teva clau OpenPGP",
             "backupDialogBody": "S'ha generat una frase de pas per protegir la teva clau. Apunta-la o desa-la en un gestor de contrasenyes. La necessitaràs per restaurar la clau en un altre dispositiu.",
             "backupDialogWarning": "Si perds aquesta frase de pas, la còpia de seguretat no es podrà recuperar i el teu historial xifrat quedarà il·legible en qualsevol dispositiu nou. Desa-la ara.",
@@ -933,6 +1213,8 @@
             "backupStatusInSync": "Aquesta clau està desada al servidor.",
             "backupStatusMismatch": "Hi ha una còpia de seguretat al servidor, però no coincideix amb la clau d'aquest dispositiu.",
             "backupStatusUnconfirmed": "Hi ha una còpia de seguretat en aquest servidor, però no s’ha confirmat que contingui aquesta clau.",
+            "backupStatusChanged": "La còpia de seguretat ha canviat. Introdueix-ne el codi per confirmar-la.",
+            "backupStatusOutOfDate": "La còpia de seguretat és obsoleta. Li falta part d'aquesta clau. Fes una còpia nova per actualitzar-la.",
             "backupStatusUnknown": "No s'ha pogut comprovar si hi ha una còpia de seguretat en aquest servidor.",
             "backupStatusRetry": "Torna-ho a comprovar",
             "statusRecoveryNeeded": "No s’ha pogut desbloquejar la clau local. Restaura una còpia de seguretat per recuperar la identitat de xifratge d’aquest compte.",
@@ -1000,7 +1282,7 @@
             "rotatePluginUnavailable": "Mòdul OpenPGP no disponible",
             "trustStateCompromised": {
                 "title": "La verificació d'integritat de l'estat de confiança ha fallat",
-                "description": "Les dades de confiança locals poden haver estat manipulades. El reassignament silenciós de claus està bloquejat per evitar la substitució de claus.",
+                "description": "Les dades de confiança locals poden haver estat manipulades. Comproveu les claus dels vostres contactes abans de continuar.",
                 "reestablishButton": "Reverificar i continuar"
             },
             "ownKeyConflict": {
@@ -1115,6 +1397,7 @@
             "toolLocations": "On trobar aquestes eines",
             "consoleLocation": "Un cop activat aquest mode, obre la consola des de la paleta d’ordres.",
             "serverLocation": "El camp del servidor personalitzat apareix a la pantalla d’inici de sessió.",
+            "minimumLocation": "El nivell mínim de connexió apareix a la pantalla d’inici de sessió i, un cop iniciada, a Connexió dins de Perfil › Compte.",
             "title": "Avançat",
             "warning": "Aquestes opcions són per a usuaris avançats. Canviar-les pot interrompre la connexió o afeblir la seguretat.",
             "empty": "Les opcions avançades apareixeran aquí.",
@@ -1155,6 +1438,7 @@
         "whatsNew": "Novetats",
         "keyboardShortcuts": "Dreceres de teclat",
         "about": "Quant a",
+        "helpAndInfo": "Ajuda i informació",
         "reportIssue": "Informa d'un problema",
         "logOut": "Tanca sessió",
         "logoutConfirm": "Segur que vols desconnectar-te?",
@@ -1166,7 +1450,8 @@
         "added": "Afegit",
         "changed": "Canviat",
         "fixed": "Corregit",
-        "removed": "Eliminat"
+        "removed": "Eliminat",
+        "viewFull": "Veure el registre complet de canvis"
     },
     "about": {
         "title": "Quant a",
@@ -1180,6 +1465,8 @@
         "copyVersionInfo": "Copia informació de versió"
     },
     "profile": {
+        "trustedCertificate": "Certificat de confiança",
+        "trustedCertificateDescription": "Vau confiar en aquest certificat del servidor per a {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Autenticació",
         "deviceDetails": "Detalls dels dispositius",
         "sessionId": "Identificador de sessió",
@@ -1209,6 +1496,38 @@
         "priority": "Prioritat",
         "offlineNotice": "L'edició del perfil no està disponible mentre estàs fora de línia",
         "connection": "Connexió",
+        "tls": {
+            "level0": "Nivell 0 · Xifrat amb un algorisme obsolet",
+            "level1": "Nivell 1 · TLS 1.2 clàssic",
+            "level2": "Nivell 2 · TLS 1.3 clàssic",
+            "level3": "Nivell 3 · TLS 1.3 híbrid postquàntic",
+            "unknown": "Xifrat · nivell desconegut",
+            "outside-defined-levels": "Xifrat · fora dels nivells definits",
+            "plaintext": "Sense xifrar",
+            "encrypted": "Xifrat",
+            "identity-unverified": "Identitat del servidor no verificada",
+            "checking": "S’està comprovant la connexió",
+            "disconnected": "Sense connexió",
+            "details": "Seguretat de la connexió",
+            "unavailable": "No disponible",
+            "route": "Transport",
+            "route_websocket": "WebSocket gestionat pel navegador",
+            "route_direct-tls": "TCP natiu · TLS directe",
+            "route_starttls": "TCP natiu · STARTTLS",
+            "version": "Versió de TLS",
+            "suite": "Conjunt de xifratge",
+            "group": "Grup d’intercanvi de claus",
+            "identity": "Identitat del servidor",
+            "identity_pinned": "Certificat en què vau confiar",
+            "identity_verified": "Verificada",
+            "identity_bypassed": "Omessa",
+            "identity_unknown": "No disponible",
+            "identity_browser": "Gestionada pel navegador",
+            "retired-draft": "Esborrany d’intercanvi de claus retirat; no necessàriament compromès",
+            "prohibited-rc4": "Conjunt RC4 prohibit per la RFC 7465",
+            "hybridNote": "El nivell 3 cobreix l’intercanvi de claus, no l’autenticació postquàntica del servidor.",
+            "reportingOnly": "El nivell de la connexió activa és independent del mínim triat."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Notificacions push",
@@ -1255,6 +1574,10 @@
             "description": "Selecciona una conversa de la barra lateral o crea'n una des de la teva llista de contactes.",
             "action": "Inicia una conversa"
         },
+        "welcome": {
+            "title": "Et donem la benvinguda a Fluux",
+            "description": "Comença una conversa amb algun dels teus contactes o troba un xat de grup per unir-t'hi."
+        },
         "rooms": {
             "title": "Sales de xat",
             "description": "Uneix-te a una sala dels teus marcadors o crea un xat de grup nou per començar a parlar.",
@@ -1271,7 +1594,7 @@
         },
         "search": {
             "title": "Resultats de la cerca",
-            "description": "Seleccioneu un resultat a la barra lateral per veure la conversa."
+            "description": "Les previsualitzacions dels missatges apareixen aquí."
         }
     },
     "avatar": {
@@ -1293,6 +1616,18 @@
         "chooseDifferentSource": "Tria una altra font",
         "takePhoto": "Fes una foto"
     },
+    "pins": {
+        "group": "Converses fixades",
+        "pinChat": "Fixa el xat",
+        "unpinChat": "Desfixa el xat",
+        "pinRoom": "Fixa la sala",
+        "unpinRoom": "Desfixa la sala",
+        "pinned": "Fixat",
+        "unpin": "Deixa de fixar",
+        "moveLeft": "Mou a l'esquerra",
+        "moveRight": "Mou a la dreta",
+        "more": "Més converses fixades"
+    },
     "shortcuts": {
         "title": "Dreceres de teclat",
         "navigation": "Navegació",
@@ -1304,12 +1639,15 @@
         "toggleLightDarkMode": "Commuta mode clar/fosc",
         "javascriptConsole": "Consola JavaScript (si disponible)",
         "nextUnread": "Conversa no llegida següent",
+        "openPinned": "Obre la conversa fixada",
+        "togglePin": "Fixa o desfixa la conversa",
         "messagesView": "Missatges",
         "roomsView": "Sales",
         "connectionsView": "Contactes",
         "archiveView": "Arxiu",
         "eventsView": "Esdeveniments",
         "adminView": "Administració",
+        "closeConversation": "Tanca la conversa",
         "findInConversation": "Cerca a la conversa",
         "nextMatch": "Coincidència següent",
         "previousMatch": "Coincidència anterior",
@@ -1330,6 +1668,9 @@
         "notSupported": "Aquest servidor no permet la pujada de fitxers",
         "fileTooLarge": "El fitxer és massa gran (màx {{max}}MB)",
         "failed": "La pujada ha fallat",
+        "uploadingFile": "S'està pujant {{name}}",
+        "cancelUpload": "Cancel·la la pujada",
+        "timedOut": "S'ha esgotat el temps de la pujada",
         "dropToUpload": "Deixa anar el fitxer per pujar"
     },
     "admin": {
@@ -1445,6 +1786,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Esborranys",
+        "searchDrafts": "Cerca un esborrany…",
+        "confirmResumeTitle": "Obrir l'esborrany?",
+        "confirmResumeEdit": "Obrir l'esborrany descartarà els canvis no desats d'aquest missatge.",
+        "confirmResumeWhisper": "Obrir l'esborrany de la sala descartarà el text privat que no s'hagi enviat.",
+        "confirmResumeWhisperFile": "Obrir l'esborrany de la sala descartarà el text privat no enviat i el fitxer adjunt.",
+        "confirmResumeAction": "Descarta i obre l'esborrany",
+        "moreMatches": "Més resultats",
         "open": "Obre la paleta d'ordres",
         "placeholder": "Ves a...",
         "noResults": "No s'han trobat resultats",
@@ -1488,11 +1837,11 @@
         "members_by_default": "Els nous usuaris que s'uneixen a la sala obtenen automàticament el rol de participant, permetent-los parlar a les sales moderades.",
         "allow_private_messages_from_visitors": "Controla si els visitants (usuaris sense veu) poden enviar missatges privats.",
         "allow_query_users": "Permet als usuaris enviar consultes d'informació (descobriment de serveis) a altres participants.",
-        "allow_visitor_status": "Permet als visitants incloure un missatge d'estat amb la seva presència.",
-        "allow_visitor_nickchange": "Permet als visitants canviar el seu sobrenom a la sala.",
-        "allow_voice_requests": "Permet als visitants d'una sala moderada sol·licitar permís per parlar.",
+        "muc#roomconfig_allowvisitorstatus": "Permet als visitants incloure un missatge d'estat amb la seva presència.",
+        "muc#roomconfig_allowvisitornickchange": "Permet als visitants canviar el seu sobrenom a la sala.",
+        "muc#roomconfig_allowvoicerequests": "Permet als visitants d'una sala moderada sol·licitar permís per parlar.",
         "allow_subscription": "Permet als usuaris subscriure's als missatges de la sala sense ser-hi presents. Els subscriptors reben missatges sense unir-se a la sala, útil per a clients mòbils o notificacions.",
-        "voice_request_min_interval": "Temps d'espera mínim (en segons) entre sol·licituds de veu del mateix visitant.",
+        "muc#roomconfig_voicerequestmininterval": "Temps d'espera mínim (en segons) entre sol·licituds de veu del mateix visitant.",
         "enable_hats": "Activa la visualització d'insígnies al costat dels noms dels participants, mostrant rols o afiliacions especials.",
         "mam": "Activa l'arxiu de missatges (MAM) perquè els clients puguin obtenir missatges anteriors en unir-se o reconnectar-se. Aquest és l'historial que els participants veuen a la seva aplicació de xat."
     },
@@ -1540,7 +1889,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} ha reaccionat a '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} ha reaccionat al vostre missatge",
         "see": "Mostra"
     },
     "commands": {
@@ -1625,6 +1974,65 @@
         "sent": "Missatge enviat. Podeu suprimir aquest element importat."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Cerca remitents…",
+            "noSenders": "Cap remitent coincident",
+            "title": "Filtres",
+            "from": "De",
+            "anyone": "Qualsevol persona",
+            "me": "Jo",
+            "date": "Data",
+            "anyTime": "Qualsevol període",
+            "custom": "Interval personalitzat",
+            "start": "Primer dia",
+            "end": "Últim dia",
+            "contains": "Conté",
+            "image": "Imatges",
+            "link": "Enllaços",
+            "file": "Fitxers",
+            "poll": "Enquestes",
+            "clear": "Esborra els filtres",
+            "apply": "Aplica",
+            "localEmpty": "No hi ha coincidències a l'historial d'aquest dispositiu.",
+            "archiveEmpty": "No hi ha més coincidències a l'arxiu del servidor.",
+            "pageEmpty": "No hi ha més coincidències en aquesta pàgina. Carrega'n més per comprovar missatges anteriors.",
+            "invalidRange": "El primer dia no pot ser posterior a l'últim.",
+            "invalidFilters": "Completa o corregeix els filtres abans de cercar.",
+            "incomplete": "Pot ser que faltin coincidències antigues perquè els detalls del contingut no estan disponibles en aquest dispositiu.",
+            "unavailable": "El Fluux no ha pogut preparar els filtres de cerca en aquest dispositiu."
+        },
+        "filtersBuilding": "El Fluux està preparant els filtres de remitent i contingut de l'historial d'aquest dispositiu. Els resultats apareixeran quan estigui a punt.",
+        "needsWords": "Afegeix una paraula o tria un remitent o contingut a Filtres per cercar en aquestes dates",
+        "values": {
+            "mine": "Els vostres propis missatges",
+            "link": "Missatges amb un enllaç",
+            "image": "Missatges amb una imatge",
+            "file": "Missatges amb un fitxer",
+            "poll": "Missatges amb una enquesta"
+        },
+        "chip": {
+            "from": "De {{name}}",
+            "mine": "Enviats per mi",
+            "link": "Amb enllaç",
+            "image": "Amb imatge",
+            "file": "Amb fitxer",
+            "poll": "Amb enquesta",
+            "list": "Filtres de cerca",
+            "after": "Després de {{date}}",
+            "before": "Abans de {{date}}",
+            "on": "Data: {{date}}",
+            "invalid": "Fluux no entén {{filter}}",
+            "remove": "Treu {{label}}"
+        },
+        "dates": {
+            "today": "Avui",
+            "yesterday": "Ahir",
+            "thisMonth": "Aquest mes",
+            "thisYear": "Aquest any"
+        },
+        "operators": {
+            "label": "Filtres"
+        },
         "filter": {
             "all": "Tot",
             "conversations": "Xats",
@@ -1644,7 +2052,9 @@
         "previewBanner": "Esteu veient una previsualització d'un resultat de cerca",
         "goToMessage": "Vés al missatge",
         "loadingContext": "Carregant missatges…",
+        "previewCapNotice": "La vista prèvia està limitada a {{limit}} missatges. Els missatges anteriors són a la conversa.",
         "errors": {
+            "serverNeedsWords": "L'arxiu del servidor necessita paraules per cercar, excepte dins d'una conversa individual",
             "failed": "La cerca ha fallat",
             "archiveRooms": "El servidor no admet la cerca a l'arxiu de les sales",
             "archiveUnsupported": "El servidor no admet la cerca a l'arxiu. Proveu de cercar dins d'una conversa.",
@@ -1657,5 +2067,149 @@
         "edit": "{{nickname}} (editat): {{text}}",
         "retraction": "{{nickname}} ha suprimit un missatge",
         "messages": "{{nickname}}: {{count}} missatges nous"
+    },
+    "saved": {
+        "title": "Missatges desats",
+        "marker": "Desat",
+        "empty": "No hi ha cap missatge desat",
+        "emptyHint": "Obriu el menú «Més» d'un missatge i trieu «Desa el missatge» per conservar-lo aquí.",
+        "remove": "Treu dels desats",
+        "encrypted": "Missatge xifrat",
+        "deleted": "Missatge suprimit",
+        "tryAgain": "Torna-ho a provar",
+        "full": "La llista de missatges desats és plena ({{count}}). Traieu-ne un per desar-ne un altre.",
+        "refused": "El vostre servidor ha refusat emmagatzemar aquest missatge.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Desats en aquesta conversa ({{count}}). Només tu els veus.",
+        "scopeLabel": "A {{name}}",
+        "clearScope": "Mostra tots els missatges desats",
+        "onlyYou": "Només tu veus els teus missatges desats",
+        "zeroTitle": "Guarda els missatges que importen",
+        "factPrivate": "Només tu els veus, fins i tot a les sales",
+        "factDevices": "Disponibles a tots els teus dispositius",
+        "factOriginal": "Un clic per tornar a l’original",
+        "paneSavedOn": "Desat el {{date}}",
+        "panePosition": "{{index}} de {{total}}",
+        "copyOnly": "L’historial de la conversa no és en aquest dispositiu; aquesta és la còpia que vas desar."
+    },
+    "errorBoundary": {
+        "title": "Alguna cosa ha anat malament",
+        "description": "No s'ha pogut mostrar aquesta part de Fluux. La resta de l'aplicació continua funcionant.",
+        "panel": "No s'ha pogut mostrar aquest tauler.",
+        "message": "No s'ha pogut mostrar aquest missatge.",
+        "retry": "Torna-ho a provar",
+        "appDescription": "Fluux ha trobat un error inesperat. Tornar a carregar normalment ho soluciona.",
+        "renderLoopTitle": "Fluux ha aturat un bucle de renderització",
+        "renderLoopDescription": "Fluux ha detectat un bucle de renderització i l'ha aturat abans que l'aplicació es bloquegés. És un error. Copiar la informació de diagnòstic ens ajuda a corregir-lo.",
+        "recentStateChanges": "Canvis d'estat recents ({{count}})",
+        "technicalDetails": "Detalls tècnics",
+        "copyDiagnostic": "Copia la informació de diagnòstic",
+        "copyFailed": "No s'ha pogut copiar",
+        "reloadApp": "Torna a carregar Fluux",
+        "forceReloadHint": "Si continua passant, prem Cmd+Maj+R (Ctrl+Maj+R a Windows i Linux) per forçar la recàrrega."
+    },
+    "storageOutdated": {
+        "title": "Fluux s'ha actualitzat en una altra pestanya",
+        "description": "Torna a carregar aquesta pestanya per fer servir la nova versió. Mentrestant, l'historial i la cerca poden anar més lents.",
+        "reload": "Torna a carregar"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Condicions per compartir",
+        "shareInRoom": "Comparteix la meva posició de lectura",
+        "roomDescription": "Envia només en sales verificades, no llistades, no anònimes i només per a membres, amb menys de 20 ocupants amb identitats estables dins la sala. S'exclouen els missatges xifrats.",
+        "offHidesReaders": "Si desactives la compartició, s’amaguen les posicions dels altres i s’aturen les actualitzacions, però no s’esborren les posicions arxivades.",
+        "metadata": "La sala rep la teva posició de lectura i la pot arxivar. Les persones presents la poden veure.",
+        "readThroughHere": "Llegit fins aquí:",
+        "others_one": "+{{count}} altra persona",
+        "others_other": "+{{count}} altres persones",
+        "readerCount_one": "{{count}} lector",
+        "readerCount_other": "{{count}} lectors",
+        "exactPosition": "Les persones amb posicions de lectura posteriors no s’inclouen en aquesta llista.",
+        "readThrough": "Llegit fins a aquest missatge",
+        "readers": "Llegit fins a aquest missatge: {{names}}",
+        "saveFailed": "No s’ha pogut desar aquesta elecció en aquest dispositiu. Aquí no es comparteix, però es podria reprendre en tornar a obrir l’aplicació. Comprova l’accés a l’emmagatzematge.",
+        "sharedChoice": "L’ajust se sincronitza entre les aplicacions actualitzades d’aquest compte. Les més antigues poden fer servir el seu ajust local.",
+        "syncFailed": "Aquí no es comparteix. No s’ha pogut confirmar l’elecció del compte o l’últim canvi. Altres dispositius podrien continuar compartint."
+    },
+    "connectionMinimum": {
+        "label": "Nivell mínim de connexió",
+        "none": "Sense mínim",
+        "atLeast": "Nivell {{level}} o superior",
+        "only": "Només nivell 3",
+        "saveReconnect": "Desa i torna a connectar",
+        "description": "S’aplica a aquest compte en aquest dispositiu.",
+        "invalid": "El mínim desat no és vàlid o no és compatible",
+        "notSaved": "El nivell que has triat no s’ha desat, així que continua aplicant-se l’anterior. Torna-ho a provar.",
+        "accountAddress": "No es pot desar un nivell per a aquesta adreça de compte. Escriu-la com a name@example.com, sense port ni camí.",
+        "refusal": {
+            "server": {
+                "title": "El servidor no compleix el teu nivell mínim",
+                "body": "No s’han enviat dades d’inici de sessió. Per mantenir el teu mínim, torna a connectar o edita l’adreça del servidor. Per fer servir aquest servidor igualment, tria un nivell inferior."
+            },
+            "unavailable": {
+                "title": "Nivell mínim no disponible en aquest dispositiu",
+                "body": "Aquest dispositiu no pot oferir el nivell mínim desat per a aquest compte, així que no s’han enviat dades d’inici de sessió. Tria un altre nivell i després connecta."
+            },
+            "endpoint": {
+                "title": "El nivell mínim requereix una connexió directa",
+                "body": "Un nivell mínim només funciona amb una connexió TLS o STARTTLS directa, no amb una adreça WebSocket, així que no s’han enviat dades d’inici de sessió. Deixa buida l’adreça del servidor, introdueix una adreça tls:// o tcp://, o tria «Sense mínim»."
+            },
+            "changed": {
+                "title": "El nivell mínim ha canviat durant l’inici de sessió",
+                "body": "Aquest inici de sessió s’ha aturat abans d’enviar dades d’inici de sessió. Torna a connectar per fer servir el nivell triat ara."
+            },
+            "notSaved": {
+                "title": "Nivell mínim no desat",
+                "body": "El teu últim canvi del nivell mínim no s’ha pogut desar, així que continua aplicant-se el nivell anterior. No s’han enviat dades d’inici de sessió. Tria el nivell de nou o connecta per iniciar sessió amb el nivell anterior."
+            },
+            "invalid": {
+                "title": "No s’ha pogut llegir el teu nivell mínim",
+                "body": "No s’ha pogut llegir el nivell mínim desat per a aquest compte, així que no s’han enviat dades d’inici de sessió. Tria un nivell i després connecta."
+            },
+            "setup": {
+                "title": "No s’ha pogut preparar la connexió",
+                "body": "L’aplicació no ha pogut preparar una connexió amb el teu nivell mínim, així que no s’han enviat dades d’inici de sessió. Torna a connectar. Si continua fallant, reinicia l’aplicació."
+            },
+            "account": {
+                "title": "Comprova l’adreça del teu compte",
+                "body": "Aquesta adreça de compte no es pot fer servir per iniciar sessió, així que no s’han enviat dades d’inici de sessió. Escriu-la com a name@example.com, sense port ni camí, i després connecta."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "Sobre els nivells TLS",
+        "minimumTitle": "Sobre els nivells mínims",
+        "rule": "Si establiu un mínim, el Fluux bloqueja l’inici de sessió quan la connexió no el compleix.",
+        "scope": "Aquests nivells descriuen el TLS entre el Fluux i el vostre servidor, no el xifratge d’extrem a extrem dels missatges ni les connexions entre servidors.",
+        "requirements": "Els nivells 1–3 requereixen una identitat del servidor verificada, un conjunt de xifratge aprovat i un mètode d’intercanvi de claus aprovat. A l’aplicació d’escriptori, també compta un certificat en què vau confiar per al compte, encara que no n’hàgiu comparat l’empremta.",
+        "requirementsMobile": "Els nivells 1–3 requereixen una identitat del servidor verificada, un conjunt de xifratge aprovat i un mètode d’intercanvi de claus aprovat. Un certificat en què confieu per a aquest compte després de comprovar que coincideix amb l’empremta facilitada per l’administrador del servidor compta com a identitat verificada. La connexió encara ha de complir els requisits de xifratge del nivell.",
+        "level": "Nivell {{level}}",
+        "level1": "TLS 1.2 amb intercanvi de claus clàssic.",
+        "level2": "TLS 1.3 amb intercanvi de claus clàssic.",
+        "level3": "TLS 1.3 amb intercanvi de claus híbrid postquàntic (clàssic i ML-KEM).",
+        "level0": "El nivell 0 avisa d’un algorisme obsolet; no es pot triar com a mínim.",
+        "none": "Manté la negociació habitual sense afegir un requisit de nivell TLS.",
+        "accept1": "Accepta els nivells 1, 2 i 3.",
+        "accept2": "Accepta els nivells 2 i 3.",
+        "accept3": "Accepta només el nivell 3.",
+        "availability": "Les noves opcions depenen del que aquesta versió de l’aplicació pot exigir, no del nivell de la connexió actual."
+    },
+    "preview": {
+        "pollClosed": "Enquesta tancada: {{title}}",
+        "photo": "Foto",
+        "video": "Vídeo",
+        "audio": "Àudio",
+        "code": "Codi",
+        "text": "Text",
+        "pdf": "PDF",
+        "book": "Llibre",
+        "spreadsheet": "Full de càlcul",
+        "presentation": "Presentació",
+        "document": "Document",
+        "archive": "Arxiu",
+        "file": "Fitxer"
     }
 }

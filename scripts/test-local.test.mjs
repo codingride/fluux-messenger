@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { checkRequirement, collectChanges, createPlan, executePlan, main, parseArgs, parseDiff, root } from './test-local.mjs'
 
 // Intent: FLM-36 option B, requested for faster local iteration without omitting
@@ -95,6 +96,26 @@ test('real accessibility change selects app imports, changed tests, languages an
   assert.ok(wording.args.includes('--test-name-pattern'))
 })
 
+// Rust embeds these SDK constants through build.rs, so deletion and rename
+// endpoints need the native consumer as well as the existing SDK consumers.
+test('SDK timeout source selects the Rust build-script consumer', () => {
+  for (const path of [
+    'packages/fluux-sdk/src/core/modules/Connection.ts',
+    'apps/fluux/src/App.tsx',
+  ]) {
+    assert.deepEqual(planFor([path]).steps.filter(step => step.command === 'cargo'), [], path)
+  }
+  const path = 'packages/fluux-sdk/src/core/modules/connectionTimeouts.ts'
+  for (const status of ['M', 'D', 'R']) {
+    const plan = createPlan([{ path, status }])
+    const cargo = plan.steps.filter(step => step.command === 'cargo')
+    assert.deepEqual(cargo.map(step => step.args), [
+      ['test', '--locked', '--manifest-path', 'apps/fluux/src-tauri/Cargo.toml'],
+    ])
+    for (const id of ['full:sdk', 'full:app', 'test:platform']) assert.ok(ids(plan).includes(id))
+  }
+})
+
 test('real photo change keeps native suites and configuration/permission fallback', () => {
   const plan = planFor(photos)
   for (const id of ['test:ios-photos', 'test:ios-share', 'test:ios-extensions', 'test:ios-project', 'test:ios-generated-files', 'test:platform', 'full:app', 'full:sdk', 'check:tls-build']) {
@@ -122,7 +143,8 @@ test('a changed test alone is planned and executed directly, without production 
 test('ordinary SDK sources select both workspaces with the same absolute path and rebuild dist first', () => {
   const source = 'packages/fluux-sdk/src/utils/xmppUri.ts'
   const plan = planFor([source])
-  assert.ok(ids(plan).indexOf('build:sdk') < ids(plan).indexOf('related:sdk'))
+  assert.ok(ids(plan).includes('build:sdk') && ids(plan).indexOf('build:sdk') < ids(plan).indexOf('related:sdk'))
+  assert.ok(!ids(plan).includes('build:omemo'))
   const selections = plan.steps.filter(step => step.kind === 'related')
   assert.deepEqual(selections.map(step => step.workspace), ['sdk', 'app'])
   for (const step of selections) assert.deepEqual(step.sources, [resolve(root, source)])
@@ -175,9 +197,40 @@ test('Swift and native test fixtures route to their runtime owner rather than Vi
     assert.ok(!ids(lab).includes('full:app') && !ids(lab).includes('full:sdk'), path)
   }
   assert.throws(() => checkRequirement('widgets', root, {}, 'darwin'), /FLUUX_WIDGETS_RESULTS/)
+  const sidebar = planFor(['scripts/native-tests/ios-sidebar/Tests/SidebarTests.swift'])
+  const sidebarSuite = sidebar.steps.find(step => step.id === 'ios-sidebar')
+  assert.deepEqual(sidebarSuite?.args, ['scripts/native-tests/ios-sidebar/matrix.sh'])
+  assert.equal(sidebarSuite?.requires, 'sidebar')
+  assert.ok(ids(sidebar).includes('build:sdk') && ids(sidebar).includes('build:omemo'))
+  assert.ok(!ids(sidebar).includes('full:app') && !ids(sidebar).includes('full:sdk'))
+  assert.throws(() => checkRequirement('sidebar', root, {}, 'darwin'), /FLUUX_SIDEBAR_RESULTS/)
+  for (const file of ['ConversationList.tsx', 'RoomsList.tsx', 'SidebarListMenu.tsx',
+    'SidebarTouchAlternateActivation.test.tsx', 'useIosSidebarTouchRelease.test.tsx']) {
+    const portable = planFor([`apps/fluux/src/components/sidebar-components/${file}`])
+    assert.ok(ids(portable).includes('related:app'), file)
+    assert.ok(portable.steps.every(step => !step.requires), file)
+  }
+  assert.ok(ids(planFor(['apps/fluux/src/components/sidebar-components/useIosSidebarTouchRelease.ts'])).includes('ios-sidebar'))
   const diagnostic = planFor(['scripts/native-tests/ios-diagnostic/UITests.swift'])
   assert.ok(ids(diagnostic).includes('test:ios-diagnostic'))
   assert.ok(ids(diagnostic).includes('test:ios-notifications'))
+})
+
+test('keyboard geometry and its native callers select the Mac predicate test', () => {
+  const pure = ['apps/fluux/src-tauri/plugins/ios-feedback/ios/Sources/KeyboardLayout.swift',
+    'scripts/native-tests/KeyboardLayoutTests.swift', 'scripts/ios-keyboard-layout.test.mjs']
+  const callers = ['apps/fluux/src-tauri/plugins/ios-feedback/ios/Sources/KeyboardReporter.swift',
+    'apps/fluux/src-tauri/plugins/ios-feedback/ios/Sources/IOSFeedbackPlugin.swift']
+  for (const path of [...pure, ...callers]) {
+    const plan = planFor([path])
+    const geometry = plan.steps.find(step => step.args.includes('scripts/ios-keyboard-layout.test.mjs'))
+    assert.ok(geometry, path)
+    assert.equal(geometry.command, 'node')
+    assert.equal(geometry.requires, 'mac')
+    assert.ok(ids(plan).includes('test:platform'), path)
+    assert.equal(ids(plan).includes('full:app'), callers.includes(path), path)
+    if (callers.includes(path)) assert.ok(ids(plan).includes('test:ios-project'), path)
+  }
 })
 
 test('deleted, renamed, setup, configs and unknown files widen explicitly; known prose does not', () => {
@@ -192,6 +245,104 @@ test('deleted, renamed, setup, configs and unknown files widen explicitly; known
   const docs = planFor(['docs/DEVELOPER.md', 'CONTRIBUTING.md'])
   assert.equal(docs.steps.length, 0)
   assert.ok(docs.notes.every(note => note.startsWith('Documentation only:')))
+})
+
+test('OpenPGP package sources select its own suite and the app consumers, fixtures add Rust and the browser journey', () => {
+  const source = planFor(['packages/openpgp-plugin/src/backupPassphrase.ts'])
+  assert.ok(ids(source).includes('test:run --workspace=@fluux/openpgp-plugin'))
+  assert.ok(ids(source).includes('full:app'))
+  assert.ok(!ids(source).includes('full:sdk'))
+  const test = planFor(['packages/openpgp-plugin/src/backupPassphrase.test.ts'])
+  assert.ok(ids(test).includes('test:run --workspace=@fluux/openpgp-plugin'))
+  assert.ok(!ids(test).includes('full:app'))
+  const fixture = planFor(['packages/openpgp-plugin/src/fixtures/sequoia_meta.json'])
+  assert.ok(ids(fixture).some(id => id.startsWith('cargo:')))
+  assert.ok(ids(fixture).includes('test:e2e'))
+  assert.ok(ids(planFor(['packages/openpgp-plugin/package.json'])).includes('typecheck'))
+  // A removed package file is never a documentation or unknown-path fallback to the whole gate.
+  assert.ok(!ids(createPlan([{ path: 'packages/openpgp-plugin/src/armorDetect.ts', status: 'D' }])).includes('build'))
+})
+
+// Intent: an OMEMO library or plugin change runs its owning Vitest suite locally, as CI does,
+// after the builds the plugin suite resolves, and keeps the broad gate its paths selected before.
+test('OMEMO package paths add their own suites after both builds and keep the broad gate', () => {
+  const library = 'test:run --workspace=@fluux/omemo'
+  const plugin = 'test:run --workspace=@fluux/omemo-plugin'
+  const cases = [
+    ['packages/omemo/src/primitives/curve.ts', [library, plugin]],
+    ['packages/omemo/src/primitives/curve.test.ts', [library, plugin]],
+    ['packages/omemo/package.json', [library, plugin]],
+    ['packages/omemo-plugin/src/OmemoPlugin.ts', [plugin]],
+    ['packages/omemo-plugin/src/pep.test.ts', [plugin]],
+    ['packages/omemo-plugin/tsconfig.json', [plugin]],
+  ]
+  for (const [path, suites] of cases) {
+    for (const status of ['M', 'D']) {
+      const order = ids(createPlan([{ path, status }]))
+      assert.deepEqual(order.filter(id => id.includes('@fluux/omemo')), suites, `${status} ${path}`)
+      for (const suite of suites) {
+        for (const build of ['build:sdk', 'build:omemo']) assert.ok(order.includes(build) && order.indexOf(build) < order.indexOf(suite), `${status} ${path}: ${build} before ${suite}`)
+      }
+      for (const id of ['full:sdk', 'full:app', 'typecheck', 'build']) assert.ok(order.includes(id), `${status} ${path}: ${id}`)
+    }
+  }
+  // The argument arrays executePlan actually starts, in order, not the plan's ids or explanations.
+  // A darwin host admits the Mac-only checks of the native route; the recorder starts nothing.
+  const started = path => {
+    const calls = []
+    executePlan(planFor([path]), { host: 'darwin', invoke(command, args) { calls.push([command, ...args]) }, write() {} })
+    return calls
+  }
+  const sdkBuild = ['npm', 'run', 'build:sdk']
+  const omemoBuild = ['npm', 'run', 'build', '--workspace=@fluux/omemo']
+  const librarySuite = ['npm', 'run', 'test:run', '--workspace=@fluux/omemo']
+  const pluginSuite = ['npm', 'run', 'test:run', '--workspace=@fluux/omemo-plugin']
+  // The unanchored native filename rule ends routing early with no typecheck to schedule the
+  // builds, so the OMEMO files it matches rely on the plugin suite's own build prerequisites.
+  const libraryNative = 'packages/omemo/src/interop/macos/CommunicationNotification.m'
+  const pluginNative = 'packages/omemo-plugin/src/interop/fixtures/macos/CommunicationNotification.m'
+  for (const [path, expected] of [
+    ['packages/omemo/src/primitives/curve.ts', [sdkBuild, omemoBuild, librarySuite, pluginSuite]],
+    ['packages/omemo-plugin/src/OmemoPlugin.ts', [sdkBuild, omemoBuild, pluginSuite]],
+    [libraryNative, [sdkBuild, omemoBuild, librarySuite, pluginSuite]],
+    [pluginNative, [sdkBuild, omemoBuild, pluginSuite]],
+  ]) {
+    const calls = started(path)
+    assert.deepEqual(calls.filter(call => expected.some(command => isDeepStrictEqual(call, command))), expected, path)
+  }
+  for (const path of [libraryNative, pluginNative]) {
+    const native = ids(planFor([path]))
+    assert.ok(native.includes('node:scripts/macos-communication.test.mjs:') && native.includes('test:platform'), path)
+  }
+  for (const path of ['apps/fluux/src/App.tsx', 'packages/fluux-sdk/src/utils/xmppUri.ts', 'packages/openpgp-plugin/src/backupPassphrase.ts', 'scripts/test-local.mjs']) {
+    assert.ok(!ids(planFor([path])).some(id => id.includes('@fluux/omemo')), path)
+  }
+})
+
+test('a root lockfile change starts the OMEMO and OpenPGP package suites after both builds', () => {
+  const calls = []
+  // A darwin host admits the Mac-only checks of the native route; the recorder starts nothing.
+  executePlan(planFor(['package-lock.json']), { host: 'darwin', invoke(command, args) { calls.push([command, ...args]) }, write() {} })
+  const started = command => calls.findIndex(call => isDeepStrictEqual(call, command))
+  const suites = ['@fluux/omemo', '@fluux/omemo-plugin', '@fluux/openpgp-plugin'].map(name => ['npm', 'run', 'test:run', `--workspace=${name}`])
+  for (const suite of suites) assert.equal(calls.filter(call => isDeepStrictEqual(call, suite)).length, 1, suite.join(' '))
+  for (const build of [['npm', 'run', 'build:sdk'], ['npm', 'run', 'build', '--workspace=@fluux/omemo']]) {
+    assert.ok(started(build) >= 0 && started(build) < started(suites[1]), `${build.join(' ')} before the OMEMO plugin suite`)
+  }
+})
+
+// Intent: a fresh install, with no compiled workspace output, can run the broad gate and
+// every other selection that type-checks without missing @fluux/sdk or @fluux/omemo declarations.
+test('selections that type-check build the SDK and OMEMO library first; an ordinary app change builds neither', () => {
+  for (const path of ['scripts/test-local.mjs', 'packages/openpgp-plugin/tsconfig.json', 'apps/fluux/tsconfig.json']) {
+    const order = ids(planFor([path]))
+    const typecheck = order.indexOf('typecheck')
+    assert.ok(typecheck > 0, path)
+    for (const id of ['build:sdk', 'build:omemo']) assert.ok(order.includes(id) && order.indexOf(id) < typecheck, `${path}: ${id}`)
+  }
+  const omemo = planFor(['packages/openpgp-plugin/tsconfig.json']).steps.find(step => step.id === 'build:omemo')
+  assert.deepEqual([omemo.command, ...omemo.args], ['npm', 'run', 'build', '--workspace=@fluux/omemo'])
+  assert.ok(!ids(planFor(accessibility)).some(id => id.startsWith('build')))
 })
 
 test('--list prints commands/reasons and cannot invoke a build, discovery or test child', t => {

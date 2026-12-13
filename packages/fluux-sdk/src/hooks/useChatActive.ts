@@ -4,11 +4,13 @@ import type { MessageRowRef } from '../utils/messageIdentity'
 import { useCallback, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatStore } from '../stores/chatStore'
+import { connectionStore } from '../stores/connectionStore'
+import { logWarn } from '../core/logger'
 import { chatSelectors } from '../stores/chatSelectors'
 import { useChatStore, useConnectionStore } from '../react/storeHooks'
 import { useXMPPContext } from '../provider'
 import type { Conversation, HistoryQueryState, Message } from '../core'
-import { NS_MAM } from '../core/namespaces'
+import { connectionSelectors } from '../stores/connectionSelectors'
 import { useChatActions } from './useChatActions'
 import { createContinueCatchUp } from './shared'
 import { getGapList } from '../stores/shared/mamGap'
@@ -78,6 +80,7 @@ export function useChatActive() {
   // --- Active conversation state (focused selectors) ---
 
   const activeConversationId = useChatStore((s) => s.activeConversationId)
+  const openingReadAnchor = useChatStore((s) => s.openingReadAnchor?.conversationId === s.activeConversationId ? s.openingReadAnchor : undefined)
   const activeMessageIngressVersion = useChatStore((s) => getMessageIngressVersion('chat', s.activeConversationId))
 
   // Use focused selectors from separated entity/meta maps to avoid re-renders
@@ -167,9 +170,7 @@ export function useChatActive() {
   const targetMessageId = useChatStore((s) => s.targetMessageId)
 
   // XEP-0313: MAM support
-  const supportsMAM = useConnectionStore((s) => {
-    return s.serverInfo?.features?.includes(NS_MAM) ?? false
-  })
+  const supportsMAM = useConnectionStore(connectionSelectors.archiveSupport) ?? false
 
   // Get MAM query state for active conversation (individual fields for granularity)
   const mamIsLoading = useChatStore((s) => {
@@ -227,7 +228,13 @@ export function useChatActive() {
       // Clear the error before resending
       chatStore.getState().updateMessage(conversationId, messageId, { deliveryError: undefined })
 
-      await client.messages.resendMessage(conversationId, message.body, messageId, message.attachment)
+      try {
+        await client.messages.resendMessage(conversationId, message.body, messageId, message.attachment, message.references, message.forwarded, !!message.securityContext)
+      } catch (err) {
+        // A refused retry (such as an encrypted forward with no encryption) sent nothing: it stays failed.
+        chatStore.getState().updateMessage(conversationId, messageId, { deliveryError: message.deliveryError })
+        throw err
+      }
     },
     [client]
   )
@@ -277,11 +284,18 @@ export function useChatActive() {
   }, [])
 
   // Sliding window: reset the resident window to the newest slice (jump-to-latest affordance).
-  const recenterToLatest = useCallback(() => {
+  // Without a readable cache, the newest messages are only in the archive.
+  const recenterToLatest = useCallback(async () => {
     const id = chatStore.getState().activeConversationId
-    if (!id) return Promise.resolve()
-    return chatStore.getState().recenterToLatest(id)
-  }, [])
+    if (!id) return
+    const fromCache = await chatStore.getState().recenterToLatest(id)
+    if (fromCache || connectionStore.getState().status !== 'online') return
+    try {
+      await client.messages.queryMAM({ with: id })
+    } catch (error) {
+      logWarn(`Chat: fetching the latest messages without a cache failed: ${String(error)}`)
+    }
+  }, [client])
 
   // Sliding window: whether the resident window includes the newest message. The chat flag is a
   // Map keyed by conversation; absent ⇒ at edge. `false` = slid up (load-newer trigger + jump-to-latest on).
@@ -341,6 +355,7 @@ export function useChatActive() {
       firstNewMessageIsProvisional: activeFirstNewMessageIsProvisional,
       firstNewMessageCount: activeFirstNewMessageCount,
       readPointerRow: activeReadPointerRow,
+      openingReadAnchor,
       activeMessages,
       activeMessageIngressVersion,
       activeTypingUsers,
@@ -353,7 +368,7 @@ export function useChatActive() {
     }),
     [
       activeConversationId, activeConversation, activeFirstNewMessageRow, activeFirstNewMessageIsProvisional,
-      activeFirstNewMessageCount, activeReadPointerRow, activeMessages, activeMessageIngressVersion,
+      activeFirstNewMessageCount, activeReadPointerRow, openingReadAnchor, activeMessages, activeMessageIngressVersion,
       activeTypingUsers, activeAnimation, targetMessageId, supportsMAM, activeHistoryState,
       activeWindowAtLiveEdge, actions,
     ]

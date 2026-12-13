@@ -15,6 +15,7 @@
  */
 
 import type { SideEffectHost } from './sideEffectHost'
+import type { SessionPhase } from './types'
 import type { SideEffectsOptions } from './chatSideEffects'
 import { roomStore } from '../stores/roomStore'
 import { catchUpSeed } from '../stores/shared/messageTimeline'
@@ -67,13 +68,14 @@ export function setupRoomSideEffects(
   }
   const roomFetchOwners = new Map<string, RoomFetchOwner>()
   const freshSessionJoinedRooms = new Set<string>()
-  let freshSessionRequiresJoinConfirmation = false
-  let uninterruptedResumeMayEmitSyntheticOnline = false
+  // The phase of the latest session; kept across a disconnect.
+  let phase: SessionPhase | undefined
   let disposed = false
+  let activationReplay: { activation: NonNullable<ReturnType<typeof roomStore.getState>['pendingActivation']>; isCurrent: () => boolean } | undefined
 
   function hasConfirmedJoinForCurrentSession(roomJid: string): boolean {
     return (
-      !freshSessionRequiresJoinConfirmation ||
+      phase?.kind !== 'fresh' ||
       freshSessionJoinedRooms.has(roomJid)
     )
   }
@@ -104,7 +106,7 @@ export function setupRoomSideEffects(
     )
   }
 
-  // Epoch ms of the current fresh session's connection (set on 'online'). Used as
+  // Epoch ms of the current fresh session's connection (set on a fresh phase). Used as
   // the forward catch-up cursor boundary so a live message arriving during catch-up
   // can't poison the cursor and silently skip the offline gap.
   let sessionStartTime: number | undefined
@@ -115,7 +117,7 @@ export function setupRoomSideEffects(
    * latest-first orchestrator (`client.internal.mam.catchUpRoomHistory`) after
    * loading the IndexedDB cache.
    */
-  async function fetchMAMForRoom(roomJid: string): Promise<void> {
+  async function fetchMAMForRoom(roomJid: string, replayCurrent = captureRoomReplay(roomJid)): Promise<void> {
     if (disposed) return
     const room = roomStore.getState().rooms.get(roomJid)
     if (!room) {
@@ -216,7 +218,7 @@ export function setupRoomSideEffects(
       // Latest-first orchestrator — room twin, Phase A only (active entity).
       const { messages, windowAtLiveEdge } = roomStore.getState()
       const roomMessages = catchUpSeed(messages.get(roomJid) ?? [], windowAtLiveEdge.get(roomJid) !== false, latestCached)
-      await client.internal.mam.catchUpRoomHistory(roomJid, roomMessages, { sessionStartTime })
+      await client.internal.mam.catchUpRoomHistory(roomJid, roomMessages, { sessionStartTime, replayCurrent })
       if (!isRoomFetchOwnerCurrent(roomJid, fetchOwner)) {
         return
       }
@@ -245,6 +247,19 @@ export function setupRoomSideEffects(
       endUpdate()
     }
   }
+
+  function captureRoomReplay(roomJid: string): () => boolean {
+    const activation = roomStore.getState().pendingActivation
+    if (activation?.roomJid === roomJid) return activationReplay?.activation === activation ? activationReplay.isCurrent : () => false
+    return client.internal.mam.captureRoomReplay?.() ?? (() => false)
+  }
+
+  const unsubscribeActivation = roomStore.subscribe(
+    state => state.pendingActivation,
+    activation => {
+      activationReplay = activation ? { activation, isCurrent: client.internal.mam.captureRoomReplay?.() ?? (() => false) } : undefined
+    },
+  )
 
   const unsubscribe = roomStore.subscribe(
     // Selector: only react to activeRoomJid changes
@@ -291,6 +306,7 @@ export function setupRoomSideEffects(
           return
         }
 
+        const replayCurrent = captureRoomReplay(activeRoomJid)
         // Step 1: Load from IndexedDB cache (deduplication is handled by loadMessagesFromCache).
         // Covers paths that set the active room WITHOUT a cache load (e.g. CommandPalette's
         // setActiveRoom, session restore) and the first activation / post-reconnect catch-up.
@@ -316,39 +332,16 @@ export function setupRoomSideEffects(
           return
         }
 
-        await fetchMAMForRoom(activeRoomJid)
+        await fetchMAMForRoom(activeRoomJid, replayCurrent)
       })()
     },
     { fireImmediately: false }
   )
 
   // Fresh sessions require a self-presence confirmation before room MAM starts.
-  // A missing-marker upgrade can also emit a synthetic 'online' after 'resumed';
-  // that uninterrupted path must retain resume-seeded fetch tracking.
-  const unsubscribeOnline = client.internal.on('online', () => {
-    const followsUninterruptedResume = uninterruptedResumeMayEmitSyntheticOnline
-    freshSessionRequiresJoinConfirmation = true
-    if (!followsUninterruptedResume) {
-      sessionStartTime = Date.now()
-      invalidateRoomMemberships(client)
-      resetRoomMamForegroundCoverage(client)
-      freshSessionJoinedRooms.clear()
-      fetchInitiated.clear()
-      resumeArchiveHeldRooms.clear()
-      for (const roomJid of roomFetchOwners.keys()) {
-        roomStore.getState().setRoomMAMLoading(roomJid, false)
-      }
-      roomFetchOwners.clear()
-    }
-    uninterruptedResumeMayEmitSyntheticOnline = false
-
-    if (debug) {
-      console.log(
-        '[SideEffects] Room: Fresh session — waiting for confirmed room joins before MAM',
-      )
-    }
-  })
-
+  // A resumed stream upgraded to a fresh session (`afterResume`) must retain
+  // resume-seeded fetch tracking.
+  //
   // SM resumption: no MAM catch-up needed for rooms we already hold — the server
   // replays undelivered stanzas via the SM queue, and we don't re-issue
   // presence/joinRoom so there are no spurious room:joined events. We seed
@@ -363,12 +356,30 @@ export function setupRoomSideEffects(
   // after a reconnect" bug). hasQueried (set on any completed MAM query, even an
   // empty result) is the durable signal; it's separate from "has resident
   // messages" so a room caught up via live delivery is still covered.
-  const unsubscribeResumed = client.internal.on('resumed', () => {
-    // A missing cache marker upgrades this same transport session to full fresh
-    // setup, which emits a synthetic online only after room rejoins can finish.
-    // Keep that next online distinguishable from a later fresh transport session.
-    uninterruptedResumeMayEmitSyntheticOnline = true
-    freshSessionRequiresJoinConfirmation = false
+  const unsubscribePhase = client.internal.on('sessionPhase', (next) => {
+    phase = next
+    if (next.kind === 'fresh') {
+      if (!next.afterResume) {
+        sessionStartTime = Date.now()
+        invalidateRoomMemberships(client)
+        resetRoomMamForegroundCoverage(client)
+        freshSessionJoinedRooms.clear()
+        fetchInitiated.clear()
+        resumeArchiveHeldRooms.clear()
+        for (const roomJid of roomFetchOwners.keys()) {
+          roomStore.getState().setRoomMAMLoading(roomJid, false)
+        }
+        roomFetchOwners.clear()
+      }
+
+      if (debug) {
+        console.log(
+          '[SideEffects] Room: Fresh session — waiting for confirmed room joins before MAM',
+        )
+      }
+      return
+    }
+
     freshSessionJoinedRooms.clear()
     sessionStartTime = Date.now()
 
@@ -399,7 +410,6 @@ export function setupRoomSideEffects(
     (state) => state.status,
     (status) => {
       if (status !== 'online' && previousStatus === 'online') {
-        uninterruptedResumeMayEmitSyntheticOnline = false
         releaseInFlightRoomMamForegroundCoverage(client)
         for (const roomJid of roomFetchOwners.keys()) {
           roomStore.getState().setRoomMAMLoading(roomJid, false)
@@ -481,8 +491,8 @@ export function setupRoomSideEffects(
     fetchInitiated.clear()
     resumeArchiveHeldRooms.clear()
     unsubscribe()
-    unsubscribeOnline()
-    unsubscribeResumed()
+    unsubscribeActivation()
+    unsubscribePhase()
     unsubscribeConnection()
     unsubscribeRoomMAMSupport()
     unsubscribeRoomJoined()

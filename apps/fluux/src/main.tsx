@@ -1,3 +1,4 @@
+import { connectionMinimumForSignIn, connectionMinimumRevision } from './utils/connectionMinimum'
 import { startBadgeDiagnostics } from './utils/badgeDiagnostics'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
@@ -5,6 +6,7 @@ import { HashRouter } from 'react-router'
 import { XMPPProvider } from '@fluux/sdk'
 import { ThemeProvider } from './providers/ThemeProvider'
 import { RenderLoopBoundary, RenderLoopWarningBanner } from './components/RenderLoopBoundary'
+import { StorageOutdatedBanner } from './components/StorageOutdatedBanner'
 import { WindowControls } from './components/WindowControls'
 import { ROUTER_USE_TRANSITIONS } from './config/routerTransitions'
 import App from './App'
@@ -14,13 +16,17 @@ import './index.css'
 // Initialize global Tauri file drop listener immediately (before React renders)
 import './utils/tauriFileDrop'
 import { tauriProxyAdapter } from './utils/tauriProxyAdapter'
+import { loadNativeMinimumLevels, waitForNativeLevels } from './utils/nativeMinimumLevels'
+import { installIOSPolicyRetirement } from './platform/ios/notificationPreviews'
 import { installBeforeInputGuard } from './utils/tauriInputFix'
 import { logStartupCapabilities } from './utils/startupDiagnostics'
 import { startStallSentinel } from './utils/stallSentinel'
+import { startStoreDiagnostics } from './utils/storeDiagnostics'
+import { startSlowMomentLogs } from './utils/startSlowMomentLogs'
 import { startRecountDeferralTally } from './utils/recountDeferralTally'
 import { registerServiceWorker } from './utils/serviceWorkerUpdate'
 import { requestPersistentStorage } from './utils/persistStorage'
-import { sweepExpiredPassphrases } from './e2ee/webPassphraseCache'
+import { sweepExpiredPassphrases } from '@fluux/openpgp-plugin'
 import { E2EE_PLUGIN_IDS } from './e2ee/registerPlugins'
 import { getReconnectIntent } from './utils/reconnectIntent'
 import { captureWebLoginPrefill } from './utils/loginPrefillSources'
@@ -29,6 +35,10 @@ import { platform } from './platform'
 import { streamManagementMaxSeconds } from './platform/capabilities'
 import { detectWindowChrome } from './platform/windowChrome'
 import { installMobileViewport } from './utils/mobileViewport'
+import { installEdgeTop } from './utils/edgeTop'
+import { installPaneMode } from './hooks/usePaneMode'
+import { installScrollbarReveal } from './utils/scrollbarReveal'
+import { installFocusRings } from './utils/focusRings'
 import { installKeychainFastTokens } from './utils/keychainFastTokenStorage'
 
 
@@ -41,14 +51,23 @@ import { installKeychainFastTokens } from './utils/keychainFastTokenStorage'
 // Desktop windows have no notch/home-indicator, so dropping the insets there is
 // purely correct; the web PWA keeps them.
 if (platform().shell === 'desktop') document.documentElement.dataset.tauri = 'true'
+installEdgeTop()
+installPaneMode()
 void detectWindowChrome()
 installMobileViewport()
+installScrollbarReveal()
+installFocusRings()
 startBadgeDiagnostics()
 
 // Enable native TCP/TLS proxy in Tauri unless explicitly disabled
 const disableTcpProxy = localStorage.getItem('fluux:disable-tcp-proxy') === 'true'
 const proxyAdapter =
   platform().nativeXmppProxy && !disableTcpProxy ? tauriProxyAdapter : undefined
+// A numbered saved floor fails closed until the native build reports its levels, so the first
+// render waits for that answer, but only briefly: the shell and No minimum recovery never depend on it.
+const nativeLevelsKnown = proxyAdapter ? waitForNativeLevels(loadNativeMinimumLevels()) : Promise.resolve()
+// A saved-floor change from sign-in must retire the iOS notification helpers before ChatLayout mounts.
+installIOSPolicyRetirement()
 
 // Register service worker only in browser (not Tauri).
 // Tauri uses a custom protocol that doesn't support service workers.
@@ -77,17 +96,6 @@ if (platform().shell === 'web') {
   }
 }
 
-// Add 'user-interacted' class to html on first user interaction
-// This enables focus rings only after the user has interacted with the app
-const enableFocusRings = () => {
-  document.documentElement.classList.add('user-interacted')
-  // Remove listeners after first interaction
-  document.removeEventListener('mousedown', enableFocusRings)
-  document.removeEventListener('keydown', enableFocusRings)
-}
-document.addEventListener('mousedown', enableFocusRings)
-document.addEventListener('keydown', enableFocusRings)
-
 // Emergency reload shortcut (Cmd/Ctrl+Alt+Shift+R)
 // Works outside React when the app is frozen due to render loops
 document.addEventListener('keydown', (e) => {
@@ -108,6 +116,8 @@ installBeforeInputGuard()
 // engine capability line + main-thread stall sentinel.
 logStartupCapabilities()
 startStallSentinel()
+startStoreDiagnostics()
+startSlowMomentLogs()
 
 // Session totals for the unread recount's deferrals, so the XMPP console export can
 // attribute a stale unread badge (#1211). Started before React renders: a deferral
@@ -169,6 +179,7 @@ const application = (
     <HashRouter useTransitions={ROUTER_USE_TRANSITIONS}>
       <App />
     </HashRouter>
+    <StorageOutdatedBanner />
   </ThemeProvider>
 )
 
@@ -178,6 +189,8 @@ const renderApp = () => ReactDOM.createRoot(document.getElementById('root')!).re
       <XMPPProvider
         debug={import.meta.env.DEV}
         proxyAdapter={proxyAdapter}
+        getMinimumConnectionLevel={platform().shell !== 'web' ? connectionMinimumForSignIn : undefined}
+        getMinimumConnectionRevision={platform().shell !== 'web' ? connectionMinimumRevision : undefined}
         streamManagementMaxSeconds={streamManagementMaxSeconds(platform())}
         shouldAutoReconnect={() => getReconnectIntent() === 'active'}
         e2eePlugins={E2EE_PLUGIN_IDS}
@@ -198,4 +211,4 @@ const renderApp = () => ReactDOM.createRoot(document.getElementById('root')!).re
 
 void installKeychainFastTokens()
   .catch((error) => console.error('[Fluux] Keychain: FAST tokens unavailable:', error))
-  .finally(renderApp)
+  .finally(() => void nativeLevelsKnown.then(renderApp))

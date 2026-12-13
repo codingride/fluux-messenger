@@ -9,6 +9,7 @@ import { getScrollShadowSnapshot, resetScrollShadowDiagnostics } from './scrollP
 
 let frames: Map<number, FrameRequestCallback>
 let nextFrame: number
+let resizeCallbacks: Map<Element, ResizeObserverCallback>
 beforeEach(() => {
   resetScrollShadowDiagnostics()
   frames = new Map()
@@ -25,10 +26,14 @@ beforeEach(() => {
     return id
   })
   vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => { frames.delete(id) })
+  resizeCallbacks = new Map()
   vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+    constructor(private readonly deliver: ResizeObserverCallback) {}
+    observe(target: Element) { resizeCallbacks.set(target, this.deliver) }
+    unobserve(target: Element) { resizeCallbacks.delete(target) }
+    disconnect() {
+      for (const [target, deliver] of resizeCallbacks) if (deliver === this.deliver) this.unobserve(target)
+    }
   })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren() })
@@ -63,11 +68,14 @@ function fixture({
   }
   const items = Array.from({ length: count }, (_, index) => ({ key: `row-${index}` }))
   const measured = vi.fn()
+  let renderedItems: ReturnType<ReturnType<typeof useTanstackMessageVirtualizer>['getVirtualItems']> = []
   const hook = renderHook(({ items }) => {
     const indexById = new Map(items.map((item, index) => [item.key, index]))
-    return useTanstackMessageVirtualizer({
+    const virtualizer = useTanstackMessageVirtualizer({
       items, indexById, scrollRef: { current: scroller }, estimateSize: size, onMeasured: measured, initialMeasurements,
     })
+    renderedItems = virtualizer.getVirtualItems()
+    return virtualizer
   }, { initialProps: { items } })
   const measure = (index: number, height: number) => {
     const row = scroller.appendChild(document.createElement('div'))
@@ -75,10 +83,12 @@ function fixture({
     Object.defineProperty(row, 'offsetHeight', { value: height })
     row.getBoundingClientRect = () => new DOMRect(0, 0, 800, height)
     act(() => hook.result.current.measureElement(row))
+    return row
   }
   return {
     ...hook,
     items,
+    paintedStart: (index: number) => renderedItems.find(item => item.index === index)?.start,
     scroller,
     measure,
     measured,
@@ -94,6 +104,33 @@ function paintFrame() {
     }
   })
 }
+
+it('commits the next visible row position in the same resize batch as a late reply quote', () => {
+  const scope = fixture({ count: 3, size: 106 })
+  const reply = scope.measure(0, 106)
+  const next = scope.measure(1, 115)
+  expect(scope.paintedStart(1)).toBe(106)
+  const deliver = resizeCallbacks.get(reply)!
+  expect(resizeCallbacks.get(next)).toBe(deliver)
+  const resizeEntry = (target: Element, blockSize: number): ResizeObserverEntry => {
+    const inlineSize = target.getBoundingClientRect().width
+    const size = [{ blockSize, inlineSize }]
+    return {
+      target,
+      borderBoxSize: size,
+      contentBoxSize: size,
+      contentRect: new DOMRectReadOnly(0, 0, inlineSize, blockSize),
+      devicePixelContentBoxSize: size,
+    }
+  }
+  const entries = [resizeEntry(reply, 180), resizeEntry(next, 115)]
+  act(() => {
+    deliver(entries, {} as ResizeObserver)
+    // Read the rendered offsets before act can flush an ordinary async render.
+    expect(scope.paintedStart(1)).toBe(180)
+  })
+  expect(scope.scroller.scrollTop).toBe(0)
+})
 
 it('renders visible rows immediately and fills the offscreen buffer after a paint', () => {
   const scope = fixture({ count: 60, size: 100, client: 600, height: 6000 })
@@ -149,6 +186,22 @@ it('measures a seeded row at its rendered height, not the seed', () => {
 
   expect(scope.result.current.getVirtualItems().find(row => row.key === 'row-3')?.size).toBe(68)
   expect(scope.result.current.getTotalSize()).toBe(80 * 20 + 48)
+})
+
+it('jumps to a measured row using measured offsets before and inside the target', () => {
+  const scope = fixture({ size: 100, height: 8000 })
+  scope.measure(3, 160)
+  scope.measure(10, 180)
+  scope.measure(60, 140)
+  const expected = scope.result.current.getOffsetForMessageId('row-60')!
+    - (scope.scroller.clientHeight - 140) / 2
+  const writer = vi.spyOn(scope.scroller, 'scrollTo')
+
+  act(() => scope.result.current.scrollToIndex(60, { align: 'center' }))
+
+  expect(writer).toHaveBeenCalledWith(expect.objectContaining({ top: expected }))
+  expect(scope.scroller.scrollTop).toBe(expected)
+  expect(scope.result.current.getVirtualItems().some(row => row.key === 'row-60')).toBe(true)
 })
 
 it('measures a re-rendered row at its new height, not the cached one', () => {

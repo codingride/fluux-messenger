@@ -4,20 +4,20 @@ import { IDBFactory } from 'fake-indexeddb'
 import { xml, type Element } from '@xmpp/client'
 import { MAM } from './MAM'
 import type { ModuleDependencies } from './BaseModule'
-import { createMockStores } from '../test-utils'
+import { createMockStores, createMockStoreRefs } from '../test-utils'
 import { createPresenceReader } from '../presenceReader'
 import type { SDKEventSource } from '../types/eventSource'
 import type { SDKEvents } from '../types/sdk-events'
 import type { Message, RoomMessage } from '../types'
 import { createStoreBindings, type StoreRefs } from '../../bindings/storeBindings'
 import { roomStore, _resetRoomReadStateForTesting } from '../../stores/roomStore'
-import { chatStore } from '../../stores/chatStore'
+import { chatStore, registerChatReadContextLoader } from '../../stores/chatStore'
 import { connectionStore } from '../../stores/connectionStore'
 import { ignoreStore } from '../../stores/ignoreStore'
 import { makeReadPointer } from '../../stores/shared/readPointer'
 import * as coverageTools from '../../stores/shared/mamCoverage'
 import type { CoverageRecord } from '../../stores/shared/mamCoverage'
-import { _resetStorageScopeForTesting } from '../../utils/storageScope'
+import { _resetStorageScopeForTesting, setStorageScopeJid } from '../../utils/storageScope'
 import * as cache from '../../utils/messageCache'
 import { MAM_BACKWARD_SIGNAL_RETRY_PAGES } from '../../utils/mamCatchUpUtils'
 
@@ -26,7 +26,7 @@ const ROOM = 'room@conference.example.test'
 const PEER = 'peer@example.test'
 const SELF = 'me@example.test'
 type Kind = 'room' | 'chat'
-type Entry = { id: string; at: number; body?: string; reaction?: boolean }
+type Entry = { id: string; at: number; body?: string; reaction?: boolean; stanzaAlias?: string }
 type Page = { entries: Entry[]; complete?: boolean }
 const first: Entry = { id: 'first', at: 2000, body: 'First message' }
 const latest: Entry = { id: 'latest', at: 3000, body: 'Latest message' }
@@ -40,11 +40,13 @@ beforeEach(() => {
   roomStore.getState().reset()
   _resetRoomReadStateForTesting()
   chatStore.getState().reset()
+  setStorageScopeJid(SELF)
   connectionStore.setState({ windowVisible: true })
 })
 
 afterEach(() => {
   unbind?.()
+  _resetStorageScopeForTesting()
   vi.restoreAllMocks()
 })
 
@@ -53,7 +55,8 @@ function harness(kind: Kind) {
   const row = (entry: Entry): Message | RoomMessage => {
     const common = { id: entry.id, stanzaId: `archive-${entry.id}`, body: entry.body ?? '',
       timestamp: new Date(entry.at), isOutgoing: false }
-    if (kind !== 'room') return { originId: undefined, ...common, type: 'chat', conversationId: PEER, from: PEER }
+    if (kind !== 'room') return { originId: undefined, ...common, type: 'chat', conversationId: PEER, from: PEER,
+      ownArchiveId: common.stanzaId, ownArchiveBy: SELF }
     // Mirror what MAM stamps on a room row it parses out of the archive: without
     // the room's own <stanza-id> authority this fixture would stand for a legacy
     // cached row, and could not be compared with what the pipeline produces.
@@ -79,12 +82,15 @@ function harness(kind: Kind) {
       return () => { listeners.delete(event) }
     },
   }
-  unbind = createStoreBindings(source, () => ({ room: roomStore.getState(), chat: chatStore.getState(),
+  const rosterRefs = createMockStoreRefs().roster
+  unbind = createStoreBindings(source, () => ({ roster: rosterRefs, room: roomStore.getState(), chat: chatStore.getState(),
     ignore: ignoreStore.getState(), console: { addEvent() {} } }) as unknown as StoreRefs)
   const stores = createMockStores()
   stores.room.getRoom.mockImplementation(jid => roomStore.getState().getRoom(jid))
   stores.room.getRoomCoverage.mockImplementation(jid => roomStore.getState().getRoomCoverage(jid))
   stores.chat.getConversationCoverage.mockImplementation(jid => chatStore.getState().getConversationCoverage(jid))
+  stores.chat.saveDateLookupPage.mockImplementation((jid, rows, reachesLive) =>
+    chatStore.getState().saveDateLookupPage(jid, rows, reachesLive))
   const collectors = new Map<string, (stanza: Element) => void>()
   let pages: Page[] = []
   const sent: Element[] = []
@@ -108,6 +114,7 @@ function harness(kind: Kind) {
               xml('delay', { xmlns: 'urn:xmpp:delay', stamp: new Date(entry.at).toISOString() }),
               xml('message', { xmlns: 'jabber:client', from: row(entry).from, to: SELF,
                 type: kind === 'room' ? 'groupchat' : 'chat', id: entry.id },
+              ...(entry.stanzaAlias ? [xml('stanza-id', { xmlns: 'urn:xmpp:sid:0', by: SELF, id: entry.stanzaAlias })] : []),
               ...(entry.body ? [xml('body', {}, entry.body)]
                 : entry.reaction ? [xml('reactions', { xmlns: 'urn:xmpp:reactions:0', id: 'archive-latest' }, xml('reaction', {}, '👍'))]
                 : [xml('received', { xmlns: 'urn:xmpp:chat-markers:0', id: 'acknowledged-message' })]))))))
@@ -144,12 +151,31 @@ function harness(kind: Kind) {
       pages = [...nextPages]
       return kind === 'room' ? mam.queryRoomArchive({ roomJid: id, ...options }) : mam.queryArchive({ with: id, ...options })
     },
+    async openAtArchiveMarker(marker: string, nextPages: Page[]) {
+      pages = [...nextPages]
+      chatStore.getState().setActiveConversation(null)
+      chatStore.getState().applyRemoteDisplayed(id, marker)
+      const unregister = registerChatReadContextLoader(() => true, mam.loadConversationReadContext.bind(mam))
+      try {
+        await chatStore.getState().activateConversation(id)
+      } finally {
+        unregister()
+      }
+    },
     async cached(entry: Entry) {
-      return kind === 'room' ? cache.getRoomMessageByStanzaId(id, `archive-${entry.id}`)
-        : cache.getMessageByStanzaId(id, `archive-${entry.id}`)
+      return kind === 'room' ? cache.getMessageByStanzaId('room', id, `archive-${entry.id}`)
+        : cache.getMessageByStanzaId('chat', id, `archive-${entry.id}`)
     },
   }
 }
+
+it('opens after the exact archive entry when its stanza alias differs (FLM-1479)', async () => {
+  const h = harness('chat')
+  const anchor = { ...first, stanzaAlias: 'live-platform-directions' }
+  await h.openAtArchiveMarker('archive-first', [{ entries: [anchor] }, { entries: [latest], complete: true }])
+  expect(chatStore.getState().firstNewMessageMarkers.get(PEER)?.id).toBe('latest')
+  expect(await cache.getChatMessageByArchiveId(PEER, 'archive-first')).toMatchObject({ stanzaId: 'live-platform-directions' })
+})
 
 describe.each(['room', 'chat'] as const)('%s coverage through MAM and durable store bindings', kind => {
   it('clears unread when the first archive entry is a receipt without a cache row', async () => {
@@ -214,13 +240,8 @@ describe.each(['room', 'chat'] as const)('%s coverage through MAM and durable st
     const h = harness(kind)
     let release!: () => void
     const gate = new Promise<void>(resolve => { release = resolve })
-    if (kind === 'room') {
-      const save = cache.saveRoomMessages
-      vi.spyOn(cache, 'saveRoomMessages').mockImplementationOnce(async messages => { await gate; return save(messages) })
-    } else {
-      const save = cache.saveMessages
-      vi.spyOn(cache, 'saveMessages').mockImplementationOnce(async messages => { await gate; return save(messages) })
-    }
+    const save = cache.saveMessages
+    vi.spyOn(cache, 'saveMessages').mockImplementationOnce(async (...args) => { await gate; return (save as (...args: unknown[]) => Promise<boolean>)(...args) })
     await h.query([{ entries: [receipt, first, latest] }])
     h.read(latest)
     const pointer = h.pointer()
@@ -236,8 +257,7 @@ describe.each(['room', 'chat'] as const)('%s coverage through MAM and durable st
 
   it('does not certify a page whose cache write failed', async () => {
     const h = harness(kind)
-    if (kind === 'room') vi.spyOn(cache, 'saveRoomMessages').mockResolvedValueOnce(false)
-    else vi.spyOn(cache, 'saveMessages').mockResolvedValueOnce(false)
+    vi.spyOn(cache, 'saveMessages').mockResolvedValueOnce(false)
     await h.query([{ entries: [receipt, first, latest], complete: true }], { start: new Date(0).toISOString() })
     h.read(latest)
     await h.recount()

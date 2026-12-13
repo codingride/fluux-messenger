@@ -1,7 +1,7 @@
 //! OpenPGP operations for the XEP-0373 (OX) E2EE plugin.
 //!
 //! This module exposes Tauri commands that the TypeScript-side plugin
-//! (`apps/fluux/src/e2ee/SequoiaPgpPlugin.ts`) invokes for the cryptographic
+//! (`packages/openpgp-plugin/src/SequoiaPgpPlugin.ts`) invokes for the cryptographic
 //! operations it cannot perform in the web layer. The crypto is provided by
 //! [Sequoia-PGP](https://sequoia-pgp.org/) with its pure-Rust backend.
 //!
@@ -85,6 +85,10 @@ pub struct KeyBundle {
     pub keychain_backed: bool,
     /// ISO 8601 primary-key creation time.
     pub created_at: String,
+    /// Upper-case hex fingerprints of the primary key and EVERY subkey of the
+    /// full certificate, retired ones included. `public_armored` omits retired
+    /// encryption subkeys, so the backup identity record reads this instead.
+    pub component_fingerprints: Vec<String>,
 }
 
 /// IPC DTO returned to the webview by every Tauri command that previously
@@ -108,6 +112,9 @@ pub struct PublicKeyInfo {
     pub keychain_backed: bool,
     /// ISO 8601 primary-key creation time.
     pub created_at: String,
+    /// Primary and every subkey fingerprint of the full certificate, retired
+    /// subkeys included (the public armor above omits them).
+    pub component_fingerprints: Vec<String>,
 }
 
 impl From<&KeyBundle> for PublicKeyInfo {
@@ -117,6 +124,7 @@ impl From<&KeyBundle> for PublicKeyInfo {
             public_armored: bundle.public_armored.clone(),
             keychain_backed: bundle.keychain_backed,
             created_at: bundle.created_at.clone(),
+            component_fingerprints: bundle.component_fingerprints.clone(),
         }
     }
 }
@@ -646,6 +654,7 @@ impl OpenpgpState {
                     public_armored,
                     keychain_backed: false,
                     created_at,
+                    component_fingerprints: component_fingerprints(&cert),
                 });
             }
             Ok(infos)
@@ -1533,7 +1542,16 @@ fn bundle_from_cert(cert: &Cert, backing: PassphraseBacking) -> Result<KeyBundle
         secret_armored,
         keychain_backed: backing == PassphraseBacking::Keychain,
         created_at: key_creation_time(cert)?,
+        component_fingerprints: component_fingerprints(cert),
     })
+}
+
+/// Primary and every subkey fingerprint of the full certificate, unfiltered by
+/// policy, expiry or retirement.
+fn component_fingerprints(cert: &Cert) -> Vec<String> {
+    std::iter::once(cert.fingerprint().to_hex())
+        .chain(cert.keys().subkeys().map(|ka| ka.key().fingerprint().to_hex()))
+        .collect()
 }
 
 fn key_creation_time(cert: &Cert) -> Result<String> {
@@ -2869,12 +2887,10 @@ mod tests {
         );
     }
 
-    /// FLM-299 / FLM-298: the user refused the old keychain items (legacy
-    /// items only, or the old combined item too), so migration can never
-    /// finish. Both production imports, told to skip migration, must restore
-    /// the same identity through the very store that cached the refusal,
-    /// decrypt the original ciphertext, and keep doing so after a restart
-    /// without reading the refused items again. Other accounts are untouched.
+    /// Backup recovery must preserve identity and other accounts whether the
+    /// current bundle is refused or absent. An empty current store remains
+    /// usable without authorization for unrelated individual legacy items.
+    /// Restored storage must stay usable after restart without old-item reads.
     #[test]
     fn flm299_backup_import_without_migration_recovers_after_refused_keychain() {
         use crate::{
@@ -2974,21 +2990,31 @@ mod tests {
                         ))
                     }
                 };
-                // One store, whose cache remembers the refusal, for the whole
-                // session: the restore must work through it.
+                // Recovery uses the same cache that observed the current
+                // bundle's refusal or absence, not a fresh cache that bypasses it.
                 let secrets = Arc::new(Secrets::new(raw.clone()));
                 let state = open(secrets.clone());
-                assert!(import(&state, false).is_err());
-                assert!(raw.refused_reads.load(O::SeqCst) > 0, "the refusal happened");
+                if old_combined {
+                    assert!(import(&state, false).is_err());
+                    assert!(raw.refused_reads.load(O::SeqCst) > 0, "the refusal happened");
+                } else {
+                    assert!(secrets.get(bob_account).unwrap().is_none());
+                    assert_eq!(raw.refused_reads.load(O::SeqCst), 0);
+                }
                 let restored = import(&state, true).unwrap();
                 assert_eq!(restored.fingerprint, original.fingerprint);
                 assert_eq!(
                     state.decrypt(jid, &ciphertext, &[]).unwrap().plaintext,
                     "old message"
                 );
-                // Other accounts keep their old route, and its refusal.
+                // Other accounts retain the current route: either a refused
+                // bundle or an empty store, never an import from legacy items.
                 assert_eq!(*raw.fresh.lock().unwrap(), ["openpgp_passphrase:alice@example.com"]);
-                assert!(secrets.get(bob_account).is_err());
+                if old_combined {
+                    assert!(secrets.get(bob_account).is_err());
+                } else {
+                    assert!(secrets.get(bob_account).unwrap().is_none());
+                }
 
                 // Restart: a new cache over the same storage.
                 let refused_before = raw.refused_reads.load(O::SeqCst);
@@ -3011,8 +3037,7 @@ mod tests {
         }
     }
 
-    /// A stand-in keychain whose user refuses the items named in `refused`.
-    /// Every read of an old item is logged; nothing touches a real keychain.
+    /// Models refused current or old items without consulting an OS keychain.
     #[derive(Clone, Default)]
     struct RefusingKeychain {
         items: Arc<Mutex<std::collections::BTreeMap<String, String>>>,
@@ -3176,40 +3201,121 @@ mod tests {
         assert!(!state.storage.has_persisted_key("carol@example.com"));
     }
 
-    /// FLM-304: a key whose combined-item secret no longer unlocks it, and
-    /// whose old per-account item the user refused, is the other locked case.
-    /// The retry reads only that item, once, and unlocks the same key.
+    // The chosen removal applies after sign-in too: each process must reach the
+    // real persisted-key prewarm without ever consulting an old passphrase.
     #[test]
-    fn flm304_retry_rereads_a_refused_old_item_for_a_desynced_key() {
+    fn signed_in_prewarm_keeps_old_only_keys_locked_across_processes() {
+        use crate::credentials::{SecretStore, StoredCredentials};
+        const CHILD: &str = "FLUUX_PREWARM_FIXTURE";
+        const TEST: &str =
+            "openpgp::tests::signed_in_prewarm_keeps_old_only_keys_locked_across_processes";
         let jid = "alice@example.com";
         let account = "openpgp_passphrase:alice@example.com";
+        if let Some(root) = std::env::var_os(CHILD) {
+            let root = std::path::PathBuf::from(root);
+            let keychain = RefusingKeychain::default();
+            *keychain.items.lock().unwrap() =
+                serde_json::from_slice(&std::fs::read(root.join("items.json")).unwrap()).unwrap();
+            let original_items = keychain.items.lock().unwrap().clone();
+            if std::env::var_os("FLUUX_PREWARM_REFUSED").is_some() {
+                keychain.refuse(&[account]);
+            }
+            let secrets = Arc::new(crate::macos_secrets::Secrets::new(keychain.clone()));
+            let credentials = crate::credentials::load(secrets.as_ref()).unwrap().unwrap();
+            assert_eq!(credentials.jid, jid);
+            let dir = root.join("keys");
+            let files = key_files(&dir);
+            let state = Arc::new(OpenpgpState::for_testing_with_storage(
+                KeyStorage::for_testing_with_store(dir.clone(), secrets),
+            ));
+            assert!(state.storage.has_persisted_key(&credentials.jid));
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            state.prewarm_if_persisted(credentials.jid.clone(), "Alice".into());
+            while state.blocking_run_count() == 0 {
+                std::thread::yield_now();
+            }
+            let locked = rt
+                .block_on(state.ensure_key(credentials.jid.clone(), "Alice".into()))
+                .unwrap_err();
+            assert!(
+                locked.contains("passphrase for account") || locked.contains("decrypt persisted TSK"),
+                "{locked}"
+            );
+            assert_eq!(
+                state.keychain_retry_available(jid),
+                Ok(KeychainRetryAvailability::NotHeld)
+            );
+            let unavailable = rt
+                .block_on(state.retry_keychain_access(jid.into()))
+                .unwrap_err();
+            assert!(
+                unavailable.starts_with("openpgp-keychain-retry-unavailable:"),
+                "{unavailable}"
+            );
+            assert_eq!(*keychain.reads.lock().unwrap(), ["secrets-v1"]);
+            assert_eq!(*keychain.items.lock().unwrap(), original_items);
+            assert_eq!(key_files(&dir), files);
+            println!("signed-in prewarm: current bundle read once; old passphrase reads=0; key stays locked; retry unavailable; original key and items unchanged");
+            return;
+        }
+        let root = fresh_tmp_dir();
+        let dir = root.join("keys");
         let keychain = RefusingKeychain::default();
-        let dir = fresh_tmp_dir();
-        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
-        let original = keychain.launch(&dir).ensure_key_sync(jid, "Alice").unwrap();
-        // The old item keeps the working secret; the combined item lost it.
-        let bundle = keychain.items.lock().unwrap()["secrets-v1"].clone();
-        let mut parsed: serde_json::Value = serde_json::from_str(&bundle).unwrap();
-        let working = parsed["items"][account].as_str().unwrap().to_owned();
-        parsed["items"][account] = "c3RhbGU=".into();
-        keychain.set_secret("secrets-v1", &parsed.to_string());
+        let first = keychain.launch(&dir);
+        first.ensure_key_sync(jid, "Alice").unwrap();
+        let mut bundle: serde_json::Value =
+            serde_json::from_str(&keychain.get("secrets-v1").unwrap().unwrap()).unwrap();
+        let working = bundle["items"][account].as_str().unwrap().to_owned();
         keychain.set_secret(account, &working);
-        keychain.refuse(&[account]);
-
-        let state = keychain.launch(&dir);
-        let locked = state.ensure_key_sync(jid, "Alice").unwrap_err();
-        assert!(locked.contains("decrypt persisted TSK"), "{locked}");
-        let old_reads = || keychain.reads.lock().unwrap().iter().filter(|a| *a == account).count();
-        assert_eq!(old_reads(), 1);
-        assert!(state.ensure_key_sync(jid, "Alice").is_err());
-        assert_eq!(state.keychain_retry_available(jid), Ok(KeychainRetryAvailability::Held));
-        assert_eq!(old_reads(), 1, "no read without the user's request");
-
-        keychain.refuse(&[]);
-        let unlocked = rt.block_on(state.retry_keychain_access(jid.into())).unwrap();
-        assert_eq!(unlocked.fingerprint, original.fingerprint);
-        assert_eq!(old_reads(), 2);
-        assert_eq!(keychain.items.lock().unwrap()[account], working, "the old item is kept");
+        for stale in [false, true] {
+            if stale {
+                bundle["items"][account] = "c3RhbGU=".into();
+            } else {
+                bundle["items"].as_object_mut().unwrap().remove(account);
+            }
+            keychain.set_secret("secrets-v1", &bundle.to_string());
+            crate::credentials::save(
+                &crate::macos_secrets::Secrets::new(keychain.clone()),
+                &StoredCredentials {
+                    jid: jid.into(),
+                    password: "new-sign-in-password".into(),
+                    server: None,
+                },
+            )
+            .unwrap();
+            std::fs::write(
+                root.join("items.json"),
+                serde_json::to_vec(&*keychain.items.lock().unwrap()).unwrap(),
+            )
+            .unwrap();
+            for refused in [false, true] {
+                for launch in 1..=2 {
+                    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+                    child
+                        .args([TEST, "--exact", "--nocapture", "--test-threads=1"])
+                        .env(CHILD, &root)
+                        .env_remove("FLUUX_PREWARM_REFUSED");
+                    if refused {
+                        child.env("FLUUX_PREWARM_REFUSED", "1");
+                    }
+                    let output = child.output().expect("start isolated signed-in prewarm");
+                    let stdout = String::from_utf8_lossy(&output.stdout);
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    assert!(
+                        output.status.success(),
+                        "stale={stale}, refused={refused}, launch={launch}: {stdout}\n{stderr}"
+                    );
+                    assert!(
+                        stdout.contains("1 passed; 0 failed"),
+                        "child ran no exact prewarm test: {stdout}\n{stderr}"
+                    );
+                    println!("stale={stale}, refused={refused}, launch={launch}: {stdout}");
+                }
+            }
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// FLM-408 R2: a granted read whose secret still cannot unlock the key
@@ -3223,28 +3329,29 @@ mod tests {
         let dir = fresh_tmp_dir();
         let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
         keychain.launch(&dir).ensure_key_sync(jid, "Alice").unwrap();
-        // Neither the combined item nor the old item holds the working secret.
+        // A granted current bundle can still contain a stale passphrase.
         let bundle = keychain.items.lock().unwrap()["secrets-v1"].clone();
         let mut parsed: serde_json::Value = serde_json::from_str(&bundle).unwrap();
         parsed["items"][account] = "c3RhbGU=".into();
         keychain.set_secret("secrets-v1", &parsed.to_string());
         keychain.set_secret(account, "b2xk");
-        keychain.refuse(&[account]);
+        keychain.refuse(&["secrets-v1"]);
+        keychain.reads.lock().unwrap().clear();
 
         let state = keychain.launch(&dir);
         assert!(state.ensure_key_sync(jid, "Alice").is_err());
         assert_eq!(state.keychain_retry_available(jid), Ok(KeychainRetryAvailability::Held));
-        let old_reads = || keychain.reads.lock().unwrap().iter().filter(|a| *a == account).count();
-        assert_eq!(old_reads(), 1);
+        let current_reads = || keychain.reads.lock().unwrap().iter().filter(|a| *a == "secrets-v1").count();
+        assert_eq!(current_reads(), 1);
 
         keychain.refuse(&[]);
         let failed = rt.block_on(state.retry_keychain_access(jid.into())).unwrap_err();
         assert!(!failed.starts_with("openpgp-keychain-refused:"), "{failed}");
-        assert_eq!(old_reads(), 2);
+        assert_eq!(current_reads(), 2);
         assert_eq!(state.keychain_retry_available(jid), Ok(KeychainRetryAvailability::NotHeld));
         let unavailable = rt.block_on(state.retry_keychain_access(jid.into())).unwrap_err();
         assert!(unavailable.starts_with("openpgp-keychain-retry-unavailable:"), "{unavailable}");
-        assert_eq!(old_reads(), 2, "nothing is left to ask again");
+        assert_eq!(current_reads(), 2, "nothing is left to ask again");
     }
 
     /// FLM-408 R4: a retry whose caller gave up while macOS's prompt stays
@@ -3520,6 +3627,53 @@ mod tests {
             1,
             "published cert must expose only the current [E] (retired stripped)"
         );
+        // The backup identity record needs the retired subkey too (FLM-411):
+        // the bundle reports every component of the full certificate.
+        let full: std::collections::BTreeSet<String> = std::iter::once(local.fingerprint().to_hex())
+            .chain(local.keys().subkeys().map(|ka| ka.key().fingerprint().to_hex()))
+            .collect();
+        let reported: std::collections::BTreeSet<String> =
+            rotated.component_fingerprints.iter().cloned().collect();
+        assert_eq!(reported, full, "component_fingerprints lists primary and every subkey, retired included");
+        assert!(
+            reported.len() > 1 + all_encryption_subkey_fingerprints(&published).len(),
+            "the retired subkey is part of the reported components"
+        );
+    }
+
+    #[test]
+    fn rotated_backup_round_trip_keeps_retired_subkeys_in_component_fingerprints() {
+        // FLM-411: a sibling device rotates and backs up; this device, which still holds the
+        // earlier subkey, opens that backup. The components the backup reports must keep
+        // the retired subkey, though the public armor omits it.
+        let state = new_state();
+        let _ = state.ensure_key_sync("alice@example.com", "Alice").unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let rotated = runtime
+            .block_on(state.rotate_encryption_subkey("alice@example.com".into()))
+            .unwrap();
+        let tsk = Cert::from_bytes(rotated.secret_armored.as_bytes()).unwrap();
+        let backup = crate::openpgp_backup::encrypt_tsk_with_passphrase(
+            &armored_string(&tsk, KeyExport::Secret).unwrap(),
+            "round-trip-code",
+            true,
+        )
+        .unwrap();
+        let opened = runtime
+            .block_on(state.import_backup_all(backup, "round-trip-code".into()))
+            .unwrap();
+        assert_eq!(opened.len(), 1);
+        assert_eq!(opened[0].component_fingerprints, rotated.component_fingerprints);
+        let published = Cert::from_bytes(opened[0].public_armored.as_bytes()).unwrap();
+        let retired_kept = opened[0].component_fingerprints.len();
+        let published_components = 1 + published.keys().subkeys().count();
+        assert!(
+            retired_kept > published_components,
+            "public armor omits the retired subkey ({published_components}) while the backup components keep it ({retired_kept})"
+        );
     }
 
     #[test]
@@ -3787,8 +3941,11 @@ mod tests {
     fn fixtures_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
+            .join("..")
+            .join("..")
+            .join("packages")
+            .join("openpgp-plugin")
             .join("src")
-            .join("e2ee")
             .join("fixtures")
     }
 
@@ -3851,9 +4008,9 @@ mod tests {
     }
 
     /// Consume vectors generated by the TypeScript (openpgp.js) side.
-    /// Requires `apps/fluux/src/e2ee/fixtures/web_*.asc` to exist — run
+    /// Requires `packages/openpgp-plugin/src/fixtures/web_*.asc` to exist — run
     /// the TS generator first:
-    ///   npx vitest run src/e2ee/generateWebVectors.test.ts
+    ///   cd packages/openpgp-plugin && npx vitest run src/generateWebVectors.manual.test.ts
     #[test]
     #[ignore]
     fn consume_web_golden_vectors() {
@@ -3862,7 +4019,7 @@ mod tests {
         if !meta_path.exists() {
             panic!(
                 "Web golden vectors not found at {}. \
-                 Run `npx vitest run src/e2ee/generateWebVectors.test.ts` first.",
+                 Run `cd packages/openpgp-plugin && npx vitest run src/generateWebVectors.manual.test.ts` first.",
                 meta_path.display()
             );
         }

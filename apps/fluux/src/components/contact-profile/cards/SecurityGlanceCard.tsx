@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import {
   ChevronRight, Loader2, Lock, LockOpen, ShieldAlert, ShieldCheck, ShieldX,
 } from 'lucide-react'
-import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
+import { waitsOnlyForTrustData, type ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 
 interface SecurityGlanceCardProps {
   state: ConversationEncryptionState
@@ -29,9 +29,15 @@ export function getGlance(
     case 'plaintextForced':
       return { icon: LockOpen, label: t('contacts.encryption.glanceDisabled'), tone: 'neutral' }
     case 'unsupported':
-      return { icon: LockOpen, label: t('contacts.encryption.glanceNotEncrypted'), tone: 'neutral' }
+      // Keys that wait for a decision, or for trust data of an earlier version
+      // or of the account's other devices: nothing is sent, so never say
+      // "not encrypted".
+      if (!state.needsDecision) return { icon: LockOpen, label: t('contacts.encryption.glanceNotEncrypted'), tone: 'neutral' }
+      return waitsOnlyForTrustData(state)
+        ? { icon: ShieldAlert, label: t('contacts.encryption.trustPendingTitle'), tone: 'warning' }
+        : { icon: ShieldAlert, label: t('contacts.encryption.needsDecisionTitle'), tone: 'warning' }
     case 'rejected':
-      return { icon: ShieldX, label: t('contacts.encryption.rejectedTitle'), tone: 'danger' }
+      return { icon: ShieldX, label: t(state.distrusted ? 'contacts.encryption.distrustedTitle' : 'contacts.encryption.rejectedTitle'), tone: 'danger' }
     case 'blocked':
       return { icon: ShieldAlert, label: t('chat.encryption.blocked'), tone: 'warning' }
     case 'checking':
@@ -59,7 +65,7 @@ export function SecurityGlanceCard({ state, onOpen }: SecurityGlanceCardProps) {
     <button
       type="button"
       onClick={onOpen}
-      className="w-full flex items-center gap-2 rounded-xl border border-fluux-border bg-fluux-surface p-3 text-start hover:bg-fluux-hover transition-colors min-h-[44px]"
+      className="w-full flex items-center gap-2 fluux-card fluux-card-row-hover p-4 text-start transition-colors min-h-[44px]"
     >
       <Icon className={`size-5 flex-shrink-0 ${TONE_CLASS[glance.tone]} ${spin ? 'animate-spin' : ''}`} aria-hidden />
       <span className="text-sm text-fluux-text flex-1 min-w-0">{glance.label}</span>

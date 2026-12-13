@@ -59,6 +59,30 @@ exact-version request through the first mate, and the evidence handoff.
 This does not change the existing gate: Windows WebKit is neither Safari nor
 WKWebView, and does not validate Fluux's Windows WebView2 shell.
 
+### React Compiler coverage
+
+The application build and `npm run lint:compiler -w @xmpp/fluux` share
+`apps/fluux/scripts/reactCompilerOptions.ts`. Keep compiler options there so the
+coverage check analyzes the same configuration as the build.
+
+Application lint uses the React Hooks compiler rules at warning level, alongside
+the existing Rules of Hooks errors and exhaustive-dependency warnings. The
+compiler coverage command also transforms application sources with the installed
+compiler, reporting function names, source locations and skip reasons. This
+catches compiler bailouts, including unsupported syntax, that ESLint alone can
+miss. Remaining skips outside the required list are warnings, not a claim that
+the whole application compiles.
+
+The command fails if any required hot component does not emit a compiler success
+event: MessageList, MessageBubble, ConversationThread, useConversationThread,
+RoomMessageList, ChatView, RoomView, MessageComposer, ContactList,
+ConversationList and RoomsList. It runs its own
+regression tests and is included in application lint, so CI enforces this list.
+Changing or moving one of these components must update the coverage manifest in
+`apps/fluux/scripts/checkReactCompiler.mjs`, not silently remove its requirement.
+A successful compiler transform is optimization evidence, not a replacement for
+message, composer, navigation and browser-scroll regression tests.
+
 ### Targeted local tests
 
 During iteration, use `npm run test:local` from the project root. With no arguments
@@ -87,7 +111,9 @@ script `scripts/test-affected.sh` uses this same implementation, not another rul
 | Ordinary app TypeScript | App related tests plus changed tests |
 | Ordinary SDK TypeScript and examples | Fresh SDK build; related SDK **and app** tests using absolute source paths |
 | SDK entry points, shared core/stores/cache, authentication, connection, E2EE | Full SDK + app; platform and compiled Node/package consumer checks |
+| OMEMO library (`packages/omemo`) or plugin (`packages/omemo-plugin`) | Fresh SDK and OMEMO builds; the plugin suite, plus the library suite for a library change; full SDK + app, typecheck and build |
 | Locale JSON | Language tests and the existing native wording-generation contract |
+| SDK `src/core/modules/connectionTimeouts.ts` | SDK/app and compiled consumers as above, plus the application Cargo suite: `build.rs` reads these constants |
 | Rust application | Whole application crate, locked dependencies; platform contracts |
 | macOS widget sources/fixtures | Unsigned `macos-widgets.test.mjs`, widgets plugin and platform contracts; signed gallery/container/notarization proof remains separate ([guide](MACOS_WIDGET.md)) |
 | macOS communication sources/fixtures | Unsigned `macos-communication.test.mjs`, `macos-communication` native crate and platform contracts |
@@ -96,12 +122,14 @@ script `scripts/test-affected.sh` uses this same implementation, not another rul
 | `nse-openpgp` | Its own locked manifest, application consumer and notification contracts |
 | `PhotoPreparation.swift`, `ShareInboxPlugin.swift`, photo fixture | `test:ios-photos` and platform contracts |
 | `HingeLayout.swift`, hinge layout fixture | `test:ios-hinge` and platform contracts |
+| `KeyboardLayout.swift`, keyboard geometry fixture and reporter/wiring | `node --test scripts/ios-keyboard-layout.test.mjs` and platform contracts; reporter/wiring retain native generation/build coverage |
 | `ShareViewController.swift`, share integration fixtures/schemes | `test:ios-extensions`, `test:ios-share`, `macos-share.test.mjs` and platform contracts |
 | iOS widget, `UnreadList.swift`, `NotificationService.swift`, push extension sources, widget lab files | `test:ios-widgets` (simulator widget lab) beside the checks below |
 | Push/NotificationAvatars/NotificationPreviews, notification fixtures | `test:ios-notifications` and platform contracts; diagnostic integration fixtures also run `test:ios-diagnostic` |
+| iOS sidebar touch guard source, simulator fixture or archive builder | [Unsigned iOS sidebar matrix](../scripts/native-tests/ios-sidebar/README.md) and platform contracts; set `FLUUX_SIDEBAR_RESULTS` outside the checkout |
 | iOS project/generation/configuration | Project/generated-file/extension contracts and conservative fallback; review additional native steps |
 | TLS, Cargo/build features, native permissions or Tauri configuration | Native crate and production-TLS suites, TLS/feature guards, platform and generation contracts, full JavaScript families |
-| Dependency/lockfile/patch, configuration, setup, deletion/rename, unknown | Full potentially affected families; unknown scope keeps tests + typecheck + build |
+| Dependency/lockfile/patch, configuration, setup, deletion/rename, unknown | Full potentially affected families; unknown scope keeps tests + typecheck + build. The root `package-lock.json` also runs the OMEMO library, OMEMO plugin and OpenPGP package suites, whose dependencies it pins |
 
 The native wording contract runs only its named generation test, not every
 notification runtime test for an ordinary translation edit. Native generation
@@ -112,7 +140,12 @@ Tests for the selector run before any selected code checks and as part of
 constant timings. The photo change also touches permissions, build scripts and
 `package.json`, so it deliberately selects broad checks, not just five fast files.
 
-Native evidence has explicit prerequisites. Signature-reader changes need macOS and
+Native evidence has explicit prerequisites. The Windows GUI Job Object fixtures
+(`scripts/native-tests/windows-gui/job.test.mjs`) require Windows Node and Windows
+PowerShell in a Windows-local checkout or exported build workspace. The selector
+marks them as Windows-native and refuses WSL/macOS Node before starting the gate;
+a Windows run is separate evidence, not a skipped portable test.
+Signature-reader changes need macOS and
 `FLUUX_MACOS_REFERENCE_APP` as an absolute path to the extracted public 0.18.1 app;
 see [the read-only signature probe](MACOS_COMMUNICATION_PROTOTYPE.md#checks-without-signing-or-installing).
 `test:ios-photos` needs macOS/Xcode
@@ -124,13 +157,20 @@ see `scripts/native-tests/ios-widgets/README.md`) needs `FLUUX_WIDGETS_RESULTS` 
 `FLUUX_DIAGNOSTIC_RESULTS` outside the project. The selector rejects known missing
 prerequisites before starting work;
 commands fail for other missing tools. It never interprets a native skip as proof,
-accesses personal signing material, or signs/installs an application itself.
+accesses personal signing material, signs an app, or installs on a physical device.
+Ordinary sidebar edits and unit tests run without Xcode. The iOS sidebar matrix
+installs only its disposable demo app on fresh simulators; it neither signs
+nor installs on a physical device.
+
 Unsigned simulator builds and real-device scenarios remain separate obligations
 when native behavior changes; see [Platform regression coverage](PLATFORM_REGRESSIONS.md).
 
 Keep type checks at the changed workspace level (`npm run typecheck -w @xmpp/fluux`
 or `npm run typecheck -w @fluux/sdk`), adding API consumers when needed. Build the
-SDK first for its compiled example/consumer checks. Run relevant builds and
+SDK first for its compiled example/consumer checks, and the OMEMO library
+(`npm run build --workspace=@fluux/omemo`) before type-checking or testing
+`@fluux/omemo-plugin`, which resolves it through its compiled output. Selections
+that run `npm run typecheck` or the OMEMO plugin suite add both builds themselves. Run relevant builds and
 browser journeys for changed surfaces. Before release, or for unknown scope,
 keep the complete gate in [Contributing](../CONTRIBUTING.md#3-test-your-changes).
 The import graph cannot see computed imports, arbitrary file reads, IPC, generated
@@ -138,10 +178,33 @@ code or all package consumers; explicit contracts and fallbacks reduce, not
 eliminate, those gaps. The selector does not narrow CI workflows, family detection or native
 qualification rules.
 
+### Cross-device read-position check
+
+`e2e/direct-read-position.live.mjs` runs two real Chromium profiles against a
+local ejabberd fixture. Install locked dependencies and Chromium first. Use a
+loopback-only WebSocket server at `127.0.0.1` with MAM (`default: always`), PEP,
+roster and offline storage enabled. Create disposable `alice@localhost` and
+`bob@localhost` accounts as mutual roster contacts. Point `FLUUX_LIVE_ACCOUNTS`
+at a private JSON file with `ws` and `users.alice`/`users.bob` objects containing
+`jid` and `password`. Use fresh accounts or a fresh server for each invocation.
+The script starts its own local web app.
+
+```bash
+node e2e/direct-read-position.live.mjs cold
+node e2e/direct-read-position.live.mjs live
+```
+
+The cold check fetches the published marker before opening the chat on a fresh
+profile. The live control receives the same marker on an already-connected
+profile. Both require the divider and the first unread message in the opening
+viewport without scrolling. `FLUUX_OPENING_PICTURE` optionally saves that view.
+
 ### Test concurrency
 
-`npm test` runs the local-selector policy tests, the [Tauri feature guard](#windows-keyboard-focus)
-and platform policy, then the SDK and application suites in sequence. By default, each suite
+`npm test` runs the portable Rust cache-pilot policies, the local-selector policy
+tests, the [Tauri feature guard](#windows-keyboard-focus) and platform policy,
+then the SDK and application suites in sequence. The cache-pilot policies use
+recorded tool identities and require no native toolchain. By default, each suite
 uses at most two workers and keeps one available CPU out of the worker budget
 when possible, with a minimum of one worker. This leaves CPU and memory headroom
 for cryptographic tests and other development tasks.
@@ -168,27 +231,46 @@ npm run test:run -w @fluux/sdk -- --maxWorkers=1
 
 ### Browser invariant suites
 
+`npm run test:e2e -- --project=pwa-startup-chromium` checks the built app's root
+page in a fresh Chromium context. The app must activate its own worker, then
+open a fresh offline document through that worker. The test is skipped in
+dev-server mode, which does not serve the built worker.
+
 `npm run test:scroll` runs the scroll suites on Chromium and WebKit:
 
 - `scroll-reading`: reading anchors, history loading, conversation re-entry, and
   navigation through cached or moderated messages.
 - `scroll-live-edge`: following new messages at the bottom and preserving that
   position through typing indicators, composer resizing, reactions, and media growth.
+- `scroll-room-reentry`: visible row positions at the bottom of an unchanged room
+  while a previously visible reply quote resolves again, with and without virtualization.
 - `scroll-message-surface`: continuous grouped-message backgrounds around link
   previews across viewport sizes, themes, and text sizes.
+- `scroll-header-edge`: opaque first-row coverage below the intact coloured divider,
+  with calibrated one-pixel controls across display scales, text sizes, and list modes.
+- `scroll-header-edge-window`: macOS WebKit only, 1x, in a direct chat and a room. Reads Playwright's
+  screencast frames, the window server's picture of the composited window, because `page.screenshot`
+  never shows a message row between the divider and the fade at fractional text sizes. It is opt-in
+  and not part of `test:scroll` or `test:e2e`: each frame stream takes a window-server buffer, and
+  several at once can end the login session. `npm run test:scroll-header-window` runs it through
+  `e2e/playwright.window.config.ts`, which caps it at one worker and always builds and serves this
+  checkout. If port 4173 is taken, set `FLUUX_E2E_PORT` to a free one.
 
 The reading and live-edge suites share their setup, geometry helpers, and after-test
-scroll diagnostics in `e2e/harness/scrollHarness.ts`. Tests within each file run in
-declaration order.
+scroll diagnostics in `e2e/harness/scrollHarness.ts`. Discovery lists tests within
+each file in declaration order; parallel workers do not guarantee that execution order.
 
-CI runs the browser projects configured in `e2e/playwright.e2e.config.ts` in
-separate Chromium and WebKit jobs with two workers per runner.
-Each job builds and serves its own demo and uploads a separate report on failure.
-To reproduce one engine's job or one scroll suite:
+CI gives each engine's `scroll-reading` project two dedicated shards and divides
+its other projects into four shards. Keeping the slower reading cases separate
+avoids concentrating them in one otherwise equal-count shard. Each job has two workers and
+30 minutes, builds and serves its own demo, and uploads a report on test failure.
+To reproduce one job from each group locally:
 
 ```bash
-npm run test:e2e -- --project="*-chromium" --workers=2
-npm run test:e2e -- --project=scroll-reading-webkit
+npm run test:e2e -- --project=scroll-reading-chromium --shard=1/2 --workers=2
+FLUUX_E2E_EXCLUDE_CHROMIUM_SCROLL_READING=1 npm run test:e2e -- --project="*-chromium" --shard=1/4 --workers=2
+npm run test:e2e -- --project=scroll-reading-webkit --shard=1/2 --workers=2
+FLUUX_E2E_EXCLUDE_WEBKIT_SCROLL_READING=1 npm run test:e2e -- --project="*-webkit" --shard=1/4 --workers=2
 ```
 
 On macOS, the WebKit projects keep their failure traces without screenshots. Playwright's
@@ -199,6 +281,59 @@ window server aborts and macOS ends the login session. The traces keep
 their DOM snapshots, actions, console and network. For the same reason, avoid video
 recording on long macOS WebKit runs: it captures the window the same way. A `--trace` flag
 on the command line is safe: it changes only the mode and keeps screenshots off.
+
+#### WebKit GPU helper terminations
+
+On macOS, Playwright's WebKit draws pages through a separate GPU helper process. WebKit
+gives the helper 3 seconds to answer after it launches, and again whenever a new page asks
+it for a connection; a helper that misses the deadline is killed as unresponsive and
+relaunched. When the helper exits three times within 30 seconds, killed or crashed, WebKit
+terminates every page of the browser with the reason `GPUProcessCrashedTooManyTimes` and
+does not reload them. Playwright reports no crash for this, so a test would wait on a page
+that no longer exists until its 180-second limit.
+
+`e2e/harness/webkitTermination.ts` turns that wait into an immediate failure. `bootDemo`
+and `reloadDemo` start the watch for each WebKit page on macOS before it navigates: one
+reader per test worker follows the browser's own lines in the macOS unified log, and the
+boot waits until that reader receives lines. When the worker's browser terminates its pages
+for this reason, the watch closes them with a message that names the reason and lists the
+helper exits the browser logged. The pending Playwright call fails with that message, which
+is also printed in the test's output and kept as the test's `webkit-page-terminated`
+annotation. A reader whose log process ends is replaced at the next boot or reload; if the
+log cannot be read at all, the run prints one warning and continues without the fast
+failure. Linux, where CI runs, does not start the watch. The `gpu-termination-webkit` project
+ends its own browser's GPU helper three times, once after the demo booted and once during the
+boot, and checks that the failure arrives within seconds:
+
+```bash
+npm run test:e2e -- --project=gpu-termination-webkit
+```
+
+What was measured about the missed deadline, on an Apple silicon Mac running several WebKit
+workers:
+
+- A new GPU helper answers its first connection about 250 ms after launch. Five browsers
+  starting together with the load average above 100 still answered within 300 ms, so
+  startup work and processor load alone do not explain a miss.
+- The one unresponsive kill found in the system log hit a helper that had already served
+  earlier tests in the same browser. It went silent for about 4.5 seconds right after a new
+  page asked it for a connection, while the previous page's web process was being torn
+  down; the browser's own main thread had stalled for 6 seconds just before. macOS gave the
+  helper the user-interactive role and logged no memory-pressure or thermal event in that
+  window.
+- So a miss is a stall of a running helper under load, not slow startup, and one kill is
+  survived: only three within 30 seconds terminate the page. The log does not show where the
+  helper was blocked; a `spindump` of the helper taken during a stall would.
+
+Every Playwright config under `e2e/`, and `npm run build:e2e`, first compares
+`node_modules` with `package-lock.json` (`scripts/check-install-lock.mjs`). When an
+installed version, a package the lockfile lists or no longer lists, or a workspace link
+differs, for example after pulling a lockfile update without reinstalling, or with
+`node_modules` cloned or linked from another checkout, the gate stops before it builds the
+demo or starts a browser. It lists the differing paths and asks for `npm ci`. Optional
+packages npm skips, such as other platforms' binaries, are not differences. Run
+`node scripts/check-install-lock.mjs` to check an install on its own;
+`npm run test:install-lock` tests the comparison.
 
 ### macOS native startup recovery
 
@@ -229,6 +364,100 @@ The disposable lab app that exercises the recovery against a real window is
 documented in
 [`scripts/lab/startup-recovery`](../scripts/lab/startup-recovery/README.md).
 
+### Build routing and task-local native reuse
+
+Start with `npm run test:local -- --list --base origin/main` and run the selected
+checks rather than building the native shell for every edit. Ordinary web tests,
+type checks and `npm run build` do not require a Tauri build. A packaged Tauri
+build still needs Cargo even if only frontend assets changed; do not skip its
+native build based solely on whether a `.rs` file changed. Unknown paths and
+rename/deletion endpoints retain conservative selection.
+
+Run web, browser and Linux checks on a Linux worker first; Windows checks
+require a Windows environment. Reserve Mac workers for macOS/iOS-only proof
+and focused native checks. Do not treat missing Mac or
+device prerequisites as a pass or silently drop selected checks.
+
+Within one task, build a native variant once and point compatible focused
+checks at that exact build when their existing launchers support it. Keep the
+working copy and outputs private to the task. Record the source revision,
+frontend assets, target, profile, features, configuration, toolchain and system
+SDK/flags used. Rebuild when any input changes, including SDK timeout constants
+or native fixtures. Dev/ring and production/AWS-LC, different targets and signing
+identities are not interchangeable. Keep Cargo freshness checks and execute
+every selected test; reusing a build never means reusing a test result. A launcher
+that builds for itself must retain that step unless it explicitly accepts a
+compatible prebuilt artifact. No global target directory or cross-task reuse is
+introduced here.
+
+For a concrete unsigned Linux handoff, use the existing
+[native GUI launcher](../scripts/native-tests/linux-gui/README.md). On a clean,
+committed working copy with its documented prerequisites, build once, then use
+the same executable for the normal smoke and the deliberate failure/cleanup
+check. Choose two new results directories outside the project. For example,
+after setting `results` to that external parent directory:
+
+```bash
+(
+set -eu
+: "${results:?Set results to a new external output directory}"
+node scripts/native-tests/linux-gui/build.mjs
+git clean -f -- apps/fluux/src-tauri/gen/schemas/linux-schema.json
+git restore -- apps/fluux/src-tauri/gen/schemas/acl-manifests.json apps/fluux/src-tauri/gen/schemas/desktop-schema.json
+app="$PWD/apps/fluux/src-tauri/target/debug/fluux"
+check_native_source() {
+  node --input-type=module - "$app" <<'NODE'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+assert.equal(git('status', '--porcelain'), '', 'Source changed; commit and rebuild before reusing')
+const build = JSON.parse(readFileSync(`${process.argv[2]}.linux-gui-build.json`, 'utf8'))
+assert.equal(build.commit, git('rev-parse', 'HEAD'), 'Source revision changed; rebuild before reusing')
+NODE
+}
+check_native_source
+node scripts/native-tests/linux-gui/run.mjs --app "$app" --evidence "$results/smoke"
+check_native_source
+if node scripts/native-tests/linux-gui/run.mjs --app "$app" --evidence "$results/failure" --fail-after-session; then
+  echo 'Expected the post-assertion cleanup failure' >&2
+  exit 1
+fi
+grep -Fq 'Requested failure-cleanup proof after native assertions' "$results/failure/native.log"
+)
+```
+
+The producer requires a clean tree before building. Tauri generates an
+untracked Linux permission schema and can refresh the tracked ACL manifest and
+desktop schema from the plugin permissions. After a successful build, the
+narrowly scoped commands remove only the untracked Linux schema and restore
+only those two tracked generated outputs. They never discard pre-existing
+edits: the producer refuses a dirty tree before starting. All other dirty paths
+still fail the subsequent guards; no source or permission input is exempted.
+
+The subshell stops on producer, source-guard or normal-smoke failure, so a
+failed rebuild cannot fall through to an older executable. The second check
+must exit nonzero **and** record the requested post-assertion failure in
+`native.log`; an unrelated startup failure is not cleanup proof. Inspect both
+`cleanup.json` files for removed profiles and no surviving owned processes.
+Both `identity.json` files must record the same build commit and executable
+SHA-256. Neither consumer invokes Cargo. The launcher checks the executable
+digest, Dev identity and production-TLS variant; the explicit source guard above
+adds the clean-tree and exact-revision checks, which the launcher itself does
+not enforce. A modified timeout source must fail that guard before launch;
+a clean checkout at a different commit must fail the commit comparison even
+with that same artifact. Check this independently in a disposable checkout,
+pointing `app` at the original executable and running only the source guard,
+not the build or native consumers. After any source change, commit and rerun
+the build rather than editing its provenance record. Changed toolchain/SDK/flags also require a new build even
+when the source guard passes. Keep this limitation explicit in evidence.
+
+GitHub remains the full-suite runner: the light `branch-check.yml` must pass for
+each branch, and every batch keeps the full gates. A change sent back from a
+batch must run both `ci.yml` and `platform-native.yml` by manual trigger at the
+repaired version before rejoining. Local selection and task-local build reuse
+do not replace any of those runs.
+
 ### Local Rust build caching
 
 Use Cargo's normal local build cache and incremental compilation. The
@@ -237,6 +466,15 @@ when rebuilding in another worktree, with no clear benefit for small source
 edits. This did not justify adding sccache installation and configuration to the
 development workflow. Keep the toolchain's default linker and the existing
 `Swatinem/rust-cache` setup in CI; the experiment did not evaluate CI performance.
+
+The [unsigned Linux and macOS intermediate-cache pilot](benchmarks/rust-intermediate-pilot.md)
+is an explicit opt-in evaluation, separate from this default workflow. It shares
+only qualified registry dependencies, never reuses checkout-sensitive units,
+executes tests privately, and must demonstrate equivalent native checks and at
+least 30% median fresh-copy savings including queueing before reuse is retained. Its
+portable policy checks run in the JavaScript gate; real tool/build comparisons
+run only through the opt-in protocol. It changes no default Cargo path or check
+selection.
 
 ## Experimental Android APK build
 
@@ -261,18 +499,26 @@ Local desktop builds run under a **separate dev identity** so they never collide
 
 The override lives in `apps/fluux/src-tauri/tauri.dev.conf.json` and is merged in by the local scripts via `--config`. CI/release builds use the base config and are **never** affected. Tauri only auto-merges `tauri.<platform>.conf.json` files, so `tauri.dev.conf.json` applies only when a script passes it explicitly. (To build locally with the *production* identity, e.g. to test the release artifact, use the raw `npm run tauri build`, which uses the base config.)
 
+Settings → Notifications reads `notification_settings_state` on macOS. It returns one snapshot of `authorizationStatus`, `badgeSetting`, `alertSetting` and `alertStyle` without prompting. Known-disabled badges or alerts warn; enabled alerts with a known `None` style also warn. Unknown SDK values and failed reads remain unknown, never disabled; unsupported states remain distinct. Fluux’s local sound/banner preferences remain separate. macOS notifications carry no native sound; the existing local sound switch controls Fluux’s own chime. An unbundled executable reports unsupported rather than denied or not requested. The existing `notification_permission_state` string contract remains unchanged for the runtime posting gate. The panel rereads on opening, focus and visibility changes; only an explicit click requests permission or opens System Settings.
+
+The `notification-settings` browser journey uses demo-owned IPC responses, not real system settings or an installed app's authorization. Native enum mapping tests likewise do not establish visible Dock rendering or permission continuity after an update.
+
+Run `bash scripts/native-tests/notification-settings/run.sh /absolute/path/outside/project` on macOS, choosing a new results directory. The launcher builds a throwaway unsigned `.app` for `notification_settings_isolated_native_probe --ignored`, reads only its dedicated identity's settings, retains stdout, stderr, environment details and a copy of `Info.plist`, and removes the bundle. It never requests permission or uses signing or keychain commands; a fresh identity normally proves the not-requested callback, not disabled badges.
+
 ### Why a separate identity
 
-macOS binds notification authorization (`UNUserNotificationCenter`) to the app's **code signature *and* bundle id**, not the bundle id alone. A locally-built app that shares the production identifier inherits (but cannot match) the grant given to the signed production build, so notifications silently read as *"permission not granted"* even though **System Settings → Notifications** still lists the app as allowed. (The dock badge keeps working, because it needs no authorization.) A distinct `.dev` identity gets its own authorization and never disturbs the production grant.
+macOS binds notification authorization (`UNUserNotificationCenter`) to the app's **code signature *and* bundle id**, not the bundle id alone. A locally-built app that shares the production identifier inherits (but cannot match) the grant given to the signed production build, so notifications silently read as *"permission not granted"* even though **System Settings → Notifications** still lists the app as allowed. (The Dock count is separate from general notification authorization; a successful badge call is not a visible readback.) A distinct `.dev` identity gets its own authorization and never disturbs the production grant.
 
 ### TLS providers in development and production
 
 Local Dev builds and plain `cargo test` use rustls with **ring**, so they do not
-compile AWS-LC. Production packaging enables the Cargo feature `production-tls`
-through the base `tauri.conf.json`; it selects **AWS-LC** with rustls' hybrid
-post-quantum key exchange preference. The server must support that exchange for
-it to be negotiated. This concerns native TLS, not OpenPGP end-to-end encryption
-or the browser's TLS implementation.
+compile AWS-LC. Desktop production packaging enables `production-tls` through
+the base `tauri.conf.json`; it selects **AWS-LC** with rustls' hybrid key exchange
+preference. The server must support that exchange for it to be negotiated. On
+mobile, the process default and No minimum remain on ring, including in
+[opt-in hybrid candidates](MOBILE_HYBRID_QUALIFICATION.md). These candidates use
+AWS-LC only for the two approved hybrid groups on numbered native XMPP offers.
+Neither path changes OpenPGP end-to-end encryption or browser TLS.
 
 The Dev config replaces `build.features` with an empty list. This also applies to
 optimized local Dev bundles: Cargo's `release` profile alone does **not** select
@@ -374,100 +620,38 @@ platform keys the app's directories by identifier, including the webview's Index
 The keychain service name stays `com.processone.fluux`. On macOS, `macos_secrets.rs` packs
 remembered credentials, `last_user`, OpenPGP passphrases (including inactive accounts), and the MCP token
 into one versioned `secrets-v1` item. Startup, credential commands, OpenPGP and MCP share its
-mutex-protected cache. Normal migrated startup consumers decrypt one item, so a changed identity needs
-at most one keychain access approval. Separate maintenance reads only with interaction disabled. A user denial/cancel (`-25293`, `-128`), carried as a numeric
-typed backend error, is cached as a failure for the launch. Deterministic combined-item failures
-(invalid UTF-8, malformed JSON/schema or an unsupported version) are also cached, without overwriting
-the item or repeating its access approval. Transient **combined-item** errors retry on the next call.
-First-migration failures stay in a per-item snapshot; later calls retry only the needed non-denial
-source, not the full migration. Held denials require an explicit request.
+mutex-protected cache. Normal consumers decrypt one item. A changed identity may still require
+keychain approval for that current item. A user denial/cancel (`-25293`, `-128`) is cached for the
+launch; a new process tries the current item again. Malformed or unsupported current bundles stay
+cached as failures without overwriting them; transient current-item errors retry on the next call.
+
+An absent `secrets-v1` now means an empty store. Startup never enumerates, reads, imports or rewrites
+individual legacy items and never schedules automatic duplicate cleanup. Readable and inaccessible
+originals alike remain untouched by launch and ordinary saves. Users whose remembered credentials
+exist only in legacy items need to sign in again. Their next save writes only a new current bundle;
+it does not import unrelated old tokens or passphrases. Existing `secrets-v1` and restored
+`secrets-fresh-v1` data keep their existing storage and routing. A token held only in an individual
+legacy item is not imported: the next MCP start generates a new token, and existing MCP clients
+must be configured again with that token.
+
+Legacy-only OpenPGP passphrases and separately stored backup/recovery copies are never loaded,
+including during prewarm, normal unlock or keychain retry. An existing key protected only by one
+of those items stays locked at every launch without an old-item prompt. The user must restore
+from a backup or replace the key; fresh sign-in does not recover encrypted history. Already-loaded
+`keychain-recovery:` copies inside the current bundle remain usable. This does not eliminate
+prompts for a refused current bundle.
+
 Normal reads and keep-data logout do not clear denials. Explicit full wipe (`force: true`, including
-`--clear-storage`) first permits `last_user` and its copies, then only the referenced JID and its copies.
-OpenPGP forget permits only that account's passphrase and copies. Other old-item refusals remain held.
-An erase can retry the shared `secrets-v1`/`secrets-fresh-v1` item it needs, allowing one new authorization
-for that physical item; it never clears unrelated per-item denials.
-A second denial remains cached and is returned rather than retried in a loop.
-This explicit retry does not clear a deterministic decode/version failure; restart after repairing
-the item or opening it with a compatible version. The Settings keychain retry described under backup
-recovery below is the only other path that asks again after a denial, one request per press.
+`--clear-storage`) can retry a refused combined item once; OpenPGP Settings retry can reread its
+held current-bundle refusal once per press. A second denial remains cached.
+Deterministic decode/version failures are never cleared by that retry.
 
-The first launch reads every legacy service entry and recovery copy once. If one read fails, only
-that item returns its error: other secrets remain available from the in-memory legacy snapshot.
-This includes Deny, Cancel, transient errors and invalid legacy UTF-8. Denials remain cached, while
-later calls retry only their needed failed non-denial source, including an unread migration backup
-or recovery candidate. Repeated failure stays an error and does not restart the scan. A failed live
-read is not absence and cannot be replaced by an unvalidated migration backup. When no readable live
-value exists, a failed `identity-migration-backup:*` read belongs to its logical secret: it returns
-that source's error, never token-generating absence. A readable live value wins over that backup.
-`keychain-recovery:*` items are candidates only: their errors do not block a readable live value or
-migration backup, and one failed copy does not hide other loaded candidates. A refused recovery copy
-still enables explicit retry for a locked key even when the live value is readable but stale.
-The logical refusal/retry uses the failed physical source, one per explicit request. A granted
-migration backup supplies its logical value; a granted recovery copy remains a candidate for real
-key validation, never an unvalidated live replacement. Physical source names survive clearing a cached refusal, so a later allowed
-read cannot silently drop its protecting copy. An error enumerating the service
-or reading the shared combined item still affects the whole old-layout store.
-
-A partial snapshot is never written as a combined item: restart retries all originals, including
-previously unreadable ones, instead of permanently abandoning them. Normal saves/adoption/erase use
-the legacy layout during that launch and update only the affected item's cached result after success.
-Explicit wipe/forget clears only the needed account/copy denial outcomes; later reads retry those
-sources, without repeating migration enumeration or unblocking unrelated refusals. Settings' explicit OpenPGP retry reads only that account's refused item and
-keeps its previous refusal if a transient error prevents an answer. Non-denial old-item failures,
-including invalid old bytes after repair, retry on a later call for that source only. When every source is readable, migration writes the combined item,
-then reads it back to verify it. Migration itself does not delete or rewrite originals. The
-compatibility release retained them so the older layout remained usable. After a usable combined
-snapshot loads, the app now schedules one best-effort cleanup helper per launch. The startup cache
-continues to use the combined item, and still ignores an earlier development build's
-`pending_cleanup` field. A partial migration never schedules cleanup.
-
-The helper runs before its own directory migration, plugins or webview start. It disables keychain
-interaction only in that separate process, leaving the app's explicit authorization requests alone.
-It tries the exclusive revision lock without waiting, reads and verifies the current combined item,
-then removes only recognized legacy entries whose exact bytes remain represented under the same
-name in that item. This includes separately stored migration backups and recovery copies; the
-copies inside the combined item remain available. It never rewrites either combined item. Missing,
-differing, unrecognized, refused or invalid copies remain, as do accounts routed to fresh restored
-storage and their aliases. An unreadable fresh-start record stops cleanup. A refused combined read,
-invalid bundle or unavailable revision lock stops cleanup without erasing anything.
-
-Deletion matches the exact native reference returned with the secret snapshot, never just its account
-name. The helper has no in-process writers that could refresh that reference. In the native probe,
-a separate old-layout writer changed the item, the stale deletion was refused, and a fresh reader
-confirmed the persisted replacement survived. The stale process also could not find the changed item
-by name, so this check does not distinguish reference-based rejection from a stale keychain view.
-Password-data predicates are ignored by the file-based keychain, and date
-predicates fail to match even unchanged items; neither is used as a safeguard. Each deletion stands
-on its own verified copy; interrupted or failed cleanup is safe to repeat on a later launch, without
-a completion marker. Logs retain native failure
-statuses and, only when copies remain, explain reopening the current app or using explicit logout/forget,
-without logging account names or secret contents. Cleanup never adds authorization dialogs.
-
-During migration, when an original differs from an `identity-migration-backup:*` copy, the live
-original wins; both copies initially remain in the old layout and are preserved in the combined item. A recovery copy supplies a
-missing original. A failed combined write or verification serves the already-read legacy snapshot for
-that launch and retries migration on the next launch; explicit changes then use the legacy layout.
-An unverified replacement is discarded before such a legacy mutation, with stale-writer checks.
-Before its first native deletion attempt, cleanup durably advances the shared revision once under
-its exclusive lock. This invalidates a running instance's legacy fallback even if an older writer
-recreates the retired item names with different values. The helper reports its old and new revisions;
-the scheduling app updates only matching observations, since cleanup never changes its bundled data.
-The worker holds the observation mutex until it installs that report, so a queued app write cannot
-see the new file revision before its own observations are synchronized. The child's file-lock attempt
-is nonblocking, including when an app operation already holds that lock. Other running instances
-retain their stale-writer rejection and must quit and reopen before changing secrets. A completed
-cleanup with no deletion attempt does not advance the revision.
-Failure never authorizes deleting an original. Load/write errors are logged centrally; OpenPGP returns
-the full backend error, including restart instructions, rather than hiding it behind a generic error.
-
-Retained originals are a compatibility snapshot, not a synchronization mechanism. Once `secrets-v1`
-exists, ordinary startup does not import later changes made by 0.18.0; the validated OpenPGP recovery
-path below is an explicit exception. New-version saves and token resets update the combined item only.
-Explicit logout removes the
-matching JID and `last_user` from the combined item, the old layout, and their migration backups;
-OpenPGP forget does the same for its passphrase. Erasure also clears cached outcomes for matching
-backup/recovery names whose reads failed, so a successful erase cannot leave the account blocked
-by a deleted copy's error when saving its next key. Forget runs its locks, disk work and keychain
+Retained originals are a compatibility snapshot, not a synchronization mechanism. Ordinary startup
+never imports later changes made by 0.18.0. New-version saves and token resets update the combined
+item only. Explicit logout removes the matching JID and `last_user` from the combined item, the old
+layout, and their migration backups; OpenPGP forget does the same for its passphrase, including
+account-scoped recovery copies already inside the bundle.
+Forget runs its locks, disk work and keychain
 authorization on the blocking pool, so the command does not freeze the window. Each account's unlock,
 backup import, subkey rotation and forget take turns, in request order: an unlock requested after a
 forget's deadline passes waits until forget ends, so a replacement key is never saved under the
@@ -475,14 +659,13 @@ passphrase forget is deleting. Unrelated accounts remain intact. Current bundled
 leave the current password/passphrase in the bundle. Cleanup errors reach the caller and Rust log,
 and the matching old item plus its backups are all attempted. macOS continues to clear `last_user`
 when credential erasure succeeded but old-copy cleanup failed, then reports the cleanup error; iOS
-retains its existing stop-on-failure ordering. Silent duplicate cleanup does not change these
-explicit erase semantics.
+retains its existing stop-on-failure ordering. Startup does not schedule duplicate cleanup.
 
 A light scratch-keychain probe showed prompt-free deletion for the owner and an already-trusted Dev
 identity. An untrusted Dev identity was refused with `-25244` while dialogs were disabled. Therefore,
 explicit cross-identity erasure is not unconditionally prompt-free: it may need authorization, and
-refused old copies can remain. Explicit logout/forget permit prompts to erase every matching copy;
-automatic duplicate cleanup instead retains copies that need authorization. On untrusted identities, logout may ask once
+refused old copies can remain. Explicit logout/forget permit prompts to erase every matching copy.
+On untrusted identities, logout may ask once
 per old item, including backups. Only explicit macOS keep-data logout allows two minutes for
 credential authorization, without a competing shorter deadline. Login with Remember me unchecked,
 full wipes, `--clear-storage`, and other platforms retain their previous 2.5-second bounded wait.
@@ -500,37 +683,22 @@ recovery atomically writes the previous key back and attempts to remove the sibl
 `restore_recovery_*` and `interrupted_second_restore_recovers_on_restart` storage tests cover this
 contract.
 
-When a key file exists but the combined passphrase is missing or fails real decryption, OpenPGP
-requests the same-named old item on demand. A completed read or denial is cached per account for the
-launch; transient failures may retry. Only a candidate that decrypts that key is adopted into the
-bundle. Adoption preserves a different replaced value under a unique, account-scoped
-`keychain-recovery:` name, without overwriting an older recovery copy. The normal layout writes this
-copy and the new slot together in one atomic combined-item update and one revision bump. Legacy
-fallback still persists the separate recovery item before replacing the live slot. Explicit forget
-also removes these matching copies. Unlock tries these already-loaded, account-scoped recovery copies
-before reading an old item or reporting key-unrecoverable. A matching loaded copy is validated by
-decrypting the key and used in memory, without adopting it back into the shared slot. Release and Dev
-can therefore unlock different local key files without flipping that slot, bumping the revision or
-invalidating the other running cache. Recovery from a validated old item still adopts safely and
-preserves the replaced value. Readable loaded copies need no extra keychain read or prompt. During partial migration, a later
-candidate lookup can retry only its earlier non-denial read failure; held denials never ask on their own. Invalid copies are
-skipped, and failed lookup preserves the original unlock error. A valid current passphrase never
-reads recovery copies or the old item. If recovery fails (including a denied read or
-invalid legacy base64), it is logged, but the original missing/decrypt failure is returned so the UI
-still recognizes `key-unrecoverable`. If persisting the adoption fails, the
-valid recovered key remains usable using its old protected backing, and the write failure is logged.
-This exceptional recovery may request access to that older item once. Stale passwords and MCP tokens
-are not guessed from differing strings: detecting which value is valid requires authentication
-outside this storage layer. The encrypted key files and browser/IndexedDB data are untouched; the native app has no OMEMO keychain backend, and
+When a key file exists but the current passphrase is missing or fails real decryption, unlock
+tries only account-scoped `keychain-recovery:` copies already loaded from `secrets-v1`. A copy that
+decrypts the key is used in memory, without replacing the active slot, bumping the revision or
+invalidating another running cache. Release and Dev can therefore unlock different local key
+files without flipping their shared slot. Invalid copies are skipped; failed lookup preserves the
+original missing/decrypt error so the UI still recognizes `key-unrecoverable`. A valid current
+passphrase never looks up recovery copies. Explicit forget removes the matching bundled copies.
+No path reads or adopts an individual old passphrase, even after an explicit keychain retry.
+Keys protected only by old items stay locked until backup recovery or replacement; creating a
+new key does not decrypt history protected by the previous key. The encrypted key files and
+browser/IndexedDB data are untouched; the native app has no OMEMO keychain backend, and
 unrecognized entries under the service are preserved too.
 
-Already-trusted legacy items need no migration approvals. Otherwise, expect one per old item:
-normally three, four with MCP, plus inactive-account secrets or recovery copies. Use Always Allow;
-Allow permits only that operation. A launch interrupted before the combined write can ask again for
-old items; once the combined item exists, ordinary startup consumers never re-read them unless key
-recovery is needed. The separate cleanup helper may read legacy copies only with interaction disabled. A trusted migrated identity
-needs no approval; an untrusted changed identity needs at most one. The previous `.keychain-reowned`
-marker is unused. Windows, Linux and iOS retain their layouts.
+Startup no longer requests migration approvals for individual old items. A trusted current bundle
+needs no approval; an untrusted changed identity may still require current-item approval. The previous
+`.keychain-reowned` marker is unused. Windows, Linux and iOS retain their layouts.
 
 Release and Dev still share the service and combined item; neither re-creates the other's entries.
 A separate file lock and a single, atomically replaced revision value refuse stale writes from another
@@ -553,19 +721,13 @@ FLUUX_KEYCHAIN_RESULTS=/absolute/path/outside/project bash scripts/native-tests/
 ```
 
 The launcher builds the Rust test host, copies it into old-release and Dev ad-hoc identities, and uses
-explicit keychains under a scratch `HOME` with `FM3000_LOCAL_CODESIGN_DIR`. It tests initial migration
-without in-place cleanup, one denial, simulated Always Allow (equivalent items trusting both identities), Dev
-consolidation followed by the old identity reading its unchanged originals, a pending-cleanup bundle
-with a changed original, silent helper cleanup and restart, preservation of untrusted/restored/foreign
-copies, conditional deletion after an uncoordinated older write, failed-write fallback/retry, no-op writes, atomic revisions, unavailable
-revision tracking, token rotation and logout. FLM-86 fixtures refuse just a credential, OpenPGP
-passphrase or MCP token using real disposable ACLs, and corrupt one old item's UTF-8. The other
-consumers still work; repeated calls produce one migration enumeration and no partial combined write.
-Denials read once; invalid old UTF-8 retries only that failed item, never successful siblings.
-Copy-only MCP backups hold the logical value's failure, while OpenPGP recovery-only items stay
-candidates with a held refusal. Explicit retry reads that source without replacing the token or
-promoting an unvalidated passphrase.
-A new owner process then migrates all readable originals. A second process reads while another reader holds the
+explicit keychains under a scratch `HOME` with `FM3000_LOCAL_CODESIGN_DIR`. It tests two-process
+startup without migration for readable, refused and invalid legacy sources. Current-bundle fixtures
+are prepared explicitly, never by asking production startup to migrate them. It retains one-denial
+and shared-identity coverage, an obsolete pending-cleanup field with a changed original,
+no-op writes, atomic revisions, unavailable revision tracking, token rotation and logout.
+Every native keychain operation targets the launcher's explicit disposable keychain.
+A second process reads while another reader holds the
 shared revision lock; exclusive writes still exclude readers and writers. A test barrier pauses a production
 read after revision capture and before native lookup for each combined item. The other identity completes
 credential saving, logout, MCP reset and encrypted OpenPGP save/reload before that reader resumes;
@@ -574,8 +736,8 @@ not the signed application's dialog. Native invalid UTF-8,
 malformed JSON and future-version fixtures each produce one old combined-item read across startup
 consumers and explicit retry, with no item replacement; explicit erase also checks the independent
 fresh store once. It runs the focused secrets, credentials, OpenPGP storage
-and asynchronous forget Rust tests under the same scratch HOME, including the reviewed migration
-states, transient retries, denial/decode caching, explicit erase retry, memory-only recovery across
+and asynchronous forget Rust tests under the same scratch HOME, including empty legacy startup,
+transient current-item retries, denial/decode caching, explicit erase retry, memory-only recovery across
 Release/Dev relaunches, and error propagation/logging. Dialogs
 are disabled; the transcript shows native access results, not real signed-app dialogs. No default/search-list change or secret
 output is involved. Real signed-app dialogs remain unqualified.
@@ -588,35 +750,43 @@ To replay the migration, quit the app, delete `.identity-migrated` and the
 `net.processone.fluux*` directories (including their per-copy completion files), and
 restore the `com.processone.fluux*` ones.
 
-### Server backup status after key import
+### Server backup status and backup identity
 
-The account-scoped backup marker records a fingerprint after a successful secret-key
-publication, or after an install proven to exist in the server backup. Direct server
-restores explicitly identify their already-verified server source and need no
-second read. File and generic picker installs read the server backup: identical
-encrypted packet bytes prove the source regardless
-of armor headers; otherwise the backend decrypts it with the install passphrase
-(including the established legacy-code fallback) and checks for the installed
-fingerprint. If a legacy file required a normalized working code, its original typed
-code is preserved through every picker and also tried once against a healed server
-copy, without repeating the already-failed normalized candidate.
-This inspection does not replace a pending web picker selection.
-A failed read/decryption or a different identity leaves prior confirmed state alone;
-file import never publishes or heals a secret backup. Settings reads the confirmed
-marker rather than treating an install result as backup evidence.
+XEP-0373 §5 gives a backup no id, hash or signature, and it is encrypted, so Fluux keeps its own
+record of the exact file it confirmed (`backupIdentity.ts`): a versioned per-account entry holding the
+SHA-256 of the decoded backup packets (armor wrapping never changes it), the sorted primary and subkey
+fingerprints the file holds, how it was confirmed (`publish`, `restore`, `install`, `check`, `adopted`)
+and when. Native bundles report every component of the full certificate, retired subkeys included
+(`componentFingerprints`), because their public armor omits retired encryption subkeys.
 
-Markers from the earlier namespace are ignored because file imports could write
-false claims. Only a newly confirmed backup/install establishes the versioned marker.
-This also resets previously correct status until fresh evidence establishes it;
-explicit clearing removes both layouts for that account without touching others.
-Settings treats a present backup without a confirmed marker as unknown identity,
-not a mismatch or proof of another device's ownership. One certainty reading drives
-the neutral status, factual known-presence replacement warning, rotation warning
-and rotation's backup-code acknowledgement. Rotation re-publishes in this state, deliberately
-replacing any existing backup and code, even when another device created them.
-A confirmed different marker remains a mismatch and retains its separate policy.
-Only a failed raw presence probe offers Check again; unconfirmed identity needs
-its code or fresh backup evidence, not another presence probe.
+The record is written only with proof, from the bytes the server holds: after a publish, a direct
+server restore, an install proven against the server backup (identical encrypted packet bytes, or the
+backend decrypts the server file with the install passphrase, including the legacy-code fallback, and
+finds the installed fingerprint; the record then uses the matched server key's components and the
+server file's hash, never the imported file's), or a successful Check with code. A file install never
+publishes or heals a secret backup, and a failed read or decryption leaves prior state alone. A record
+that cannot be stored is never used: the older fingerprint marker is dropped with it so a later read
+cannot adopt whatever file the server then holds.
+
+Each Settings read (`inspectSecretKeyBackup`) hashes the backup `fetchSecretKeyBackup` already downloads
+and reports `confirmed` (same file, every part of this key held), `changed` (another file),
+`out-of-date` (same file, this key has a part the record lacks, as after a rotation whose backup publish
+failed), `unconfirmed` (no record) or `unknown` (a failed read, hash or key read; never confirmed), plus
+`absent`. A device that holds only the older fingerprint marker for its current key records the current
+backup at its first read (`adopted`); a replacement made before then stays undetected. Check with code
+(`checkBackupWithCode`) decrypts in memory only, never installs, publishes or changes the key, and a
+wrong code changes nothing; a backup that opens but holds another key records nothing and Settings keeps
+the existing mismatch status. That ownership evidence is bound to the hash of the file it describes, so
+a replaced or newly checked file never inherits it.
+
+Settings treats every state except `confirmed` (and `absent`, which has nothing to replace and whose rotation publishes no backup) as "a backup may exist" for replacement, rotation and
+deletion: one certainty reading drives the status, the factual known-presence replacement warning, the
+rotation warning and rotation's backup-code acknowledgement. Rotation re-publishes in these states,
+deliberately replacing the existing backup and code, even when another device created them. A backup the
+record (or a check) shows to hold another primary key keeps the older policy: the foreign-backup warning,
+and a rotation that leaves that backup alone. Only a
+failed raw presence probe offers Check again; `unconfirmed`, `changed` and `out-of-date` offer Check with code; `absent` and `confirmed` do not. Deleting the
+backup or the identity clears the record and the marker. Markers from the earliest namespace are ignored.
 
 ### Guided macOS backup recovery
 
@@ -624,7 +794,7 @@ If native secret storage fails while loading an existing OpenPGP key, registrati
 recovery-capable plugin with `key-storage-unavailable`, distinct from absent keys, desynchronized
 key material, network failures and unknown native outcomes. App offers recovery once for that
 plugin's failure episode. Dismissal changes no identity. **Restore from backup** remains in
-Settings → Encryption outside the ready-key gate; storage refusal does not prompt again there.
+Settings → Encryption → OpenPGP outside the ready-key gate; storage refusal does not prompt again there.
 Recognized desynchronization/corruption retains the identity-choice dialog, including replacement,
 at startup, the Settings auto-prompt and the toggle, with or without a server backup.
 
@@ -649,29 +819,27 @@ Deciding whether to show it (`openpgp_keychain_retry_available`) inspects only c
 answers `held`, `not-held`, `pending` while a read is under way, without waiting for that read, or
 `unlocked` once the native store holds the key unlocked.
 Each press of its button (`openpgp_retry_keychain_access`) makes one OS request under the
-`secrets-v1` cache lock: a refused combined load is loaded again, and a refused old item of a
-desynced account is read again for that account only. A new refusal is cached
+`secrets-v1` cache lock: a refused combined load is loaded again, never an old per-account item.
+A new refusal is cached
 like the first; any other failure keeps the earlier refusal, so nothing reads again before the next
 press. A granted read unlocks the existing key in place, and the App then publishes it and decrypts
 waiting messages as after a normal start. The retry never generates, restores or deletes a key, and an
 account restored into fresh storage never reads its old items again. The plugin's key operation
 lasts until the unlocked key is published, so a restore or replacement started meanwhile is refused,
 and a log out or another key during that time rejects the retry's result. While a press waits for
-macOS, the restore entry beside the panel, or the identity choice's options and Cancel around it,
-are disabled, and only the choice that asked closes when the key unlocks. When macOS allows the read
+macOS, the restore entry beside the Settings panel is disabled. When macOS allows the read
 but the key still does not unlock, the refusal is spent: the panel keeps the failure and its details
 and disables its button. A press that outlives its time limit while the prompt stays open has not
 spent it: the store answers `pending`, so the panel keeps the failure and its button. Once the user
 answers that prompt, the next press reads again after a refusal, or uses the key a granted read
 unlocked. Such a late grant leaves the key unlocked natively while the App still has it locked: the
-store answers `unlocked`, and the panel, also when Settings or the identity choice opens again,
-offers **Use the unlocked key**, whose press uses that key without reading the keychain, as the
-next normal start would. A newly registered plugin gets a new, folded panel. The panel stays hidden
-while a server backup exists or its probe fails (unless the key is already unlocked), while a
-restore awaits restart, once the App uses the key, and outside desktop macOS. A desynced key, whose refused item is its own old passphrase item, opens the
-identity choice instead (at startup and in Settings), so the same folded panel sits inside that
-choice, below its three options, rather than under the restore entry it covers. Unlocking closes the
-choice and leaves encryption on; the choice's Cancel keeps its earlier meaning.
+store answers `unlocked`, and the panel, also when Settings opens again, offers **Use the unlocked
+key**, whose press uses that key without reading the keychain, as the next normal start would.
+A newly registered plugin gets a new, folded panel. The panel stays hidden while a server backup
+exists or its probe fails (unless the key is already unlocked), while a restore awaits restart,
+once the App uses the key, and outside desktop macOS. A desynced key with a readable but stale
+current passphrase opens the identity choice without a keychain retry: no authorization refusal
+is held, and old passphrase items are never read.
 
 The controlled fixture uses committed encrypted backups, DemoClient's local protocol primitives,
 and the actual App/plugin/SDK deferred-decrypt path. Browser tests mock native IPC. The opt-in
@@ -689,28 +857,21 @@ FLUUX_E2E_PORT=5197 npm run test:e2e -- --project=backup-recovery-chromium --pro
 bash scripts/native-tests/backup-recovery/run.sh /tmp/fluux-recovery-server server
 bash scripts/native-tests/backup-recovery/run.sh /tmp/fluux-recovery-file file
 bash scripts/native-tests/backup-recovery/run.sh /tmp/fluux-recovery-retry retry
-bash scripts/native-tests/backup-recovery/run.sh /tmp/fluux-recovery-retry-desync retry-desync
-bash scripts/native-tests/backup-recovery/run.sh /tmp/fluux-recovery-retry-copy retry-copy
-bash scripts/native-tests/backup-recovery/run.sh /tmp/fluux-migration-login migration-login
-bash scripts/native-tests/backup-recovery/run.sh /tmp/fluux-migration-mcp migration-mcp
-bash scripts/native-tests/backup-recovery/run.sh /tmp/fluux-migration-transient migration-transient
-bash scripts/native-tests/backup-recovery/run.sh /tmp/fluux-migration-backup migration-backup
+
 ```
 
-The FLM-86 `migration-*` journeys inject one old credential/token read failure while the actual
-Tauri App unlocks its existing key and decrypts the waiting message. Native credential/token reads
-share that same cache; cached successes/refusals read nothing further. `migration-transient` makes
-the failed MCP source available in the same process and proves one targeted later read recovers it. The next process grants every item and
-completes migration without changing originals. `migration-backup` keeps the configured MCP token
-only in a refused migration backup: native token reads must fail, not create a new token, until
-restart makes the backup readable and migrates the same value. In `retry`, the first launch now reads all old items
-once, explicit presses read only its OpenPGP item, and restart finishes the previously partial scan.
+The former `migration-*` and `retry-copy` journeys required automatic enumeration of individual
+legacy items and have been retired. The storage regression suite now checks that startup leaves
+those items unread, including refused originals and separately stored backup/recovery copies.
+The former `retry-desync` journey depended on old-item passphrase recovery and is also retired.
+The `retry` journey now exercises a refused current bundle; server/file fixtures keep the valid
+passphrase only in an old item, which must remain unread before and after backup recovery.
 
 Each native invocation runs restore and process restart with the same scratch storage, bounds its
 owned processes and refuses to replay an existing lab. It substitutes `security` and `codesign`
 commands and rejects any attempted use. The host runs only with `--run-recovery-host` and a scratch
 HOME marker; normal `cargo test` compiles it but does not open a window. The `retry` journey keeps
-the key's real passphrase in its old fixture item, declines the startup restore, opens the Settings
+the key's real passphrase in its refused current bundle, declines the startup restore, opens the Settings
 panel, refuses the first press and allows the last. Between them, a press waits on a held prompt
 until its time limit (shortened for that press) expires: the store must answer `pending`, the panel
 must keep the failure and its button, and once the prompt is refused the store must answer `held`
@@ -720,15 +881,9 @@ offer **Use the unlocked key**, whose press reads nothing. Before the first and 
 calls the login prewarm and the normal unlock,
 unregisters the plugin and lets the App's registration hook register a new one (declining the restore the App offers again), reconnects, and reopens Settings. The driver
 marks each of these steps in the operation log, which must show no read in any of them or after the
-refused held prompt, one read per old item at startup and one request for this key's item per press,
-none when the unlocked key is used, the key file unchanged while the key is locked, no fresh-account
-route, and one complete migration on restart after all old items become readable. The `retry-desync`
-journey gives the combined item a stale passphrase, so nothing migrates and the key is desynced; it
-runs the same presses and steps from the panel inside the startup identity choice, and its log must show only
-that account's old item, once at startup and once per press, then only the combined item after
-restart. `retry-copy` keeps a readable stale live passphrase and refuses only a separate recovery
-copy: the identity-choice retry asks only for that candidate, unlocks by real decryption without
-adopting it into the live slot, and restart migrates the unchanged copies and unlocks again. After each restore,
+refused held prompt, one current-bundle read at startup and one request for that item per press,
+none when the unlocked key is used, the key file unchanged while locked, no fresh-account route,
+and only the current bundle read on restart. No journey may read an individual old item. After each restore,
 the `server` and `file` journeys check that the restored account is not offered the retry, that a
 direct retry request answers with the restored key, and that nothing reads an old item. These fixtures prove the
 application and injected native storage chain, not a real login keychain, signing identity, remote
@@ -764,7 +919,8 @@ Node and the declared `@iarna/toml` dependency and rejects that opt-in. The `Rus
 job in `.github/workflows/ci.yml` also runs this guard, including for Cargo-only
 changes.
 
-Automated tests cannot prove Windows keyboard delivery. On Windows, verify that
+The native Windows GUI smoke proves in-window typing and Tab focus, not keyboard
+delivery after switching windows or restoring from the tray. On Windows, verify that
 after returning with Alt-Tab, Ctrl+K opens the switcher and plain typing reaches
 the webview without a click. Also verify that restoring from the system tray
 delivers keyboard input with no focus oscillation.
@@ -821,7 +977,12 @@ Two things differ from a release build:
 
 Everything else matches `release.yml`, including the production identifier `net.processone.fluux` and the WiX `upgradeCode`. That means a test build installs *over* an installed Fluux Messenger and exercises the real upgrade path, which is usually what you want, but it does replace the release copy on that machine.
 
-The app reports its commit hash (embedded by `src-tauri/build.rs` as `GIT_HASH`), so you can confirm which build you actually installed. The version string still reads as the current `tauri.conf.json` version. Tauri v2 rejects non-`X.Y.Z` versions, so test builds are not separately stamped.
+The desktop startup log reports the build's short Git commit as `commit` on the
+`[Environment]` line. The native build script refreshes this value when the
+checked-out commit changes, even when Cargo reuses the same target directory.
+Builds without Git commit information report `unknown`. The version string still
+reads as the current `tauri.conf.json` version. Tauri v2 rejects non-`X.Y.Z`
+versions, so test builds are not separately stamped.
 
 ## Windows Installer Artwork
 
@@ -903,11 +1064,11 @@ registration completed, not that every pending message has decrypted.
 ### Automatic badge diagnostics
 
 Fluux automatically keeps an independent local badge-decision journal during normal
-use, without enabling notification debugging. In **Settings → Advanced**, enable
-advanced mode to expose the console. Open **Show Console** from the user menu, then
-choose **Export badge diagnostics** (the bug icon beside **Export log**). This action
-works even when the XMPP log is empty and downloads `fluux-badge-diagnostics.json`.
-Desktop uses the normal save dialog; cancelling writes nothing. A save failure shows
+use, without enabling notification debugging. On any supported platform, open **Settings → Notifications**
+and choose **Export badge diagnostics** in the permission section. Advanced mode and
+the XMPP console are not required. The action remains available regardless of notification
+permission and works even when the XMPP log is empty. It saves `fluux-badge-diagnostics.json`.
+Desktop uses the normal save dialog; cancelling writes nothing. iOS uses its existing share sheet, and web and Android use the existing download path. A save failure shows
 an error rather than claiming success. This file is separate from the XMPP log, which
 can contain private protocol data.
 
@@ -929,7 +1090,10 @@ The record can still reveal timing and usage counts; review it before sharing. F
 uploads nothing automatically.
 
 Retention is the most recent **1,000 events**, at most **one MiB**, with events older
-than **seven days** removed on startup, recording, export and scheduled idle expiry.
+than **seven days** removed on startup, each save, export and scheduled idle expiry.
+Recording only adds the event in memory. Saving rewrites the whole journal, so Fluux saves
+it at most once a second after a recording, at once when the page is hidden or closed or the
+desktop app quits, and on export; a crash or forced exit can lose up to the last second of events.
 The local journal survives ordinary restarts when storage is available. An explicit
 full local-data wipe removes its saved and in-memory history too. It cannot reconstruct
 events from before this feature or prove another device's behavior. Decryption algorithms, read-state policy and badge
@@ -1145,15 +1309,23 @@ removal revokes that mirror through the existing push-session cleanup. The
 WebView revalidates account ownership and destination existence against live
 stores before navigation. The unread action reads `NotificationBadge.json`.
 
+A link that launches the closed app (an `xmpp:` link, a widget row's
+`shortcut` link) reaches the scene delegate in the connection options. Tao's
+scene delegate hands links to the app only from `scene(_:openURLContexts:)`,
+which UIKit calls while the app runs, so `SceneLaunch.swift` in the push plugin
+forwards the connection options' links to that same method; the deep link
+plugin then keeps them as the launch URL the WebView reads.
+
 A tapped Siri suggestion reaches the scene delegate as the donated
 `INSendMessageIntent` activity: in the connection options on a cold launch, in
-`scene(_:continue:)` otherwise. Tao's scene delegate keeps only web links, so
-`SuggestionLaunch.swift` in the push plugin turns the suggestion's conversation
+`scene(_:continue:)` otherwise. Tao's scene delegate keeps only web links from
+activities, so `SceneLaunch.swift` also turns the suggestion's conversation
 into the same `shortcut` link the open action uses. A cold launch is online
 before the account's roster has loaded, so `useDeepLink` holds a `shortcut`
 link in the deep link router's queue until it has, then checks it. A room
-arrives later, with the bookmarks, so a room suggestion tapped while Fluux is
-closed still opens the conversation list.
+arrives later, with the bookmarks, so a room's `shortcut` link also waits for
+the room store's `bookmarksLoaded`, which the session sets once it has read the
+bookmarks, or at once when it resumes a stream with the rooms it already had.
 
 `npm run test:ios-notifications` includes synthetic mirror/cleanup tests and
 an iOS 15 simulator-target compile/link check for the availability gates.
@@ -1161,11 +1333,12 @@ On a signed test build, manual device verification must additionally confirm:
 
 1. Both actions appear in Shortcuts and Spotlight on iOS 16 or later; English
    and French Siri phrases resolve and the destination picker lists current chats/rooms.
-2. Open a chat and a room from cold and warm app states. Repeat a saved action
-   after logout, account removal/switch, and destination deletion; it must not
+2. Open a chat and a room from cold and warm app states, through the open
+   action, a widget row and an `xmpp:` link. Repeat a saved action after
+   logout, account removal/switch, and destination deletion; it must not
    open the old account's destination.
-3. Tap a Siri suggestion “Send a message to …” for a chat from cold and warm
-   app states, and for a room from a warm state; it opens that chat or room.
+3. Tap a Siri suggestion “Send a message to …” for a chat and for a room from
+   cold and warm app states; it opens that chat or room.
 4. Run the unread action with Fluux closed and confirm its returned value
    matches the last icon badge snapshot without showing the app.
 5. Launch an iOS 15 build and verify normal login/navigation still work.
@@ -1185,3 +1358,33 @@ unsigned contracts, privacy inventory and cleanup. Follow the
 [local signed build before tagging](RELEASE.md#local-signed-macos-test-before-tagging)
 for the production-identity test, not the Dev build/install wrappers. Configuration
 and native contract checks do not qualify signed-app appearance, clicks or Focus.
+
+## Regenerating emoji picker search data
+
+The picker retains the locked `@emoji-mart/data` English catalog. Local names and
+keywords come from the Unicode CLDR 49.0.0 full primary and derived annotation
+packages, joined on the base glyph (with a presentation-selector-only fallback).
+App locale `nb` uses `no`; `zh-CN` uses `zh`. The composer shortcode catalog is not
+part of this data. If a CLDR entry is missing, English search still works.
+
+From the repository root after `npm ci`, download the two pinned archives into a
+scratch directory and regenerate. The script checks each archive's SHA-256 before
+reading it. CI and normal builds consume the committed data, without downloading CLDR.
+
+```bash
+cldr_dir=$(mktemp -d)
+for package in cldr-annotations-full cldr-annotations-derived-full; do
+  curl -fL "https://registry.npmjs.org/$package/-/$package-49.0.0.tgz" \
+    -o "$cldr_dir/$package-49.0.0.tgz"
+done
+node scripts/generate-emoji-search.mjs "$cldr_dir"
+node scripts/generate-emoji-search.mjs "$cldr_dir" --check
+```
+
+The native frontend bundles the same hashed locale assets as the web build.
+Workbox excludes the JSON dictionaries from the startup precache. The picker
+requests the selected dictionary on open and Workbox caches successful requests
+on demand. A first page without a worker controller uses the same cache directly
+so that the first successful load also survives offline. The small Emoji Mart
+label tables travel with the picker code, with English for languages that lack a table. The redistribution notices ship as
+`emoji-search-notices.txt`.

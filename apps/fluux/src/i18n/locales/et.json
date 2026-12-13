@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Kuvatakse {{shown}}/{{total}}. Täpsustamiseks kirjuta rohkem",
         "cancel": "Tühista",
         "save": "Salvesta",
         "saving": "Salvestamine...",
@@ -22,6 +23,29 @@
         "dismiss": "Loobu"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Sisesta serveri haldurilt saadud SHA-256 sõrmejälg, mitte siin kuvatud sõrmejälg.",
+            "administratorFingerprint": "Serveri haldurilt saadud sõrmejälg",
+            "review": "Vaata sertifikaat üle",
+            "intro": "Fluux ei suutnud kontrollida, kes selle sertifikaadi välja andis. Kui serveri administraator andis sulle selle SHA-256 sõrmejälje, saad seda allpool kontrollida. Parool saadetakse alles pärast seda, kui oled sertifikaati usaldanud ja ühendus on kontrollitud.",
+            "account": "Konto",
+            "domain": "Server",
+            "address": "Aadress",
+            "validity": "Kehtib alates {{from}} kuni {{to}}",
+            "fingerprint": "SHA-256 sõrmejälg",
+            "paste": "Sõrmejälg serveri administraatorilt (valikuline)",
+            "risk": "Kui jätad välja tühjaks, usaldad kuvatud sertifikaati seda kontrollimata. Igaüks, kes suudab selle ühenduse vahele võtta, võiks esitada hoopis teise sertifikaadi.",
+            "mismatch": "Sõrmejälg ei ühti.",
+            "trust": "Usalda ja proovi uuesti",
+            "cancel": "Tühista",
+            "changedTitle": "Sertifikaat muutus",
+            "trusted": "Sertifikaat, mida usaldasid",
+            "sent": "Sertifikaat, mille server saatis",
+            "forget": "Unusta sertifikaat",
+            "forgotten": "Sertifikaat unustati. Järgmine sisselogimine kasutab tavalisi sertifikaadikontrolle.",
+            "notReviewable": "See sertifikaat on aegunud või välja antud teisele nimele, seega ei saa seda usaldada.",
+            "failed": "Seda sammu ei õnnestunud lõpule viia: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Ühenda oma XMPP serveriga",
         "jidLabel": "JID (Jabber ID)",
@@ -58,7 +82,8 @@
                 "expired": "Serveri sertifikaat on aegunud. Võta ühendust serveri administraatoriga. Kui aadress on vale, muuda allpool olevat serverivälja.",
                 "nameMismatch": "Serveri sertifikaat on väljastatud teisele hosti nimele. Kontrolli allpool olevat serveri aadressi või võta ühendust serveri administraatoriga.",
                 "untrusted": "Serveri sertifikaat on iseallkirjastatud või väljastatud tundmatu asutuse poolt, seega ei saa seda usaldada. Kontrolli serveri aadressi või võta ühendust serveri administraatoriga.",
-                "generic": "Serveri turvasertifikaati ei õnnestunud kontrollida. Kontrolli allpool olevat serveri aadressi või võta ühendust serveri administraatoriga."
+                "generic": "Serveri turvasertifikaati ei õnnestunud kontrollida. Kontrolli allpool olevat serveri aadressi või võta ühendust serveri administraatoriga.",
+                "changed": "Server saatis teistsuguse sertifikaadi kui see, mida selle konto jaoks usaldasid, seega sisselogimine peatati. Pea enne uue usaldamist nõu serveri administraatoriga."
             }
         },
         "advancedMode": "Täpsem režiim"
@@ -77,7 +102,8 @@
         "viewProfile": "Vaata profiili",
         "resizeHint": "Lohista suuruse muutmiseks, topeltklõps lähtestamiseks",
         "dismiss": "Loobu",
-        "search": "Otsing"
+        "search": "Otsing",
+        "saved": "Salvestatud"
     },
     "newMessage": {
         "title": "Uus sõnum",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Mis toimub?",
         "active": "Aktiivne",
         "activeNow": "Praegu aktiivne",
-        "idle": "Jõude",
+        "idleMinutes": "Jõude {{count}} min",
+        "idleHours": "Jõude {{count}}h",
+        "idleDays": "Jõude {{count}}p",
         "lastSeen": "Viimati nähtud {{time}}",
         "justNow": "just praegu",
         "minutesAgo": "{{count}} min tagasi",
@@ -133,6 +161,7 @@
         "deleteConfirmMessage": "Sõnumite ajalugu kustutatakse jäädavalt.",
         "draft": "Mustand",
         "messageRequestPreview": "Sõnumitaotlus",
+        "messageRequestCapNotice": "Kuvatakse {{limit}} uusimat sõnumit. Ülejäänud liiguvad vestlusesse, kui nõustud.",
         "messageRequestsHeading": "Sõnumitaotlused"
     },
     "contacts": {
@@ -144,6 +173,7 @@
         "rename": "Nimeta ümber",
         "removeContact": "Eemalda kontakt",
         "removeFromRoster": "Eemalda minu kontaktidest",
+        "removeFromSelection": "Eemalda {{name}} valikust",
         "addContact": "Lisa kontakt",
         "renameContact": "Nimeta kontakt ümber",
         "displayName": "Kuvatav nimi",
@@ -162,6 +192,7 @@
         "contact": "Kontakt",
         "startConversation": "Alusta vestlust",
         "addToContacts": "Lisa kontaktidesse",
+        "copyAddress": "Kopeeri aadress",
         "connectedDevices": "Ühendatud seadmed",
         "about": "Info",
         "groups": "Rühmad",
@@ -174,7 +205,7 @@
         "manage": "Halda",
         "searchContacts": "Otsi kontakte...",
         "addMoreContacts": "Lisa rohkem kontakte...",
-        "keyboardHint": "Tab/↑↓ navigeerimiseks, Enter valimiseks",
+        "keyboardHint": "Tab/↑↓ navigeerimiseks, Enter valimiseks, Esc sulgemiseks",
         "noContactsFound": "Kontakte ei leitud",
         "pressEnterToAdd": "Vajuta Enter lisamiseks",
         "blockUser": "Blokeeri kasutaja",
@@ -203,7 +234,38 @@
             "glanceEncrypted": "Krüptitud, kontrollimata",
             "glanceNotEncrypted": "Krüptimata",
             "glanceDisabled": "Krüptimine väljas",
-            "glanceLocked": "Krüptitud, lukustatud"
+            "glanceLocked": "Krüptitud, lukustatud",
+            "methodInUse": "Kasutusel",
+            "receivesMessages": "Saab teie sõnumeid",
+            "receivesNoMessages": "Ei saa teie sõnumeid",
+            "wouldReceiveMessages": "Saaks selle meetodiga",
+            "listErrorTitle": "Võtmeid ei saanud laadida",
+            "listErrorDescription": "Selle kontakti võtmeid ei saanud lugeda. Proovige uuesti.",
+            "tryAgain": "Proovi uuesti",
+            "needsDecisionTitle": "Ootab teie otsust",
+            "needsDecisionDescription": "Sellele kontaktile ei saa sõnumeid krüptida, kuni olete võtme kohta otsustanud.",
+            "trustPendingTitle": "Ootab sinu varasemaid usaldusotsuseid",
+            "trustPendingDescription": "Sellele kontaktile ei saa sõnumeid krüptida enne, kui see seade on saanud sinu usaldusotsused varasemast versioonist või sinu teistest seadmetest. Seda proovitakse automaatselt uuesti.",
+            "distrustedTitle": "Usaldatud võtmeid pole",
+            "distrustedDescription": "Sellele kontaktile ei saa sõnumeid saata enne, kui usaldate üht tema võtit.",
+            "receivesWhenUnlocked": "Saab teie sõnumeid pärast lukustuse avamist",
+            "keyTrust": {
+                "verified": "Kinnitatud",
+                "introduced": "Tutvustatud",
+                "tofu": "Usaldatud, kinnitamata",
+                "unknown": "Ootab teie otsust",
+                "untrusted": "Ei usaldata"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "ootab teie otsust",
+                "distrusted": "te ei usalda seda",
+                "no-key": "kontakt ei avalda seda enam",
+                "invalid-key": "kehtetu sertifikaat",
+                "over-limit": "liiga palju seadmeid, see jäetakse vahele",
+                "trust-pending": "ootab sinu usaldusotsuseid varasemast versioonist või sinu teistest seadmetest"
+            },
+            "trustButton": "Usalda seda võtit",
+            "distrustButton": "Ära usalda seda võtit"
         },
         "actionsMenu": "Rohkem toiminguid",
         "requestsHeading": "Taotlused"
@@ -249,6 +311,7 @@
         "nicknamePlaceholder": "Sinu kuvatav nimi toas",
         "pleaseEnterNickname": "Palun sisesta hüüdnimi",
         "failedToSaveBookmark": "Järjehoidja salvestamine ebaõnnestus",
+        "failedToRemoveBookmark": "Järjehoidja eemaldamine ebaõnnestus",
         "autoJoinLabel": "Automaatne liitumine",
         "autoJoinDescription": "Liitu selle toaga automaatselt ühendumisel",
         "joinRoomTitle": "Liitu toaga",
@@ -284,6 +347,7 @@
         "allMessages": "Kõik sõnumid",
         "thisSessionOnly": "Ainult see seanss",
         "alwaysSavedToBookmark": "Alati (salvestatud järjehoidjasse)",
+        "notificationsOff": "Väljas",
         "showMembers": "Näita liikmeid",
         "hideMembers": "Peida liikmed",
         "members": "Liikmed",
@@ -387,6 +451,7 @@
         "invitingTo": "Kutsu kontakte tuppa {{room}}",
         "selectContacts": "Vali kontaktid",
         "searchContactsToInvite": "Otsi kontakte kutsumiseks...",
+        "alreadyInRoom": "Juba toas",
         "inviteReason": "Põhjus (valikuline)",
         "inviteReasonPlaceholder": "Miks sa neid kutsud?",
         "inviteError": "Kutsete saatmine ebaõnnestus",
@@ -415,6 +480,95 @@
         "destroyRoomConfirm": "See hävitab ruumi jäädavalt ja eemaldab kõik liikmed. Seda toimingut ei saa tagasi võtta.",
         "destroyRoomError": "Ruumi hävitamine ebaõnnestus.",
         "dangerZone": "Ohutsoon",
+        "settings": {
+            "sectionsLabel": "Toa seadete jaotised",
+            "unsaved": "Salvestamata muudatused",
+            "footer": "Toa seaded kehtivad pärast salvestamist kõigile. Teavitused puudutavad ainult sind ja kehtivad kohe.",
+            "currentTopic": "Praegune teema",
+            "noTopic": "Teema puudub",
+            "topicHint": "Kuvatakse päises toa nime all. Muutmisel postitatakse tuppa teade.",
+            "membersDesc": "Anna või võta liikmelisus, määra administraatoreid ja blokeeri aadresse.",
+            "bulkModerationDesc": "Eemalda korraga palju sõnumeid.",
+            "destroyTitle": "Hävita see tuba",
+            "sections": {
+                "general": {
+                    "label": "Üldine",
+                    "description": "Nimi, kirjeldus ja teema, mida kõik näevad."
+                },
+                "notifications": {
+                    "label": "Teavitused",
+                    "description": "Puudutab ainult sind ja kehtib kohe."
+                },
+                "access": {
+                    "label": "Juurdepääs ja privaatsus",
+                    "description": "Kes saavad toa leida ja sellega liituda ning mida nad näevad."
+                },
+                "permissions": {
+                    "label": "Õigused",
+                    "description": "Mida osalejad teha tohivad."
+                },
+                "moderation": {
+                    "label": "Modereerimine",
+                    "description": "Sõnaõigus, külastajad ja toa haldajad."
+                },
+                "advanced": {
+                    "label": "Ajalugu ja täpsemad",
+                    "description": "Arhiveerimine ja serveripõhised valikud."
+                },
+                "danger": {
+                    "label": "Ohutsoon",
+                    "description": "Pöördumatud toimingud."
+                }
+            },
+            "groups": {
+                "identity": "Identiteet",
+                "notifyMe": "Teavita mind",
+                "visibility": "Nähtavus",
+                "joining": "Liitumine",
+                "participantsCan": "Osalejad saavad",
+                "privateMessages": "Privaatsõnumid",
+                "memberList": "Liikmete nimekiri",
+                "voice": "Sõnaõigus",
+                "visitors": "Külastajad",
+                "people": "Inimesed",
+                "history": "Ajalugu",
+                "features": "Funktsioonid",
+                "other": "Muud serveri valikud"
+            },
+            "fields": {
+                "roomName": "Toa nimi",
+                "roomDesc": "Kirjeldus",
+                "lang": "Keel",
+                "publicRoom": "Näita avalikus kataloogis",
+                "persistentRoom": "Säilita tuba, kui see on tühi",
+                "publicList": "Kõik näevad, kes toas on",
+                "whois": "Kes näevad tegelikke aadresse",
+                "membersOnly": "Ainult liikmetele",
+                "passwordProtected": "Nõua parooli",
+                "roomSecret": "Parool",
+                "captchaProtected": "Nõua CAPTCHA-t",
+                "captchaWhitelist": "Jäta neil aadressidel CAPTCHA vahele",
+                "maxUsers": "Osalejate maksimaalne arv",
+                "allowSubscription": "Luba tellida ilma liitumata",
+                "changeSubject": "Muuta teemat",
+                "allowInvites": "Kutsuda teisi",
+                "allowQueryUsers": "Pärida teiste osalejate andmeid",
+                "allowPm": "Kes saavad saata privaatsõnumeid",
+                "allowPmFromVisitors": "Külastajad saavad kirjutada",
+                "getMemberList": "Kes saavad liikmete nimekirja vaadata",
+                "presenceBroadcast": "Teavita liitumistest ja lahkumistest",
+                "moderatedRoom": "Modereeritud tuba",
+                "membersByDefault": "Uued kasutajad saavad sõnaõiguse",
+                "allowVoiceRequests": "Külastajad saavad taotleda sõnaõigust",
+                "voiceRequestMinInterval": "Sekundeid sõnaõiguse taotluste vahel",
+                "allowVisitorStatus": "Külastajad saavad määrata olekusõnumi",
+                "allowVisitorNickChange": "Külastajad saavad muuta hüüdnime",
+                "mam": "Arhiveeri sõnumid (MAM)",
+                "enableLogging": "Avalik logimine",
+                "enableHats": "Rollimärgised (hats)",
+                "pubsub": "Seotud PubSub sõlm"
+            }
+        },
         "createRoom": "Loo ruum",
         "roomName": "Ruumi nimi",
         "roomNamePlaceholder": "nt, Meeskonnavestlus",
@@ -516,6 +670,26 @@
         "reply": "Vasta",
         "copyMessage": "Kopeeri tekst",
         "replyQuoteHiddenEncrypted": "Tsitaat peidetud: originaal oli krüpteeritud",
+        "forwardMessageLink": "Edasta sõnum",
+        "forwardLinkOnly": "Saadab sinu kommentaari, sõnumi tsiteeritud koopia ja lingi originaalile. Kõik sihtkohas saavad tsitaati lugeda.",
+        "forwardQuotedCopy": "Edastatud sõnumi tsiteeritud koopia",
+        "forwardedCopyUnknownAuthor": "tundmatu saatja",
+        "forwardedFromLabel": "Edastatud kasutajalt",
+        "forwardedCopyDirectChat": "Otsevestlus",
+        "forwardedCopyOpen": "Ava algne sõnum",
+        "forwardedCopyUnknownSource": "tundmatu tuba",
+        "forwardedCopyDiffers": "Edastatud koopia erineb algsest sõnumist",
+        "forwardedCopyClaimed": "Edastusega saadetud koopia:",
+        "forwardedOriginNotFound": "Algset sõnumit pole sinu ajaloos",
+        "forwardQuoteOnly": "Saadab sinu kommentaari ja sõnumi tsiteeritud koopia. Kõik sihtkohas saavad tsitaati lugeda.",
+        "forwardEncryptedOnly": "See sõnum pärineb krüptitud vestlusest, seega saab seda edastada ainult krüptitud vestlusesse.",
+        "forwardDestination": "Vestlus või tuba",
+        "forwardChoose": "Vali vestlus või tuba",
+        "forwardUnavailable": "Sihtkoht pole saadaval",
+        "forwardComment": "Kommentaar (valikuline)",
+        "forwardSend": "Saada",
+        "forwardSending": "Saatmine…",
+        "forwardFailed": "Sõnumit ei õnnestunud saata. Sinu valik ja kommentaar on säilitatud.",
         "forwardMessage": "Edasta sõnum (tulemas)",
         "moreReactions": "Rohkem reaktsioone",
         "reactions": "Reaktsioonid",
@@ -538,14 +712,18 @@
         "scrollToBottom": "Keri alla",
         "edited": "(muudetud)",
         "originalMessage": "Originaal: {{body}}",
+        "originalMessageNotFound": "Algset sõnumit ei leitud",
         "messageWasEdited": "Sõnumit muudeti",
         "audioFile": "Helifail",
         "audio": "Heli",
         "file": "Fail",
+        "fileTypeText": "Tekstifail",
         "loadingPreview": "Eelvaate laadimine...",
         "previewUnavailable": "Eelvaade pole saadaval",
         "truncated": "kärbitud",
         "messageDeleted": "Sõnum kustutatud",
+        "joinRoomToSeeMessage": "Sõnumi nägemiseks liitu toaga",
+        "linkedMessagePreview": "Ava sõnum toas",
         "messageModerated": "Sõnumi eemaldas {{moderator}}",
         "deleteMessage": "Kustuta sõnum",
         "deleteMessageConfirm": "See kustutab selle sõnumi. Seda toimingut ei saa tagasi võtta.",
@@ -560,6 +738,22 @@
         "copyMessageLink": "Kopeeri sõnumi link",
         "linkedMessageUnavailable": "See sõnum pole enam saadaval",
         "linkedMessageLoadFailed": "Seda sõnumit ei õnnestunud laadida",
+        "jumpToDate": {
+            "title": "Mine kuupäevale",
+            "date": "Kuupäev",
+            "go": "Mine",
+            "searching": "Otsin...",
+            "today": "Täna",
+            "weekAgo": "Nädal tagasi",
+            "monthAgo": "Kuu aega tagasi",
+            "yearAgo": "Aasta tagasi",
+            "none": "Sõnumeid {{date}} ega hiljem pole",
+            "failed": "Sõnumiarhiiviga ei saanud ühendust. Proovi uuesti, kui oled võrgus.",
+            "showingLater": "Sõnumeid {{date}} pole. Kuvatakse {{shown}}.",
+            "invalid": "Vali päev, mis ei ole tulevikus.",
+            "fromPill": "{{date}}. Mine kuupäevale",
+            "showingLatest": "Sõnumeid {{date}} ega hiljem pole. Kuvatakse viimane sõnum."
+        },
         "copyLinkChoose": "Millist linki kopeerida?",
         "openInBrowser": "Ava brauseris",
         "saveImage": "Salvesta pilt",
@@ -589,19 +783,34 @@
             "verifiedTooltip": "Kinnitatud OpenPGP võti",
             "tofuNewTooltip": "Uus kontakt. Kontrollige sõrmejälge täieliku usalduse jaoks",
             "unverifiedKeysetTooltip": "Sellel kontaktil on uus võti, mida pole kinnitatud.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Krüpteerimine on peatatud",
+            "blockedTooltip": "Vestluspartneri võti on muutunud. Lahenda see, et krüpteerimist jätkata",
             "sendBlockedEncryptionRequired": "Sõnumit ei saadetud. Selle vestluse jaoks on krüpteerimine nõutav, kuid praegu pole see saadaval.",
             "sendBlockedKeyChanged": "Sõnumit ei saadetud. Selle kontakti krüpteerimisvõti muutus. Vaata võtme muutus enne saatmist üle.",
             "sendBlockedKeyLocked": "Sõnumit ei saadetud. Selle sõnumi saatmiseks ava oma krüpteerimisvõti.",
             "sendBlockedKeyConflict": "Sõnumit ei saadetud. Lahenda enne saatmist oma krüpteerimisvõtme vastuolu.",
             "sendBlockedGeneric": "Sõnumit ei saadetud. Krüpteerimine ebaõnnestus.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Sõnumit ei saadetud. Sa ei usalda ühtegi selle kontakti võtit. Usalda enne saatmist üht neist.",
+            "sendBlockedTrustPending": "Sõnumit ei saadetud. Selle kontakti võtmed ootavad sinu usaldusotsuseid varasemast versioonist või sinu teistest seadmetest. Proovi hetke pärast uuesti.",
+            "heldKeys": {
+                "partial": "Kontakt {{name}} lisas uue võtme pärast seda, kui sa ta kinnitasid. See ei saa sõnumeid enne, kui seda usaldad või kinnitad.",
+                "all": "Kontakt {{name}} lisas uue võtme pärast seda, kui sa ta kinnitasid. See ei saa sõnumeid enne, kui seda usaldad või kinnitad. Seni ei saa sa sõnumeid saata.",
+                "distrusted": "Sa ei usalda ühtegi kontakti {{name}} võtit. Sa ei saa sõnumeid saata enne, kui usaldad üht neist.",
+                "pendingPartial": "Mõned kontakti {{name}} võtmed ei saa sõnumeid enne, kui see seade on saanud sinu usaldusotsused varasemast versioonist või sinu teistest seadmetest. Seda proovitakse automaatselt uuesti.",
+                "pendingAll": "Kontakti {{name}} võtmed ei saa sõnumeid enne, kui see seade on saanud sinu usaldusotsused varasemast versioonist või sinu teistest seadmetest. Seni ei saa sa sõnumeid saata. Seda proovitakse automaatselt uuesti.",
+                "review": "Vaata võtmed üle"
+            },
+            "plaintextForced": "Krüpteerimine on välja lülitatud",
+            "plaintextForcedTooltip": "Lülitasid selle vestluse krüpteerimise välja, seega saadetakse sõnumid selgelt loetavana",
             "keyLocked": "Krüpteerimine on lukus",
             "keyLockedTooltip": "Krüpteerimine on lukus. Vajuta avamiseks",
             "encryptedClickToUnlock": "Krüpteeritud sõnum. Vajuta avamiseks",
             "encryptedCouldNotDecrypt": "Selle sõnumi dekrüpteerimine ebaõnnestus",
+            "previewDecrypting": "Dekrüptimine…",
+            "previewWaiting": "Krüptitud sõnum · ootel",
+            "previewLocked": "Krüptitud sõnum · lukus",
+            "previewDisabled": "Krüptitud sõnum · keelatud",
+            "previewVerification": "Krüptitud sõnum · ootab kinnitamist",
             "encryptedDecrypting": "Krüpteeritud sõnum, dekrüpteerimine...",
             "encryptedDisabled": "Krüpteerimine on välja lülitatud. Lülitage see seadetes sisse",
             "unsupportedMethodTooltip": "Krüptitud meetodiga {{method}}, seda meetodit see seade veel ei toeta",
@@ -615,8 +824,8 @@
                 "fingerprint_mismatch": "Sõrmejälg ei ühti reklaamitud väärtusega",
                 "uid_mismatch": "Sertifikaadi identiteet ei ühti vestluspartneri aadressiga"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Lülita selle vestluse krüpteerimine välja",
+            "enableEncryption": "Lülita krüpteerimine uuesti sisse",
             "tooltip": {
                 "header": "Krüptitud",
                 "protocol": {
@@ -658,22 +867,15 @@
             "confirmSuccess": "Sõrmejälg kinnitatud",
             "revokeAction": "Eemalda kinnitus"
         },
-        "keyChangeBanner": {
-            "title": "{{name}} krüpteerimisvõti on muutunud",
-            "body": "Tundub, et see kontakt on oma krüpteerimisvõtme vahetanud. Saad uue sõrmejälje kinnitada täieliku usalduse taastamiseks või selle ilma kinnitamata vastu võtta, et jätkata põhilise usaldusega.",
-            "reVerify": "Kinnita uuesti",
-            "encryptionBlocked": "Krüpteerimine on selle vestluse jaoks peatatud, kuni muudatuse lahendad.",
-            "acceptWithoutVerifying": "Võta vastu ilma kinnitamata",
-            "acceptedWithoutVerifying": "Uus võti vastu võetud. Kontakt on kinnitamata",
-            "acceptFailed": "Uue võtme vastuvõtmine ebaõnnestus. Proovi uuesti"
-        },
         "offlinePlaceholder": "Võrguühenduseta. Saad saata kohe pärast taasühendamist.",
         "loadImage": "Laadi pilt",
         "loadVideo": "Laadi video",
         "loadAudio": "Laadi heli",
         "loadFilePreview": "Laadi eelvaade",
         "showLinkImage": "Kuva pilt",
-        "emojiSuggestions": "Emoji soovitused"
+        "emojiSuggestions": "Emoji soovitused",
+        "saveMessage": "Salvesta sõnum",
+        "removeFromSaved": "Eemalda salvestatutest"
     },
     "dates": {
         "today": "Täna",
@@ -694,6 +896,9 @@
     "oxNotificationPreviewNeedsPassword": "Sisesta parool, et teavituste laiendus saaks krüpteeritud sõnumeid tuua.",
     "oxNotificationPreviewKeyUnavailable": "Sinu OpenPGP võtit ei saa eelvaadete jaoks kasutada. Veendu, et OpenPGP on lukust lahti ja võtmel on aegumata krüpteerimise alamvõti.",
     "oxNotificationPreviewServerUnreachable": "Eelvaadete seadistamiseks ei õnnestunud serveriga ühendust saada. Kontrolli ühendust ja proovi uuesti.",
+    "oxNotificationPreviewPolicyRefused": "Sinu server ei suutnud täita valitud minimaalset ühenduse taset, seetõttu eelvaateid ei seadistatud. Teavitused jäävad üldisteks.",
+    "oxNotificationPreviewPolicyUnsupported": "See seade ei saa pakkuda teie määratud minimaalset ühenduse taset, seega eelvaateid ei seadistatud. Teavitused jäävad üldiseks.",
+    "oxNotificationPreviewCertificateUntrusted": "Serveri sertifikaat lükati tagasi, seega eelvaateid ei seadistatud. Teavitused jäävad üldiseks.",
     "oxNotificationPreviewPasswordRefused": "Server lükkas selle parooli tagasi.",
     "oxNotificationPreviewPasswordSubmit": "Lülita eelvaated sisse",
         "title": "Seaded",
@@ -710,6 +915,20 @@
             "privacy": "Privaatsus",
             "mcp": "Claude'i integratsioon",
             "advanced": "Täpsem"
+        },
+        "categoryDescriptions": {
+            "profile": "Sinu profiil, konto ja ühendatud seadmed.",
+            "appearance": "Teema, režiim, kuva tihedus ja rõhuvärv.",
+            "accessibility": "Teksti suurus, lugemislaius, liikumine ja läbipaistvus.",
+            "language": "Liidese keel ja piirkondlikud vormingud.",
+            "notifications": "Vali, kuidas ja millal Fluux sind teavitab.",
+            "encryption": "Sinu vestluste otspunktkrüpteerimise võtmed.",
+            "privacy": "Sõnumite arhiveerimine serveris ja meedia automaatne allalaadimine.",
+            "blocked": "Inimesed, kes ei saa sulle kirjutada ega sinu olekut näha.",
+            "storage": "Selles seadmes vahemällu salvestatud meedia ja selle kasutatav ruum.",
+            "updates": "Hoia Fluux ajakohasena.",
+            "mcp": "Kohaliku Claude'i silla seaded.",
+            "advanced": "Arendaja tööriistad ja diagnostika."
         },
         "groups": {
             "general": "Üldine",
@@ -802,6 +1021,17 @@
         "notificationStatus": "Töölaua teavitused",
         "notificationStatusWeb": "Teavitused",
         "notificationEnabled": "Lubatud. Saad teavitusi",
+        "notificationDeniedMac": "Teavitused on macOS-is blokeeritud. Luba need süsteemiseadetes.",
+        "notificationUnknownMac": "macOS-i teavituste luba ei saanud lugeda. Kontrollimiseks naase sellele lehele.",
+        "notificationUnsupportedMac": "Teavituste luba pole selles keskkonnas toetatud.",
+        "badgesEnabled": "Rakenduse ikoonimärgid on lubatud",
+        "badgesDisabledMac": "Rakenduse ikoonimärgid on macOS-is keelatud. Luba need süsteemiseadetes.",
+        "badgesUnsupported": "Rakenduse ikoonimärgid pole toetatud.",
+        "badgesUnknown": "Rakenduse ikoonimärkide luba on teadmata.",
+        "alertsEnabledMac": "Hoiatused on macOS-is lubatud",
+        "alertsDisabledMac": "Hoiatused on macOS-is keelatud",
+        "alertsUnsupported": "Hoiatusi ei toetata",
+        "alertsUnknown": "macOS-i hoiatuste seaded on teadmata",
         "notificationDenied": "Keelatud. Luba süsteemi seadetes",
         "notificationDefault": "Pole seadistatud. Klõpsa lubamiseks",
         "notificationUnavailable": "Pole selles brauseris saadaval",
@@ -867,10 +1097,55 @@
             "indexRebuilt": "{{count}} sõnumit indekseeritud",
             "logs": "Logid",
             "logsDescription": "Ava Fluuxi diagnostikalogide kaust.",
-            "openLogs": "Ava logikaust"
+            "openLogs": "Ava logikaust",
+            "saveDiagnostics": "Salvesta diagnostika…",
+            "saveDiagnosticsDescription": "Salvestab ühe tekstifaili süsteemi andmete ja logi viimase 7 päevaga. Vestlusaadressid asendatakse ja midagi ei laadita üles. Tubade nimed ja hüüdnimed võivad alles jääda. Vaata see enne jagamist üle.",
+            "diagnosticsSaved": "Diagnostika salvestatud",
+            "diagnosticsSaveFailed": "Diagnostikat ei õnnestunud salvestada"
         },
         "encryption": {
-            "experimental": "Eksperimentaalne",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Iga vestlus kasutab ühte krüptimismeetodit. Kui mõlemad on saadaval, eelistatakse OMEMO-t OpenPGP-le, välja arvatud juhul, kui vestlus on seatud kindlale meetodile.",
+                "stateOff": "Väljas",
+                "stateOn": "Sees",
+                "stateLocked": "Lukustatud",
+                "stateOnBackedUp": "Sees, varundatud",
+                "stateOnNoBackup": "Sees, varukoopiat pole veel",
+                "stateOnBackupUnconfirmed": "Sees, varukoopia kinnitamata",
+                "stateOnBackupChanged": "Sees, varukoopia muutunud",
+                "stateOnBackupOutOfDate": "Sees, varukoopia aegunud",
+                "stateWaiting": "Sees, ootab ühendust",
+                "stateNeedsAttention": "Vajab tähelepanu",
+                "omemoNotUsed": "Pole veel kasutusel",
+                "omemoNotUsedDevices": "Pole veel kasutusel · seadmeid teie kontol: {{devices}}",
+                "omemoDescription": "Vaadake üle ja eemaldage teie kontole registreeritud OMEMO seadmed."
+            },
+            "omemoDevices": {
+                "title": "Teie OMEMO seadmed",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP otspunktkrüpteering",
             "openpgpDescription": "Avalda avalik võti oma serveris ja krüpteeri 1:1 sõnumeid kontaktidele, kellel on samuti võti.",
             "statusLabel": "Olek",
@@ -910,6 +1185,11 @@
             "backupLabel": "Võtme varukoopia",
             "backupDescription": "Avalda võtme krüpteeritud koopia oma XMPP serveris. Kaitstud paroolifraasiga, mida tead ainult sina, ja loetav ainult sinu kontolt (access_model: whitelist). Võimaldab lugeda krüpteeritud ajalugu uues seadmes pärast sisselogimist ja paroolifraasi sisestamist.",
             "backupAction": "Salvesta serverisse",
+            "backupCheckAction": "Kontrolli koodiga",
+            "backupCheckDialogTitle": "Kontrolli serveri varukoopiat",
+            "backupCheckDialogBody": "Sisesta varukoopia kood. Varukoopia avatakse ainult kontrollimiseks: midagi ei taastata, asendata ega avaldata.",
+            "backupCheckConfirm": "Kontrolli",
+            "backupCheckSuccess": "Varukoopia kinnitatud",
             "backupDialogTitle": "Salvesta oma OpenPGP võti",
             "backupDialogBody": "Sinu võtme kaitsmiseks on genereeritud paroolifraas. Kirjuta see üles või salvesta paroolihaldurisse. Sa vajad seda võtme taastamiseks teises seadmes.",
             "backupDialogWarning": "Kui kaotad selle paroolifraasi, ei saa varukoopiat taastada ja sinu krüpteeritud ajalugu muutub uues seadmes loetamatuks. Salvesta see kohe.",
@@ -931,6 +1211,8 @@
             "backupStatusInSync": "See võti on serveris varundatud.",
             "backupStatusMismatch": "Serveris on varukoopia, kuid see ei vasta selle seadme võtmele.",
             "backupStatusUnconfirmed": "Selles serveris on varukoopia, kuid pole kinnitatud, et see sisaldab seda võtit.",
+            "backupStatusChanged": "Varukoopia on muutunud. Kinnitamiseks sisesta selle kood.",
+            "backupStatusOutOfDate": "Varukoopia on aegunud. Sellest puudub osa sellest võtmest. Uuendamiseks tee uus varukoopia.",
             "backupStatusUnknown": "Ei õnnestunud kontrollida, kas selles serveris on varukoopia.",
             "backupStatusRetry": "Kontrolli uuesti",
             "statusRecoveryNeeded": "Kohalikku võtit ei saanud avada. Taasta varukoopia, et taastada selle konto krüptimisidentiteet.",
@@ -998,7 +1280,7 @@
             "rotatePluginUnavailable": "OpenPGP moodul pole saadaval",
             "trustStateCompromised": {
                 "title": "Usalduse oleku terviklikkuse kontroll ebaõnnestus",
-                "description": "Kohalikke usaldusandmeid võidi muuta. Vaikne võtme uuesti kinnitamine on blokeeritud võtme asendamise vältimiseks.",
+                "description": "Kohalikke usaldusandmeid võidi muuta. Kontrollige enne jätkamist oma kontaktide võtmeid.",
                 "reestablishButton": "Kinnita uuesti ja jätka"
             },
             "ownKeyConflict": {
@@ -1113,6 +1395,7 @@
             "toolLocations": "Kust need tööriistad leida?",
             "consoleLocation": "Pärast selle režiimi lubamist ava konsool käsupaletist.",
             "serverLocation": "Kohandatud serveri väli ilmub sisselogimiskuvale.",
+            "minimumLocation": "Minimaalne ühenduse tase kuvatakse sisselogimisekraanil ning pärast sisselogimist jaotises Ühendus alajaotuses Profiil › Konto.",
             "title": "Täpsem",
             "warning": "Need valikud on mõeldud kogenud kasutajatele. Nende muutmine võib ühenduse katkestada või turvalisust nõrgendada.",
             "empty": "Täpsemad valikud kuvatakse siin.",
@@ -1153,6 +1436,7 @@
         "whatsNew": "Mis on uut",
         "keyboardShortcuts": "Klaviatuuri otseteed",
         "about": "Teave",
+        "helpAndInfo": "Abi ja teave",
         "reportIssue": "Teata probleemist",
         "logOut": "Logi välja",
         "logoutConfirm": "Kas oled kindel, et soovid ühenduse katkestada?",
@@ -1164,7 +1448,8 @@
         "added": "Lisatud",
         "changed": "Muudetud",
         "fixed": "Parandatud",
-        "removed": "Eemaldatud"
+        "removed": "Eemaldatud",
+        "viewFull": "Vaata täielikku muudatuste logi"
     },
     "about": {
         "title": "Teave",
@@ -1178,6 +1463,8 @@
         "copyVersionInfo": "Kopeeri versiooni teave"
     },
     "profile": {
+        "trustedCertificate": "Usaldatud sertifikaat",
+        "trustedCertificateDescription": "Usaldasid seda serveri sertifikaati domeenile {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Autentimine",
         "deviceDetails": "Seadmete üksikasjad",
         "sessionId": "Seansi ID",
@@ -1207,6 +1494,38 @@
         "priority": "Prioriteet",
         "offlineNotice": "Profiili muutmine pole võrgust väljas olles saadaval",
         "connection": "Ühendus",
+        "tls": {
+            "level0": "Tase 0 · Krüptitud aegunud algoritmiga",
+            "level1": "Tase 1 · Klassikaline TLS 1.2",
+            "level2": "Tase 2 · Klassikaline TLS 1.3",
+            "level3": "Tase 3 · Hübriidne postkvant-TLS 1.3",
+            "unknown": "Krüptitud · tase teadmata",
+            "outside-defined-levels": "Krüptitud · väljaspool määratud tasemeid",
+            "plaintext": "Krüptimata",
+            "encrypted": "Krüptitud",
+            "identity-unverified": "Serveri identiteet on kontrollimata",
+            "checking": "Ühenduse kontrollimine",
+            "disconnected": "Ühendus puudub",
+            "details": "Ühenduse turvalisus",
+            "unavailable": "Pole saadaval",
+            "route": "Transport",
+            "route_websocket": "Brauseri hallatav WebSocket",
+            "route_direct-tls": "Natiivne TCP · otsene TLS",
+            "route_starttls": "Natiivne TCP · STARTTLS",
+            "version": "TLS-i versioon",
+            "suite": "Šifrikomplekt",
+            "group": "Võtmevahetusrühm",
+            "identity": "Serveri identiteet",
+            "identity_pinned": "Sertifikaat, mida usaldasid",
+            "identity_verified": "Kontrollitud",
+            "identity_bypassed": "Vahele jäetud",
+            "identity_unknown": "Pole saadaval",
+            "identity_browser": "Brauseri hallatav",
+            "retired-draft": "Tagasivõetud võtmevahetuse kavand; mitte tingimata murtud",
+            "prohibited-rc4": "RFC 7465-ga keelatud RC4-komplekt",
+            "hybridNote": "Tase 3 käsitleb võtmevahetust, mitte serveri postkvantautentimist.",
+            "reportingOnly": "Aktiivse ühenduse tase on valitud miinimumist eraldi."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Veebiteavitused",
@@ -1253,6 +1572,10 @@
             "description": "Vali vestlus külgribalt või alusta uut kontaktide nimekirjast.",
             "action": "Alusta vestlust"
         },
+        "welcome": {
+            "title": "Tere tulemast Fluuxi",
+            "description": "Alusta vestlust mõne oma kontaktiga või leia grupivestlus, millega liituda."
+        },
         "rooms": {
             "title": "Vestlustoad",
             "description": "Liitu toaga oma järjehoidjatest või loo uus grupivestlus.",
@@ -1269,7 +1592,7 @@
         },
         "search": {
             "title": "Otsingutulemused",
-            "description": "Valige külgribal tulemus, et vaadata vestlust."
+            "description": "Siin kuvatakse sõnumite eelvaated."
         }
     },
     "avatar": {
@@ -1291,6 +1614,18 @@
         "chooseDifferentSource": "Vali teine allikas",
         "takePhoto": "Tee foto"
     },
+    "pins": {
+        "group": "Kinnitatud vestlused",
+        "pinChat": "Kinnita vestlus",
+        "unpinChat": "Eemalda vestluse kinnitus",
+        "pinRoom": "Kinnita jututuba",
+        "unpinRoom": "Eemalda jututoa kinnitus",
+        "pinned": "Kinnitatud",
+        "unpin": "Eemalda kinnitus",
+        "moveLeft": "Liiguta vasakule",
+        "moveRight": "Liiguta paremale",
+        "more": "Veel kinnitatud vestlusi"
+    },
     "shortcuts": {
         "title": "Klaviatuuri otseteed",
         "navigation": "Navigeerimine",
@@ -1302,12 +1637,15 @@
         "toggleLightDarkMode": "Lülita hele/tume režiim",
         "javascriptConsole": "JavaScripti konsool (kui lubatud)",
         "nextUnread": "Järgmine lugemata vestlus",
+        "openPinned": "Ava kinnitatud vestlus",
+        "togglePin": "Kinnita vestlus või eemalda kinnitus",
         "messagesView": "Sõnumid",
         "roomsView": "Toad",
         "connectionsView": "Kontaktid",
         "archiveView": "Arhiiv",
         "eventsView": "Sündmused",
         "adminView": "Haldus",
+        "closeConversation": "Sulge vestlus",
         "findInConversation": "Otsi vestlusest",
         "nextMatch": "Järgmine vaste",
         "previousMatch": "Eelmine vaste",
@@ -1328,6 +1666,9 @@
         "notSupported": "See server ei toeta failide üleslaadimist",
         "fileTooLarge": "Fail on liiga suur (maks {{max}}MB)",
         "failed": "Üleslaadimine ebaõnnestus",
+        "uploadingFile": "Üleslaadimine: {{name}}",
+        "cancelUpload": "Katkesta üleslaadimine",
+        "timedOut": "Üleslaadimine aegus",
         "dropToUpload": "Lohista fail üleslaadimiseks"
     },
     "admin": {
@@ -1443,6 +1784,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Mustandid",
+        "searchDrafts": "Otsi mustandit…",
+        "confirmResumeTitle": "Kas avada mustand?",
+        "confirmResumeEdit": "Mustandi avamine tühistab selle sõnumi salvestamata muudatused.",
+        "confirmResumeWhisper": "Ruumi mustandi avamine eemaldab saatmata privaatse teksti.",
+        "confirmResumeWhisperFile": "Ruumi mustandi avamine eemaldab saatmata privaatse teksti ja lisatud faili.",
+        "confirmResumeAction": "Loobu ja ava mustand",
+        "moreMatches": "Veel vasteid",
         "open": "Ava käsupalett",
         "placeholder": "Mine...",
         "noResults": "Tulemusi ei leitud",
@@ -1486,11 +1835,11 @@
         "members_by_default": "Uued kasutajad saavad automaatselt osaleja rolli, mis võimaldab neil modereeritud ruumides rääkida.",
         "allow_private_messages_from_visitors": "Määrab, kas külastajad (sõnaõiguseta kasutajad) saavad saata privaatsõnumeid.",
         "allow_query_users": "Luba kasutajatel saata teabepäringuid (teenuste avastamine) teistele osalejatele.",
-        "allow_visitor_status": "Luba külastajatel lisada oma kohalolekule olekusõnum.",
-        "allow_visitor_nickchange": "Luba külastajatel muuta oma hüüdnime ruumis.",
-        "allow_voice_requests": "Luba külastajatel modereeritud ruumis taotleda sõnaõigust.",
+        "muc#roomconfig_allowvisitorstatus": "Luba külastajatel lisada oma kohalolekule olekusõnum.",
+        "muc#roomconfig_allowvisitornickchange": "Luba külastajatel muuta oma hüüdnime ruumis.",
+        "muc#roomconfig_allowvoicerequests": "Luba külastajatel modereeritud ruumis taotleda sõnaõigust.",
         "allow_subscription": "Luba kasutajatel tellida ruumi sõnumeid ilma kohal olemata. Tellijad saavad sõnumeid ilma ruumiga liitumata, kasulik mobiiliklientide või teavituste jaoks.",
-        "voice_request_min_interval": "Minimaalne ooteaeg (sekundites) sama külastaja sõnaõiguse taotluste vahel.",
+        "muc#roomconfig_voicerequestmininterval": "Minimaalne ooteaeg (sekundites) sama külastaja sõnaõiguse taotluste vahel.",
         "enable_hats": "Luba märkide kuvamine osalejanimede kõrval, mis näitavad erirollidele või kuuluvusi.",
         "mam": "Luba sõnumiarhiiv (MAM), et kliendid saaksid liitumisel või taasühendumisel varasemaid sõnumeid tuua. See on ajalugu, mida osalejad oma vestlusrakenduses näevad."
     },
@@ -1538,7 +1887,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} reageeris sõnumile '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} reageeris sinu sõnumile",
         "see": "Vaata"
     },
     "commands": {
@@ -1623,6 +1972,65 @@
         "sent": "Sõnum saadetud. Võid selle imporditud üksuse eemaldada."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Otsi saatjaid…",
+            "noSenders": "Sobivaid saatjaid pole",
+            "title": "Filtrid",
+            "from": "Saatja",
+            "anyone": "Kõik",
+            "me": "Mina",
+            "date": "Kuupäev",
+            "anyTime": "Mis tahes aeg",
+            "custom": "Kohandatud vahemik",
+            "start": "Esimene päev",
+            "end": "Viimane päev",
+            "contains": "Sisaldab",
+            "image": "Pildid",
+            "link": "Lingid",
+            "file": "Failid",
+            "poll": "Küsitlused",
+            "clear": "Tühjenda filtrid",
+            "apply": "Rakenda",
+            "localEmpty": "Selle seadme ajaloos pole vasteid.",
+            "archiveEmpty": "Serveri arhiivis pole muid vasteid.",
+            "pageEmpty": "Sellel lehel pole muid vasteid. Vanemate sõnumite kontrollimiseks laadi rohkem.",
+            "invalidRange": "Esimene päev ei tohi olla pärast viimast.",
+            "invalidFilters": "Enne otsimist täienda või paranda filtreid.",
+            "incomplete": "Mõned vanemad vasted võivad puududa, sest nende sisu üksikasjad pole selles seadmes saadaval.",
+            "unavailable": "Fluux ei saanud selles seadmes otsingufiltreid ette valmistada."
+        },
+        "filtersBuilding": "Fluux valmistab selle seadme ajaloo jaoks ette saatja- ja sisufiltreid. Tulemused ilmuvad, kui ettevalmistus on valmis.",
+        "needsWords": "Nende kuupäevade piires otsimiseks lisa sõna või vali filtritest saatja või sisu",
+        "values": {
+            "mine": "Teie enda sõnumid",
+            "link": "Sõnumid lingiga",
+            "image": "Sõnumid pildiga",
+            "file": "Sõnumid failiga",
+            "poll": "Sõnumid küsitlusega"
+        },
+        "chip": {
+            "from": "Saatja: {{name}}",
+            "mine": "Minu saadetud",
+            "link": "Lingiga",
+            "image": "Pildiga",
+            "file": "Failiga",
+            "poll": "Küsitlusega",
+            "list": "Otsingufiltrid",
+            "after": "Pärast {{date}}",
+            "before": "Enne {{date}}",
+            "on": "Kuupäev: {{date}}",
+            "invalid": "Fluux ei mõista filtrit {{filter}}",
+            "remove": "Eemalda {{label}}"
+        },
+        "dates": {
+            "today": "Täna",
+            "yesterday": "Eile",
+            "thisMonth": "See kuu",
+            "thisYear": "See aasta"
+        },
+        "operators": {
+            "label": "Filtrid"
+        },
         "filter": {
             "all": "Kõik",
             "conversations": "Vestlused",
@@ -1642,7 +2050,9 @@
         "previewBanner": "Vaatate otsingutulemuse eelvaadet",
         "goToMessage": "Ava sõnum",
         "loadingContext": "Sõnumite laadimine…",
+        "previewCapNotice": "Eelvaade on piiratud {{limit}} sõnumiga. Varasemad sõnumid on vestluses.",
         "errors": {
+            "serverNeedsWords": "Serveri arhiiv vajab otsimiseks sõnu, välja arvatud kahe inimese vestluses",
             "failed": "Otsing ebaõnnestus",
             "archiveRooms": "Server ei toeta ruumide arhiivist otsimist",
             "archiveUnsupported": "Server ei toeta arhiivist otsimist. Proovige otsida vestluse sees.",
@@ -1655,5 +2065,149 @@
         "edit": "{{nickname}} (muudetud): {{text}}",
         "retraction": "{{nickname}} kustutas sõnumi",
         "messages": "{{nickname}}: {{count}} uut sõnumit"
+    },
+    "saved": {
+        "title": "Salvestatud sõnumid",
+        "marker": "Salvestatud",
+        "empty": "Salvestatud sõnumeid pole",
+        "emptyHint": "Avage sõnumi menüü „Veel“ ja valige „Salvesta sõnum“, et see siia jätta.",
+        "remove": "Eemalda salvestatutest",
+        "encrypted": "Krüptitud sõnum",
+        "deleted": "Sõnum kustutatud",
+        "tryAgain": "Proovi uuesti",
+        "full": "Salvestatud sõnumite loend on täis ({{count}}). Eemaldage üks, et salvestada järgmine.",
+        "refused": "Teie server keeldus selle sõnumi salvestamisest.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Salvestatud selles vestluses ({{count}}). Näed neid ainult sina.",
+        "scopeLabel": "Vestluses {{name}}",
+        "clearScope": "Näita kõiki salvestatud sõnumeid",
+        "onlyYou": "Salvestatud sõnumeid näed ainult sina",
+        "zeroTitle": "Hoia alles olulised sõnumid",
+        "factPrivate": "Näed neid ainult sina, ka jututubades",
+        "factDevices": "Saadaval kõigis su seadmetes",
+        "factOriginal": "Üks klõps originaali juurde",
+        "paneSavedOn": "Salvestatud {{date}}",
+        "panePosition": "{{index}} / {{total}}",
+        "copyOnly": "Vestluse ajalugu pole sellel seadmel, seega on see sinu salvestatud koopia."
+    },
+    "errorBoundary": {
+        "title": "Midagi läks valesti",
+        "description": "Seda Fluuxi osa ei saanud kuvada. Ülejäänud rakendus töötab edasi.",
+        "panel": "Seda paneeli ei saanud kuvada.",
+        "message": "Seda sõnumit ei saanud kuvada.",
+        "retry": "Proovi uuesti",
+        "appDescription": "Fluuxis tekkis ootamatu viga. Tavaliselt aitab uuesti laadimine.",
+        "renderLoopTitle": "Fluux peatas renderdustsükli",
+        "renderLoopDescription": "Fluux tuvastas renderdustsükli ja peatas selle enne, kui rakendus hangus. See on viga. Diagnostikateave aitab meil selle parandada.",
+        "recentStateChanges": "Hiljutised olekumuutused ({{count}})",
+        "technicalDetails": "Tehnilised üksikasjad",
+        "copyDiagnostic": "Kopeeri diagnostikateave",
+        "copyFailed": "Kopeerimine ebaõnnestus",
+        "reloadApp": "Laadi Fluux uuesti",
+        "forceReloadHint": "Kui see kordub, vajuta Cmd+Shift+R (Windowsis ja Linuxis Ctrl+Shift+R), et sundida uuesti laadimist."
+    },
+    "storageOutdated": {
+        "title": "Fluux uuendati teisel vahekaardil",
+        "description": "Uue versiooni kasutamiseks laadi see vahekaart uuesti. Seni võivad ajalugu ja otsing olla aeglasemad.",
+        "reload": "Laadi uuesti"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Jagamise tingimused",
+        "shareInRoom": "Jaga minu lugemisjärge",
+        "roomDescription": "Saada ainult kontrollitud, loendis mitteolevates, mitteanonüümsetes liikmetele mõeldud tubades, kus on alla 20 kohalolija püsivate toaidentiteetidega. Krüptitud sõnumid on välistatud.",
+        "offHidesReaders": "Jagamise väljalülitamine peidab teiste lugemisjärje ja peatab uuendused, kuid ei kustuta arhiivitud andmeid.",
+        "metadata": "Tuba saab sinu lugemisjärje ja võib selle arhiivida. Toas viibijad saavad seda näha.",
+        "readThroughHere": "Siiani loetud:",
+        "others_one": "+{{count}} teine",
+        "others_other": "+{{count}} teist",
+        "readerCount_one": "{{count}} lugeja",
+        "readerCount_other": "{{count}} lugejat",
+        "exactPosition": "Hilisema lugemiskohaga inimesi selles loendis ei ole.",
+        "readThrough": "Loetud selle sõnumini",
+        "readers": "Loetud selle sõnumini: {{names}}",
+        "saveFailed": "Valikut ei saanud sellesse seadmesse salvestada. Jagamine on siin väljas, kuid võib pärast rakenduse taasavamist jätkuda. Kontrolli juurdepääsu salvestusruumile.",
+        "sharedChoice": "Seadistus sünkroonitakse selle konto uuendatud rakenduste vahel. Vanemad rakendused võivad kasutada oma kohalikku seadistust.",
+        "syncFailed": "Jagamine on selles seadmes väljas. Konto valikut või viimast muudatust ei saanud kinnitada. Teised seadmed võivad endiselt jagada."
+    },
+    "connectionMinimum": {
+        "label": "Ühenduse miinimumtase",
+        "none": "Miinimum puudub",
+        "atLeast": "Tase {{level}} või kõrgem",
+        "only": "Ainult tase 3",
+        "saveReconnect": "Salvesta ja ühenda uuesti",
+        "description": "Kehtib selle konto kohta selles seadmes.",
+        "invalid": "Salvestatud miinimum on vigane või toetamata",
+        "notSaved": "Valitud taset ei salvestatud, seega kehtib endiselt eelmine. Proovi uuesti.",
+        "accountAddress": "Selle konto aadressi jaoks ei saa taset salvestada. Sisesta see kujul name@example.com, ilma pordi ja teeta.",
+        "refusal": {
+            "server": {
+                "title": "Server ei vasta sinu miinimumtasemele",
+                "body": "Sisselogimisandmeid ei saadetud. Miinimumi säilitamiseks ühenda uuesti või muuda serveri aadressi. Selle serveri kasutamiseks vali madalam tase."
+            },
+            "unavailable": {
+                "title": "Miinimumtase pole selles seadmes saadaval",
+                "body": "See seade ei saa pakkuda sellele kontole salvestatud miinimumtaset, seega sisselogimisandmeid ei saadetud. Vali muu tase ja seejärel ühenda."
+            },
+            "endpoint": {
+                "title": "Miinimumtase nõuab otseühendust",
+                "body": "Miinimumtase toimib ainult otsese TLS- või STARTTLS-ühenduse kaudu, mitte WebSocketi aadressiga, seega sisselogimisandmeid ei saadetud. Jäta serveri aadress tühjaks, sisesta tls:// või tcp:// aadress või vali „Miinimum puudub“."
+            },
+            "changed": {
+                "title": "Miinimumtase muutus sisselogimise ajal",
+                "body": "See sisselogimine peatus enne sisselogimisandmete saatmist. Ühenda uuesti, et kasutada praegu valitud taset."
+            },
+            "notSaved": {
+                "title": "Miinimumtaset ei salvestatud",
+                "body": "Sinu viimast miinimumtaseme muudatust ei saanud salvestada, seega kehtib endiselt eelmine tase. Sisselogimisandmeid ei saadetud. Vali tase uuesti või ühenda, et logida sisse eelmise tasemega."
+            },
+            "invalid": {
+                "title": "Miinimumtaset ei õnnestunud lugeda",
+                "body": "Sellele kontole salvestatud miinimumtaset ei õnnestunud lugeda, seega sisselogimisandmeid ei saadetud. Vali tase ja seejärel ühenda."
+            },
+            "setup": {
+                "title": "Ühendust ei õnnestunud ette valmistada",
+                "body": "Rakendus ei suutnud sinu miinimumtasemega ühendust ette valmistada, seega sisselogimisandmeid ei saadetud. Ühenda uuesti. Kui see ikka ei õnnestu, taaskäivita rakendus."
+            },
+            "account": {
+                "title": "Kontrolli konto aadressi",
+                "body": "Selle konto aadressiga ei saa sisse logida, seega sisselogimisandmeid ei saadetud. Sisesta see kujul name@example.com, ilma pordi ja teeta, ning seejärel ühenda."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "TLS-i tasemetest",
+        "minimumTitle": "Miinimumtasemetest",
+        "rule": "Kui määrad miinimumi, blokeerib Fluux sisselogimise, kui ühendus seda ei täida.",
+        "scope": "Need tasemed kirjeldavad TLS-i Fluuxi ja sinu serveri vahel, mitte sõnumite läbivat krüptimist ega serveritevahelisi ühendusi.",
+        "requirements": "Tasemed 1–3 nõuavad kinnitatud serveri identiteeti, heakskiidetud šifrikomplekti ja heakskiidetud võtmevahetusmeetodit. Arvutirakenduses läheb arvesse ka sertifikaat, mida selle konto jaoks usaldasid, isegi kui sa selle sõrmejälge ei võrrelnud.",
+        "requirementsMobile": "Tasemed 1–3 nõuavad kinnitatud serveri identiteeti, heakskiidetud šifrikomplekti ja heakskiidetud võtmevahetusmeetodit. Selle konto jaoks usaldatud sertifikaat tõendab serveri identiteeti, kui selle sõrmejälg kattus serveri administraatorilt saadud sõrmejäljega. Ühendus peab endiselt täitma taseme krüptimisnõuded.",
+        "level": "Tase {{level}}",
+        "level1": "TLS 1.2 klassikalise võtmevahetusega.",
+        "level2": "TLS 1.3 klassikalise võtmevahetusega.",
+        "level3": "TLS 1.3 hübriidse kvantijärgse võtmevahetusega (klassikaline ja ML-KEM).",
+        "level0": "Tase 0 hoiatab aegunud algoritmi eest; seda ei saa valida miinimumiks.",
+        "none": "Säilitab tavalise läbirääkimise TLS-i tasemenõuet lisamata.",
+        "accept1": "Lubab tasemeid 1, 2 ja 3.",
+        "accept2": "Lubab tasemeid 2 ja 3.",
+        "accept3": "Lubab ainult taset 3.",
+        "availability": "Uued valikud sõltuvad sellest, mida see rakenduse versioon suudab jõustada, mitte praeguse ühenduse tasemest."
+    },
+    "preview": {
+        "pollClosed": "Küsitlus suletud: {{title}}",
+        "photo": "Foto",
+        "video": "Video",
+        "audio": "Heli",
+        "code": "Kood",
+        "text": "Tekst",
+        "pdf": "PDF",
+        "book": "Raamat",
+        "spreadsheet": "Arvutustabel",
+        "presentation": "Esitlus",
+        "document": "Dokument",
+        "archive": "Arhiiv",
+        "file": "Fail"
     }
 }

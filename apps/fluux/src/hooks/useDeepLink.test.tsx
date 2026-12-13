@@ -12,8 +12,17 @@ const mockJoinRoom = vi.fn()
 const mockJoinResult = vi.fn()
 const mockHasConversation = vi.fn()
 const mockOpenRoomMessageLink = vi.fn()
+const mockDomainHostsRooms = vi.fn()
+const mockAddRoom = vi.fn()
+// Drafts the stores hold, by conversation
+const chatDrafts = new Map<string, string>()
+const roomDrafts = new Map<string, string>()
+const contactList = [
+  { jid: 'alice@example.org', name: 'Alice', subscription: 'both' },
+  { jid: 'bob@example.org', name: 'Bob', subscription: 'none' },
+]
 vi.mock('./useRoomMessageLink', () => ({ useRoomMessageLink: () => mockOpenRoomMessageLink }))
-const shortcutState = { jid: 'testuser@example.org/phone' as string | null, rosterAccount: 'testuser@example.org', loaded: true }
+const shortcutState = { jid: 'testuser@example.org/phone' as string | null, rosterAccount: 'testuser@example.org', loaded: true, bookmarks: true }
 // Status the chat view sees; 'online' lets queued links replay.
 const connectionState = { status: 'online' }
 
@@ -53,29 +62,37 @@ const { RoomJoinError } = vi.hoisted(() => {
 vi.mock('@fluux/sdk', async importOriginal => ({
   ...await importOriginal<typeof import('@fluux/sdk')>(),
   connectionStore: { getState: () => ({ jid: shortcutState.jid }) },
-  rosterStore: { getState: () => ({ accountJid: shortcutState.rosterAccount, isLoaded: shortcutState.loaded }) },
-  roomStore: { getState: () => ({ rooms: new Map([['team@example.org', {}]]) }) },
+  rosterStore: { getState: () => ({ accountJid: shortcutState.rosterAccount, isLoaded: shortcutState.loaded, contacts: new Map(contactList.map(c => [c.jid, c])) }) },
+  // Rooms arrive with the bookmarks.
+  roomStore: {
+    getState: () => ({
+      rooms: shortcutState.bookmarks ? new Map([['team@example.org', {}]]) : new Map(),
+      bookmarksLoaded: shortcutState.bookmarks,
+      addRoom: mockAddRoom,
+      getDraft: (id: string) => roomDrafts.get(id) ?? '',
+      setDraft: (id: string, text: string) => { roomDrafts.set(id, text) },
+      clearDraft: (id: string) => { roomDrafts.delete(id) },
+    }),
+  },
   // Vanilla stores (for imperative .getState() access)
   chatStore: {
     getState: () => ({
       conversations: new Map([['alice@example.org', {}]]),
       hasConversation: mockHasConversation,
+      getDraft: (id: string) => chatDrafts.get(id) ?? '',
+      setDraft: (id: string, text: string) => { chatDrafts.set(id, text) },
+      clearDraft: (id: string) => { chatDrafts.delete(id) },
     }),
   },
-  useChat: () => ({
+  useChatActions: () => ({
     addConversation: mockAddConversation,
   }),
-  useRoom: () => ({
+  useRoomActions: () => ({
     joinRoom: mockJoinRoom,
     joinResult: mockJoinResult,
     getRoomInfo: () => Promise.resolve(null),
     isNonAnonymousRoomAcknowledged: () => false,
-  }),
-  useRoster: () => ({
-    contacts: [
-      { jid: 'alice@example.org', name: 'Alice' },
-      { jid: 'bob@example.org', name: 'Bob' },
-    ],
+    domainHostsRooms: mockDomainHostsRooms,
   }),
   RoomJoinError,
 }))
@@ -92,6 +109,7 @@ vi.mock('@fluux/sdk/react', () => ({
   useRoomStore: (selector: (state: unknown) => unknown) => {
     const state = {
       activateRoom: mockActivateRoom,
+      bookmarksLoaded: shortcutState.bookmarks,
     }
     return selector(state)
   },
@@ -151,7 +169,11 @@ describe('useDeepLink', () => {
     shortcutState.jid = 'testuser@example.org/phone'
     shortcutState.rosterAccount = 'testuser@example.org'
     shortcutState.loaded = true
+    shortcutState.bookmarks = true
     mockHasConversation.mockReturnValue(false)
+    mockDomainHostsRooms.mockResolvedValue(null)
+    chatDrafts.clear()
+    roomDrafts.clear()
     connectionState.status = 'online'
     mockGetCurrent.mockResolvedValue([])
     mockJoinRoom.mockResolvedValue(undefined)
@@ -217,6 +239,7 @@ describe('useDeepLink', () => {
       ['testuser@example.org', 'groupchat', 'team@example.org', '/rooms/team%40example.org'],
       ['old@example.org', 'chat', 'alice@example.org', '/messages'],
       ['testuser@example.org', 'chat', 'removed@example.org', '/messages'],
+      ['testuser@example.org', 'groupchat', 'removed@example.org', '/messages'],
     ])('routes shortcut %s %s %s without creating or joining', async (account, kind, id, path) => {
       mockGetCurrent.mockResolvedValue([`net.processone.fluux://shortcut?account=${account}&kind=${kind}&id=${id}`])
       renderHook(() => useDeepLink(), { wrapper: createWrapper('/contacts') })
@@ -253,6 +276,8 @@ describe('useDeepLink', () => {
       connectionState.status = 'connecting'
       shortcutState.rosterAccount = 'testuser@example.org'
       shortcutState.loaded = false
+      // A chat does not wait for the bookmarks, which load after the roster.
+      shortcutState.bookmarks = false
       setStartupLoginHandler(() => {})
       const { rerender } = renderHook(() => useDeepLink(), { wrapper: createWrapper('/messages/bob%40example.org') })
       await waitFor(() => expect(mockOnOpenUrl).toHaveBeenCalled())
@@ -268,6 +293,33 @@ describe('useDeepLink', () => {
       rerender()
       await waitFor(() => expect(currentLocation.current.pathname).toBe('/messages/alice%40example.org'))
       expect(mockActivateConversation).toHaveBeenCalledWith('alice@example.org')
+    })
+
+    test('opens a room suggestion tapped at launch once the account bookmarks load after its roster', async () => {
+      // Source: the room counterpart of FLM-379. Tapping a room's Siri suggestion
+      // on a closed app showed the conversation list: the link was checked once
+      // the roster had loaded, before the bookmarks brought the room.
+      const { routeDeepLink, setStartupLoginHandler } = await import('@/utils/deepLinkRouter')
+      connectionState.status = 'connecting'
+      shortcutState.loaded = false
+      shortcutState.bookmarks = false
+      setStartupLoginHandler(() => {})
+      const { rerender } = renderHook(() => useDeepLink(), { wrapper: createWrapper('/messages/bob%40example.org') })
+      await waitFor(() => expect(mockOnOpenUrl).toHaveBeenCalled())
+      routeDeepLink('net.processone.fluux://shortcut?account=testuser@example.org&kind=groupchat&id=team@example.org')
+
+      setStartupLoginHandler(null)
+      connectionState.status = 'online'
+      shortcutState.loaded = true
+      rerender()
+      await act(async () => {})
+      expect(currentLocation.current.pathname).toBe('/messages/bob%40example.org')
+
+      shortcutState.bookmarks = true
+      rerender()
+      await waitFor(() => expect(currentLocation.current.pathname).toBe('/rooms/team%40example.org'))
+      expect(mockActivateRoom).toHaveBeenCalledWith('team@example.org')
+      expect(mockJoinRoom).not.toHaveBeenCalled()
     })
 
     test('keeps a launch message id until the connected view handles it', async () => {
@@ -663,6 +715,112 @@ describe('useDeepLink', () => {
       })
 
       expect(mockActivateConversation).toHaveBeenCalledWith('alice@example.org')
+    })
+
+    describe('link actions', () => {
+      // Modules reset between tests, so read the store the hook itself uses.
+      const modal = async () => (await import('@/stores/modalStore')).useModalStore.getState()
+      const openLink = async (uri: string) => {
+        let urlCallback: ((urls: string[]) => void) | undefined
+        mockOnOpenUrl.mockImplementation((cb) => { urlCallback = cb; return Promise.resolve(mockUnlisten) })
+        renderHook(() => useDeepLink(), { wrapper: createWrapper('/messages') })
+        await waitFor(() => { expect(urlCallback).toBeDefined() })
+        await act(async () => { urlCallback!([uri]) })
+      }
+
+      test('subscribe for someone who is not a contact opens Add contact with the address and sends nothing', async () => {
+        await openLink('xmpp:carol@example.org?subscribe')
+        expect((await modal()).addContact).toBe(true)
+        expect((await modal()).addContactJid).toBe('carol@example.org')
+        expect(mockActivateConversation).toHaveBeenCalledWith(null)
+        expect(currentLocation.current.pathname).toBe('/contacts')
+        expect(mockJoinRoom).not.toHaveBeenCalled()
+      })
+
+      test('subscribe for a contact that is not subscribed to yet still opens Add contact', async () => {
+        await openLink('xmpp:bob@example.org?subscribe')
+        expect((await modal()).addContactJid).toBe('bob@example.org')
+      })
+
+      test('subscribe for a contact whose presence you receive opens their chat', async () => {
+        await openLink('xmpp:alice@example.org?subscribe')
+        expect((await modal()).addContact).toBe(false)
+        expect(mockActivateConversation).toHaveBeenCalledWith('alice@example.org')
+      })
+
+      test('subscribe to your own address does nothing', async () => {
+        await openLink('xmpp:testuser@example.org?subscribe')
+        expect((await modal()).addContact).toBe(false)
+        expect(mockActivateConversation).not.toHaveBeenCalled()
+      })
+
+      test('subscribe waits for the app to be online', async () => {
+        connectionState.status = 'connecting'
+        await openLink('xmpp:carol@example.org?subscribe')
+        expect((await modal()).addContact).toBe(false)
+      })
+
+      test('message to a room that is not joined opens it without joining and keeps the text as its draft', async () => {
+        mockDomainHostsRooms.mockResolvedValue(true)
+        await openLink('xmpp:new@groups.example.com?message;body=Hello%20there')
+        expect(mockJoinRoom).not.toHaveBeenCalled()
+        expect(mockAddRoom).toHaveBeenCalledWith(expect.objectContaining({ jid: 'new@groups.example.com', joined: false }))
+        expect(mockActivateRoom).toHaveBeenCalledWith('new@groups.example.com')
+        expect(roomDrafts.get('new@groups.example.com')).toBe('Hello there')
+      })
+
+      test('message to a bookmarked room opens it without joining', async () => {
+        await openLink('xmpp:team@example.org?message')
+        expect(mockJoinRoom).not.toHaveBeenCalled()
+        expect(mockActivateRoom).toHaveBeenCalledWith('team@example.org')
+        expect(mockDomainHostsRooms).not.toHaveBeenCalled()
+      })
+
+      test('an address on a server that answers as a plain server opens a chat even when named like a room', async () => {
+        mockDomainHostsRooms.mockResolvedValue(false)
+        await openLink('xmpp:dave@chat.example.com?message')
+        expect(mockDomainHostsRooms).toHaveBeenCalledWith('chat.example.com')
+        expect(mockJoinRoom).not.toHaveBeenCalled()
+        expect(mockActivateConversation).toHaveBeenCalledWith('dave@chat.example.com')
+      })
+
+      test('an address on a room service opens the room even without a room-like name', async () => {
+        mockDomainHostsRooms.mockResolvedValue(true)
+        await openLink('xmpp:team@lounge.example.com?message')
+        expect(mockActivateRoom).toHaveBeenCalledWith('team@lounge.example.com')
+        expect(mockActivateConversation).not.toHaveBeenCalled()
+      })
+
+      test('without an answer from the server the name guess decides', async () => {
+        await openLink('xmpp:dave@conference.example.com?message')
+        expect(mockActivateRoom).toHaveBeenCalledWith('dave@conference.example.com')
+      })
+
+      test('known contacts are not asked about', async () => {
+        await openLink('xmpp:alice@example.org?message')
+        expect(mockDomainHostsRooms).not.toHaveBeenCalled()
+      })
+
+      test('message body fills an empty composer draft', async () => {
+        await openLink('xmpp:alice@example.org?message;body=Hi')
+        expect(chatDrafts.get('alice@example.org')).toBe('Hi')
+      })
+
+      test('message body goes below an existing draft, once for the same link', async () => {
+        chatDrafts.set('alice@example.org', 'See you at 6')
+        await openLink('xmpp:alice@example.org?message;body=Hi')
+        expect(chatDrafts.get('alice@example.org')).toBe('See you at 6\n\nHi')
+        const { routeDeepLink } = await import('@/utils/deepLinkRouter')
+        await act(async () => routeDeepLink('xmpp:alice@example.org?message;body=Hi'))
+        expect(chatDrafts.get('alice@example.org')).toBe('See you at 6\n\nHi')
+      })
+
+      test('message body drops control and direction-override characters and is bounded', async () => {
+        await openLink(`xmpp:alice@example.org?message;body=a%00b%E2%80%AEc${'x'.repeat(5000)}`)
+        const draft = chatDrafts.get('alice@example.org')!
+        expect(draft.startsWith('abc')).toBe(true)
+        expect(Array.from(draft).length).toBeLessThanOrEqual(4001)
+      })
     })
   })
 })

@@ -12,9 +12,24 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // the virtualized render is covered by MessageList.virtualized.test.tsx + unit tests.
 vi.mock('@/utils/featureFlags', () => ({ isFeatureEnabled: () => false }))
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
+import { useConversationFileDropStore } from '@/stores/conversationFileDropStore'
+import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
+import { useToastStore } from '@/stores/toastStore'
+import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 import { ChatView } from './ChatView'
 import { messageRowId } from './conversation/messageRowIdentity'
 import type { Message, Contact, Conversation, FileAttachment } from '@fluux/sdk'
+import type { MessageListProps } from './conversation/MessageList'
+
+// Observe the real list boundary without replacing its rendering or row identity.
+const mockListProps = vi.fn<(props: MessageListProps<Message>) => void>()
+vi.mock('./conversation/MessageList', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./conversation/MessageList')>()
+  return { ...actual, MessageList: (props: MessageListProps<Message>) => {
+    mockListProps(props)
+    return <actual.MessageList {...props} />
+  } }
+})
 
 vi.mock('./EmojiPicker', () => ({ EmojiPicker: () => <div data-testid="emoji-picker" /> }))
 
@@ -42,6 +57,7 @@ const createContact = (overrides: Partial<Contact> = {}): Contact => ({
 
 // Mock state
 let mockActiveConversation: Conversation | null = null
+let mockScope: string | null = null
 let mockActiveMessages: Message[] = []
 let mockTypingUsers: string[] = []
 let mockContacts: Contact[] = []
@@ -63,29 +79,49 @@ const mockSendCorrection = vi.fn()
 const mockRetractMessage = vi.fn()
 const mockFetchHistory = vi.fn()
 const mockClearFirstNewMessageId = vi.fn()
+const mockAdvanceReadPointer = vi.fn()
+const mockClient = { e2ee: null }
 const mockClearAnimation = vi.fn()
 const mockProcessMessageForLinkPreview = vi.fn().mockResolvedValue(undefined)
 
 // Mutable encryption state — set per test
-let mockEncryptionState: { kind: string; fingerprint?: string; trust?: string } = { kind: 'disabled' }
+let mockEncryptionState: ConversationEncryptionState | { kind: string; protocolId?: string; displayName?: string; fingerprint?: string; trust?: string; listError?: { retry: () => void } } = { kind: 'disabled' }
 
 // Mock SDK hooks
 vi.mock('@fluux/sdk', async (importOriginal) => ({
   // FLM-256: draft recovery keys by stable store identity, not per-render action wrappers.
-  chatStore: {},
+  chatStore: { subscribe: () => () => {}, getState: () => ({}) },
   // The list resolves row handles through the SDK's own lookup; keep the real one.
   findMessageRowIndex: (await importOriginal<typeof import('@fluux/sdk')>()).findMessageRowIndex,
-  messageRowRef: (message: { id: string; stanzaId?: string; originId?: string }) => ({
-    id: message.id,
-    ...(message.stanzaId ? { stanzaId: message.stanzaId } : message.originId ? { originId: message.originId } : {}),
-  }),
+  connectionSelectors: (await importOriginal<typeof import('@fluux/sdk')>()).connectionSelectors,
+  // Saving a message uses the SDK's own identity and builder; keep the real ones.
+  buildSavedMessage: (await importOriginal<typeof import('@fluux/sdk')>()).buildSavedMessage,
+  // The header's Saved count reads the real saved store.
+  useSavedCountInConversation: (await importOriginal<typeof import('@fluux/sdk')>()).useSavedCountInConversation,
+  canSaveMessage: (await importOriginal<typeof import('@fluux/sdk')>()).canSaveMessage,
+  findSavedEntry: (await importOriginal<typeof import('@fluux/sdk')>()).findSavedEntry,
+  savedStore: (await importOriginal<typeof import('@fluux/sdk')>()).savedStore,
+  findRoomMessageLink: (await importOriginal<typeof import('@fluux/sdk')>()).findRoomMessageLink,
+  forwardedCopyQuoteRange: (await importOriginal<typeof import('@fluux/sdk')>()).forwardedCopyQuoteRange,
+  // How a row reads a forward back, and whether a quoted message was encrypted.
+  editableForward: (await importOriginal<typeof import('@fluux/sdk')>()).editableForward,
+  forwardFallbackRange: (await importOriginal<typeof import('@fluux/sdk')>()).forwardFallbackRange,
+  forwardQuoteText: (await importOriginal<typeof import('@fluux/sdk')>()).forwardQuoteText,
+  isReadableSource: (await importOriginal<typeof import('@fluux/sdk')>()).isReadableSource,
+  withoutForwardFallback: (await importOriginal<typeof import('@fluux/sdk')>()).withoutForwardFallback,
+  isEncryptedSource: (await importOriginal<typeof import('@fluux/sdk')>()).isEncryptedSource,
+  chatArchivePair: (await importOriginal<typeof import('@fluux/sdk')>()).chatArchivePair,
+  messageRowRef: (await importOriginal<typeof import('@fluux/sdk')>()).messageRowRef,
   getBareJid: (jid: string) => jid.split('/')[0],
   getLocalPart: (jid: string) => jid.split('@')[0],
   useReferencedMessage: () => undefined,
+  // Contact actions of the header's menu; these render tests never open it.
+  useRosterActions: () => ({ addContact: vi.fn(), removeContact: vi.fn(), renameContact: vi.fn() }),
+  useBlocking: () => ({ blockJid: vi.fn(), unblockJid: vi.fn() }),
   // Viewport-evidence generation plumbing. A fixed
   // scope + generation is enough for these render tests — none of them
   // exercise the SDK's real activation path, so the generation never moves.
-  getStorageScopeJid: () => null,
+  getStorageScopeJid: () => mockScope,
   currentViewportGeneration: () => 1,
   reportViewport: vi.fn(),
   useChat: () => ({
@@ -128,7 +164,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
     clearAnimation: mockClearAnimation,
     clearFirstNewMessageId: mockClearFirstNewMessageId,
     resyncDividerToReadPointer: vi.fn(),
-    advanceReadPointer: vi.fn(),
+    advanceReadPointer: mockAdvanceReadPointer,
     firstNewMessageRow: undefined,
     readPointerId: undefined,
     supportsMAM: mockSupportsMAM,
@@ -191,7 +227,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
   // so the EncryptionChip renders nothing and these tests stay
   // unaffected by E2EE UX changes.
   useXMPPContext: () => ({
-    client: { e2ee: null },
+    client: mockClient,
   }),
   // Used by auroraSenderColor (imported by ChatMessageBubble)
   generateConsistentColorHexSync: () => '#4a90d9',
@@ -200,6 +236,8 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
 
 // Mock React store hooks (from @fluux/sdk/react)
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (select: (s: { pins: unknown[] }) => unknown) => select({ pins: [] }),
+  useSavedStore: (selector: (state: { entries: Record<string, never> }) => unknown) => selector({ entries: {} }),
   useChatStore: (selector: (state: {
     activeConversationId: null
     interiorPlacementVersions: Map<string, number>
@@ -207,12 +245,13 @@ vi.mock('@fluux/sdk/react', () => ({
     activeConversationId: null,
     interiorPlacementVersions: new Map(),
   }),
-  useConnectionStore: (selector: (state: { jid: string; ownAvatar: null; ownNickname: string; status: string }) => unknown) => {
+  useConnectionStore: (selector: (state: { jid: string; ownAvatar: null; ownNickname: string; status: string; serverInfo: null }) => unknown) => {
     return selector({
       jid: 'me@example.com/resource',
       ownAvatar: null,
       ownNickname: 'Me',
       status: 'online',
+      serverInfo: null,
     })
   },
   useRosterStore: (selector: (state: { contacts: Map<string, Contact> }) => unknown) => {
@@ -220,6 +259,7 @@ vi.mock('@fluux/sdk/react', () => ({
     mockContacts.forEach((c: Contact) => contactsMap.set(c.jid, c))
     return selector({ contacts: contactsMap })
   },
+  useBlockingStore: (selector: (state: { blockedJids: Set<string> }) => unknown) => selector({ blockedJids: new Set() }),
   useContactTime: () => null, useLastActivity: vi.fn(),
 }))
 
@@ -358,40 +398,56 @@ vi.mock('date-fns', () => ({
 }))
 
 // Mock lucide-react icons
-vi.mock('lucide-react', () => ({
-  Hash: () => <span data-testid="icon-hash">Hash</span>,
-  ArrowLeft: () => <span data-testid="icon-back">Back</span>,
-  SmilePlus: () => <span data-testid="icon-emoji">Emoji</span>,
-  Pencil: () => <span data-testid="icon-edit">Edit</span>,
-  Forward: () => <span data-testid="icon-forward">Forward</span>,
-  MoreHorizontal: () => <span data-testid="icon-more">More</span>,
-  Reply: () => <span data-testid="icon-reply">Reply</span>,
-  Copy: () => <span data-testid="icon-copy">Copy</span>,
-  Upload: () => <span data-testid="icon-upload">Upload</span>,
-  Trash2: () => <span data-testid="icon-trash">Trash</span>,
-  Loader2: () => <span data-testid="icon-loader">Loading</span>,
-  ChevronUp: () => <span data-testid="icon-chevron-up">Up</span>,
-  ChevronDown: () => <span data-testid="icon-chevron-down">Down</span>,
-  Lock: () => <span data-testid="icon-lock">Lock</span>,
-  Shield: () => <span data-testid="icon-shield">Shield</span>,
-  ShieldCheck: () => <span data-testid="icon-shield-check">ShieldCheck</span>,
-  ShieldAlert: () => <span data-testid="icon-shield-alert">ShieldAlert</span>,
-  ShieldOff: () => <span data-testid="icon-shield-off">ShieldOff</span>,
-  ShieldX: () => <span data-testid="icon-shield-x">ShieldX</span>,
-  Archive: () => <span data-testid="icon-archive">Archive</span>,
-  ArchiveRestore: () => <span data-testid="icon-archive-restore">Unarchive</span>,
-  User: () => <span data-testid="icon-user">User</span>,
-  MoreVertical: () => <span data-testid="icon-more-vertical">More</span>,
-  MessageCircle: () => <span data-testid="icon-message-circle">MessageCircle</span>,
-}))
+vi.mock('lucide-react', async (importOriginal) => {
+  const { Pin, PinOff } = await importOriginal<typeof import('lucide-react')>()
+  return {
+    Pin,
+    PinOff,
+    Hash: () => <span data-testid="icon-hash">Hash</span>,
+    ArrowLeft: () => <span data-testid="icon-back">Back</span>,
+    SmilePlus: () => <span data-testid="icon-emoji">Emoji</span>,
+    Pencil: () => <span data-testid="icon-edit">Edit</span>,
+    Forward: () => <span data-testid="icon-forward">Forward</span>,
+    MoreHorizontal: () => <span data-testid="icon-more">More</span>,
+    Reply: () => <span data-testid="icon-reply">Reply</span>,
+    Copy: () => <span data-testid="icon-copy">Copy</span>,
+    Upload: () => <span data-testid="icon-upload">Upload</span>,
+    Trash2: () => <span data-testid="icon-trash">Trash</span>,
+    Loader2: () => <span data-testid="icon-loader">Loading</span>,
+    ChevronUp: () => <span data-testid="icon-chevron-up">Up</span>,
+    ChevronDown: () => <span data-testid="icon-chevron-down">Down</span>,
+    ChevronRight: () => <span data-testid="icon-chevron-right" aria-hidden="true">Right</span>,
+    Lock: () => <span data-testid="icon-lock">Lock</span>,
+    Shield: () => <span data-testid="icon-shield">Shield</span>,
+    ShieldCheck: () => <span data-testid="icon-shield-check">ShieldCheck</span>,
+    ShieldAlert: () => <span data-testid="icon-shield-alert">ShieldAlert</span>,
+    ShieldOff: () => <span data-testid="icon-shield-off">ShieldOff</span>,
+    ShieldX: () => <span data-testid="icon-shield-x">ShieldX</span>,
+    AlertTriangle: () => <span data-testid="icon-alert-triangle">AlertTriangle</span>,
+    CalendarDays: () => <span data-testid="icon-calendar">Calendar</span>,
+    Archive: () => <span data-testid="icon-archive">Archive</span>,
+    ArchiveRestore: () => <span data-testid="icon-archive-restore">Unarchive</span>,
+    User: () => <span data-testid="icon-user">User</span>,
+    UserPlus: () => <span data-testid="icon-user-plus">UserPlus</span>,
+    Ban: () => <span data-testid="icon-ban">Ban</span>,
+    MoreVertical: () => <span data-testid="icon-more-vertical">More</span>,
+    MessageCircle: () => <span data-testid="icon-message-circle">MessageCircle</span>,
+  }
+})
 
 // Create hoisted mock for MessageComposer (React 19: ref is a regular prop)
-const { MockMessageComposer } = vi.hoisted(() => {
+const { MockMessageComposer, mockComposerCallbacks } = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require('react')
+  const mockComposerCallbacks = vi.fn()
   return {
+    mockComposerCallbacks,
     MockMessageComposer: function MockMessageComposer(
-      { placeholder, onSend, editingMessage, pendingAttachment, onRemovePendingAttachment }: {
+      { placeholder, onSend, editingMessage, pendingAttachment, onRemovePendingAttachment, onEncryptionClick, onComposingChange, onCancelEdit, replyingTo }: {
+        onCancelEdit?: () => void
+        replyingTo?: { body: string } | null
+        onEncryptionClick?: () => void
+        onComposingChange?: (active: boolean) => void
         placeholder: string
         onSend: (text: string) => void
         editingMessage?: { id: string; rowId?: string } | null
@@ -399,6 +455,7 @@ const { MockMessageComposer } = vi.hoisted(() => {
         onRemovePendingAttachment?: () => void
       },
     ) {
+      mockComposerCallbacks({ onEncryptionClick, onComposingChange, onCancelEdit, replyingTo })
       return React.createElement('div', { 'data-testid': 'message-composer', 'data-edit-id': editingMessage?.id, 'data-edit-row-id': editingMessage?.rowId },
         pendingAttachment && React.createElement('div', { 'data-testid': 'pending-attachment' },
           pendingAttachment.file.name,
@@ -441,7 +498,8 @@ vi.mock('./Avatar', () => ({
   getConsistentTextColor: () => '#000000',
 }))
 
-vi.mock('@/hooks/useConversationEncryptionState', () => ({
+vi.mock('@/hooks/useConversationEncryptionState', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useConversationEncryptionState')>()),
   useConversationEncryptionState: () => mockEncryptionState,
 }))
 
@@ -460,6 +518,64 @@ describe('ChatView', () => {
     // Reset mock functions
     vi.clearAllMocks()
     mockUploadFile.mockReset()
+  })
+
+  // Source: the callback-stabilization audit. This owns callback identities and
+  // current-conversation routing; browser proof owns the list render count.
+  it('retains list and encryption callbacks through ten composing flips and refreshes the conversation', async () => {
+    mockActiveConversation = { id: 'alice@example.com', name: 'Alice', type: 'chat', unreadCount: 0 }
+    mockActiveMessages = [createMessage({ id: 'message', stanzaId: 'archive-one' })]
+    mockEncryptionState = { kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', fingerprint: 'AAAA', trust: 'tofu', canVerify: true }
+    const { container, rerender } = render(<ChatView />)
+    const listProps = () => mockListProps.mock.calls.at(-1)![0]
+    const composerCallbacks = () => mockComposerCallbacks.mock.calls.at(-1)![0] as {
+      onEncryptionClick?: () => void
+      onComposingChange: (active: boolean) => void
+    }
+    const initial = listProps()
+    const initialEncryptionClick = composerCallbacks().onEncryptionClick
+    expect(initialEncryptionClick).toBeTypeOf('function')
+    for (let flip = 0; flip < 10; flip++) {
+      const composing = flip % 2 === 0
+      act(() => composerCallbacks().onComposingChange(composing))
+      expect(container.querySelector('.composer-active') !== null).toBe(composing)
+      expect(listProps().readMarkers?.onClear).toBe(initial.readMarkers?.onClear)
+      expect(listProps().readMarkers?.onSeen).toBe(initial.readMarkers?.onSeen)
+      expect(composerCallbacks().onEncryptionClick).toBe(initialEncryptionClick)
+    }
+    const rowId = messageRowId(mockActiveMessages[0])!
+    act(() => {
+      listProps().readMarkers?.onClear?.()
+      listProps().readMarkers?.onSeen?.(rowId)
+    })
+    expect(mockClearFirstNewMessageId).toHaveBeenLastCalledWith('alice@example.com')
+    expect(mockAdvanceReadPointer).toHaveBeenLastCalledWith('alice@example.com', expect.objectContaining({ id: 'message', stanzaId: 'archive-one' }))
+
+    await act(async () => composerCallbacks().onEncryptionClick?.())
+    fireEvent.click(screen.getByRole('button', { name: 'chat.verifyPeer.showFullFingerprints' }))
+    expect(screen.getByText('AAAA')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
+
+    mockActiveConversation = { id: 'bob@example.com', name: 'Bob', type: 'chat', unreadCount: 0 }
+    mockEncryptionState = { kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', fingerprint: 'BBBB', trust: 'tofu', canVerify: true }
+    rerender(<ChatView />)
+    expect(listProps().readMarkers?.onClear).not.toBe(initial.readMarkers?.onClear)
+    expect(listProps().readMarkers?.onSeen).not.toBe(initial.readMarkers?.onSeen)
+    expect(composerCallbacks().onEncryptionClick).not.toBe(initialEncryptionClick)
+    act(() => {
+      listProps().readMarkers?.onClear?.()
+      listProps().readMarkers?.onSeen?.(rowId)
+    })
+    expect(mockClearFirstNewMessageId).toHaveBeenLastCalledWith('bob@example.com')
+    expect(mockAdvanceReadPointer).toHaveBeenLastCalledWith('bob@example.com', expect.objectContaining({ id: 'message', stanzaId: 'archive-one' }))
+    await act(async () => composerCallbacks().onEncryptionClick?.())
+    fireEvent.click(screen.getByRole('button', { name: 'chat.verifyPeer.showFullFingerprints' }))
+    expect(screen.getByText('BBBB')).toBeInTheDocument()
+    expect(screen.queryByText('AAAA')).not.toBeInTheDocument()
+
+    mockEncryptionState = { kind: 'disabled' }
+    rerender(<ChatView />)
+    expect(composerCallbacks().onEncryptionClick).toBeUndefined()
   })
 
   it('confirms a reaction only after the send is accepted', async () => {
@@ -632,17 +748,28 @@ describe('ChatView', () => {
     it('should show reply button on message hover', async () => {
       render(<ChatView />)
 
-      // Find message container and hover
-      const messageText = screen.getByText('Hello there!')
-      const messageContainer = messageText.closest('[data-message-id]')
-
-      if (messageContainer) {
-        fireEvent.mouseEnter(messageContainer)
-
-        await waitFor(() => {
-          expect(screen.getByTestId('icon-reply')).toBeInTheDocument()
-        })
+      // Issue #61: each rendered row owns its Reply action, including the newest.
+      for (const text of ['Hello there!', 'Another message']) {
+        const row = screen.getByText(text).closest('[data-message-id]') as HTMLElement
+        fireEvent.mouseEnter(row)
+        await waitFor(() => expect(within(row).getByTestId('icon-reply')).toBeInTheDocument())
       }
+    })
+
+    // The reply's quote is sent to the contact, so the SDK writes its name from the message itself;
+    // the private name you gave them in your contact list is never handed to it.
+    it('replies with the message itself, never with your contact-list name', async () => {
+      render(<ChatView />)
+      const row = screen.getByText('Hello there!').closest('[data-message-id]') as HTMLElement
+      fireEvent.click(within(row).getByTestId('icon-reply').closest('button')!)
+
+      await act(async () => { fireEvent.click(screen.getByTestId('send-button')) })
+
+      expect(mockSendMessage).toHaveBeenCalledOnce()
+      const [to, body, options] = mockSendMessage.mock.calls[0]
+      expect([to, body]).toEqual(['alice@example.com', 'test message'])
+      expect(options.replyTo).toEqual({ message: expect.objectContaining({ id: 'msg-1', from: 'alice@example.com', body: 'Hello there!' }) })
+      expect(JSON.stringify(mockSendMessage.mock.calls)).not.toContain('Alice Smith')
     })
   })
 
@@ -754,7 +881,7 @@ describe('ChatView', () => {
     const secondRow = screen.getByText('second twin').closest('[data-message-id]') as HTMLElement
     expect(within(firstRow).queryByTestId('icon-edit')).toBeNull()
     expect(within(secondRow).getByTestId('icon-edit')).toBeInTheDocument()
-    expect(within(firstRow).getByTestId('icon-reply')).toBeInTheDocument()
+    expect(within(firstRow).queryByTestId('icon-reply')).toBeNull()
     expect(within(secondRow).queryByTestId('icon-reply')).toBeNull()
     expect(firstRow.querySelector('[data-message-toolbar]')).toHaveClass('opacity-0')
     expect(secondRow.querySelector('[data-message-toolbar]')).toHaveClass('opacity-100')
@@ -767,6 +894,10 @@ describe('ChatView', () => {
     fireEvent.click(within(firstRow).getByTestId('icon-emoji').closest('button')!)
     expect(firstRow.querySelector('[data-message-toolbar]')).toHaveClass('opacity-100')
     expect(secondRow.querySelector('[data-message-toolbar]')).toHaveClass('opacity-0')
+    act(() => mockComposerCallbacks.mock.calls.at(-1)![0].onCancelEdit())
+    fireEvent.click(within(secondRow).getByTestId('icon-reply').closest('button')!)
+    expect(mockComposerCallbacks.mock.calls.at(-1)![0].replyingTo.body).toBe('second twin')
+    expect(screen.getByTestId('message-composer')).not.toHaveAttribute('data-edit-id')
   })
 
   describe('Snapshots', () => {
@@ -861,6 +992,59 @@ describe('ChatView', () => {
       expect(mockSendMessage).not.toHaveBeenCalled()
     })
 
+    describe('file dropped on its sidebar row', () => {
+      beforeEach(() => useConversationFileDropStore.setState({ pending: null }))
+
+      it('stages a file offered to the open conversation without uploading or sending it', () => {
+        const file = createPrivateFile()
+        render(<ChatView />)
+
+        act(() => useConversationFileDropStore.getState().offer('alice@example.com', file))
+
+        expect(screen.getByTestId('pending-attachment')).toHaveTextContent(file.name)
+        expect(useConversationFileDropStore.getState().pending).toBeNull()
+        expect(mockUploadFile).not.toHaveBeenCalled()
+        expect(mockSendMessage).not.toHaveBeenCalled()
+      })
+
+      it('stages a file offered before the conversation opened, after the switch cleared the composer', () => {
+        const file = createPrivateFile()
+        mockActiveConversation = { id: 'bob@example.com', name: 'Bob', type: 'chat', unreadCount: 0 }
+        const { rerender } = render(<ChatView />)
+        useConversationFileDropStore.getState().offer('alice@example.com', file)
+        expect(screen.queryByTestId('pending-attachment')).not.toBeInTheDocument()
+
+        mockActiveConversation = { id: 'alice@example.com', name: 'Alice Smith', type: 'chat', unreadCount: 0 }
+        rerender(<ChatView />)
+
+        expect(screen.getByTestId('pending-attachment')).toHaveTextContent(file.name)
+        expect(mockUploadFile).not.toHaveBeenCalled()
+        expect(mockSendMessage).not.toHaveBeenCalled()
+      })
+
+      it('discards a file dropped under another account', () => {
+        render(<ChatView />)
+        mockScope = 'first@example.com'
+        useConversationFileDropStore.getState().offer('alice@example.com', createPrivateFile())
+        mockScope = 'second@example.com'
+
+        act(() => useConversationFileDropStore.setState({ pending: { ...useConversationFileDropStore.getState().pending! } }))
+
+        expect(screen.queryByTestId('pending-attachment')).not.toBeInTheDocument()
+        expect(useConversationFileDropStore.getState().pending).toBeNull()
+        mockScope = null
+      })
+
+      it('leaves a file offered to another conversation alone', () => {
+        render(<ChatView />)
+
+        act(() => useConversationFileDropStore.getState().offer('bob@example.com', createPrivateFile()))
+
+        expect(screen.queryByTestId('pending-attachment')).not.toBeInTheDocument()
+        expect(useConversationFileDropStore.getState().pending?.conversationId).toBe('bob@example.com')
+      })
+    })
+
     it('removes a staged file without uploading it on the next send', async () => {
       render(<ChatView />)
       act(() => mockDropOptions.onFileDrop(createPrivateFile()))
@@ -911,6 +1095,115 @@ describe('ChatView', () => {
     })
   })
 
+  describe('Attachments when the contact\'s keys could not be listed', () => {
+    const createPrivateFile = () => new File(['Confidential meeting notes'], 'meeting-notes.txt', { type: 'text/plain' })
+
+    beforeEach(() => {
+      mockActiveConversation = { id: 'alice@example.com', name: 'Alice Smith', type: 'chat', unreadCount: 0 }
+      mockContacts = [createContact()]
+      window.HTMLElement.prototype.scrollTo = vi.fn()
+    })
+
+    it('still encrypts the upload of an encrypted conversation and never uploads the file in plaintext', async () => {
+      const file = createPrivateFile()
+      const attachment: FileAttachment = { url: 'https://upload.example.com/x', name: file.name, mediaType: file.type, size: file.size }
+      mockUploadFile.mockResolvedValueOnce(attachment)
+      mockEncryptionState = { kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', trust: 'tofu', listError: { retry: vi.fn() } }
+      render(<ChatView />)
+      act(() => mockDropOptions.onFileDrop(file))
+
+      await act(async () => { fireEvent.click(screen.getByTestId('send-button')) })
+
+      expect(mockUploadFile).toHaveBeenCalledExactlyOnceWith(file, { encrypt: true })
+      expect(mockUploadFile).not.toHaveBeenCalledWith(expect.anything(), { encrypt: false })
+    })
+
+    it('uploads and sends nothing while the own key is locked', async () => {
+      const file = createPrivateFile()
+      mockEncryptionState = { kind: 'keyLocked', listError: { retry: vi.fn() } }
+      render(<ChatView />)
+      act(() => mockDropOptions.onFileDrop(file))
+
+      await act(async () => { fireEvent.click(screen.getByTestId('send-button')) })
+
+      expect(mockUploadFile).not.toHaveBeenCalled()
+      expect(mockSendMessage).not.toHaveBeenCalled()
+    })
+  })
+
+  // Issue #1452: while every key of a contact waits for a decision or was refused, the SDK
+  // refuses to encrypt; the app must not upload the staged file unencrypted first.
+  describe('Attachments when the contact\'s keys are held', () => {
+    const createPrivateFile = () => new File(['Confidential meeting notes'], 'meeting-notes.txt', { type: 'text/plain' })
+
+    beforeEach(() => {
+      mockActiveConversation = { id: 'alice@example.com', name: 'Alice Smith', type: 'chat', unreadCount: 0 }
+      mockContacts = [createContact()]
+      window.HTMLElement.prototype.scrollTo = vi.fn()
+    })
+
+    // FLM-311: keys that wait for the trust data of an earlier version are
+    // refused with their own reason, not as a changed key.
+    it.each([
+      ['every key waits for a decision', { kind: 'unsupported', needsDecision: true } as const, 'chat.encryption.sendBlockedKeyChanged'],
+      [
+        'every key waits for the trust data of an earlier version',
+        { kind: 'unsupported', needsDecision: true, waiting: 1, pending: 1 } as const,
+        'chat.encryption.sendBlockedTrustPending',
+      ],
+      [
+        'every key was refused',
+        { kind: 'rejected', reasons: [{ id: 'A', code: 'distrusted', detail: '' }], distrusted: true } as const,
+        'chat.encryption.sendBlockedKeysDistrusted',
+      ],
+    ])('uploads and sends nothing when %s', async (_case, state, toast) => {
+      const file = createPrivateFile()
+      mockEncryptionState = state
+      useToastStore.setState({ toasts: [] })
+      render(<ChatView />)
+      act(() => mockDropOptions.onFileDrop(file))
+
+      await act(async () => { fireEvent.click(screen.getByTestId('send-button')) })
+
+      expect(mockUploadFile).not.toHaveBeenCalled()
+      expect(mockSendMessage).not.toHaveBeenCalled()
+      expect(screen.getByTestId('pending-attachment')).toHaveTextContent(file.name)
+      expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([toast])
+    })
+  })
+
+  describe('Held-keys notice', () => {
+    beforeEach(() => {
+      mockActiveConversation = { id: 'alice@example.com', name: 'Alice Smith', type: 'chat', unreadCount: 0 }
+      mockContacts = [createContact()]
+      useContactSecurityRequestStore.setState({ jid: null })
+    })
+
+    it('explains a verified contact\'s new key and opens their Security details to review it', () => {
+      mockEncryptionState = { kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', trust: 'verified', waiting: 1 }
+      const onShowProfile = vi.fn()
+      render(<ChatView onShowProfile={onShowProfile} />)
+
+      const notice = screen.getByRole('alert')
+      expect(notice).toHaveTextContent('chat.encryption.heldKeys.partial')
+      fireEvent.click(within(notice).getByRole('button', { name: /chat\.encryption\.heldKeys\.review/ }))
+
+      expect(onShowProfile).toHaveBeenCalledWith('alice@example.com')
+      expect(useContactSecurityRequestStore.getState().jid).toBe('alice@example.com')
+    })
+
+    it('opens the contact\'s Security details from the header when every key waits for a decision', () => {
+      mockEncryptionState = { kind: 'unsupported', needsDecision: true, waiting: 1 }
+      const onShowProfile = vi.fn()
+      render(<ChatView onShowProfile={onShowProfile} />)
+
+      fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'contacts.encryption.needsDecisionTitle' }))
+
+      expect(onShowProfile).toHaveBeenCalledWith('alice@example.com')
+      expect(useContactSecurityRequestStore.getState().jid).toBe('alice@example.com')
+    })
+  })
+
   describe('Link preview suppression in encrypted conversations', () => {
     beforeEach(() => {
       mockActiveConversation = {
@@ -939,7 +1232,7 @@ describe('ChatView', () => {
     })
 
     it('suppresses processMessageForLinkPreview when conversation is encrypted', async () => {
-      mockEncryptionState = { kind: 'encrypted', fingerprint: 'abc123', trust: 'tofu' }
+      mockEncryptionState = { kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', fingerprint: 'abc123', trust: 'tofu' }
       render(<ChatView />)
 
       fireEvent.click(screen.getByTestId('send-button'))
@@ -950,35 +1243,6 @@ describe('ChatView', () => {
       })
 
       expect(mockProcessMessageForLinkPreview).not.toHaveBeenCalled()
-    })
-
-    it('clears the send-animation timer on unmount', async () => {
-      // The send animation arms a 400 ms timer that resets React state. Left
-      // armed past unmount it fires into a torn-down environment, which surfaces
-      // as an intermittent "window is not defined" unhandled error whenever the
-      // suite finishes within that window.
-      mockEncryptionState = { kind: 'disabled' }
-      const setSpy = vi.spyOn(globalThis, 'setTimeout')
-      const clearSpy = vi.spyOn(globalThis, 'clearTimeout')
-
-      try {
-        const { unmount } = render(<ChatView />)
-        fireEvent.click(screen.getByTestId('send-button'))
-
-        await waitFor(() => {
-          expect(setSpy.mock.calls.some(([, delay]) => delay === 400)).toBe(true)
-        })
-
-        const animationTimerIndex = setSpy.mock.calls.findIndex(([, delay]) => delay === 400)
-        const animationTimerId = setSpy.mock.results[animationTimerIndex].value
-
-        unmount()
-
-        expect(clearSpy).toHaveBeenCalledWith(animationTimerId)
-      } finally {
-        setSpy.mockRestore()
-        clearSpy.mockRestore()
-      }
     })
   })
 

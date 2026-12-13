@@ -1,5 +1,5 @@
 import { ShareInbox } from './ShareInbox'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import { navDebugLog } from '@/utils/scrollDebug'
@@ -7,31 +7,39 @@ import { shouldReplaceOnSelect } from '@/utils/navigationHistory'
 import { Sidebar, type SidebarView } from './Sidebar'
 import { ChatView } from './ChatView'
 import { RoomView } from './RoomView'
+import { ConfirmDialog } from './ConfirmDialog'
+import { canResumeDraftRequest, type DraftResumeTarget, type RegisterDraftResume } from '@/hooks/useDraftResumeTarget'
 import { MemberList } from './MemberList'
 
 // Lazy-loaded views (not on critical path — preloaded after initial render)
+import { RegionErrorBoundary } from './RegionErrorBoundary'
 const ContactProfileView = lazy(() => import('./ContactProfileView').then(m => ({ default: m.ContactProfileView })))
 const SettingsView = lazy(() => import('./SettingsView').then(m => ({ default: m.SettingsView })))
 const AdminView = lazy(() => import('./AdminView').then(m => ({ default: m.AdminView })))
 const XmppConsole = lazy(() => import('./XmppConsole').then(m => ({ default: m.XmppConsole })))
 const SearchContextView = lazy(() => import('./SearchContextView').then(m => ({ default: m.SearchContextView })))
+const SavedPane = lazy(() => import('./SavedPane').then(m => ({ default: m.SavedPane })))
 const StrangerRequestPreviewView = lazy(() => import('./StrangerRequestPreviewView').then(m => ({ default: m.StrangerRequestPreviewView })))
 import { ShortcutHelp } from './ShortcutHelp'
 import { CommandPalette } from './CommandPalette'
 import { AppBar } from './AppBar'
+import { platform } from '@/platform'
 import { ToastContainer } from './ToastContainer'
 import { CreateRoomModal } from './CreateRoomModal'
+import { BrowseRoomsModal } from './BrowseRoomsModal'
+import { BrandMark } from './brand/BrandMark'
 import {
   // Vanilla stores for imperative .getState() access
-  chatStore, roomStore, consoleStore, adminStore, rosterStore, searchStore,
+  chatStore, roomStore, pinnedStore, consoleStore, adminStore, rosterStore, searchStore,
   useRosterActions, useEvents, useBlocking, getBareJid, getLocalPart, getDomain,
-  useChatActions, useRoomActions, useXMPPContext,
+  useChatActions, useRoomActions, useXMPPContext, getStorageScopeJid,
   type Contact, type Conversation, type AdminCategory
 } from '@fluux/sdk'
 import { getActiveMessageListController } from './conversation/activeMessageListController'
 import { useMessageRequestPreviewStore } from '@/stores/messageRequestPreviewStore'
 // React hook wrappers for reactive subscriptions
 import { useCacheMigration, useChatStore, useRoomStore, useRosterStore, useConnectionStore, useConsoleStore, useAdminStore, useSearchStore } from '@fluux/sdk/react'
+import { toggleConversationPin, useAppBarShown } from '@/hooks/usePinnedConversations'
 import { useNotificationBadge } from '@/hooks/useNotificationBadge'
 import { useDesktopNotifications } from '@/hooks/useDesktopNotifications'
 import { useWebPush } from '@/hooks/useWebPush'
@@ -42,15 +50,20 @@ import { useSoundNotification } from '@/hooks/useSoundNotification'
 import { useEventsSoundNotification } from '@/hooks/useEventsSoundNotification'
 import { useEventsDesktopNotifications } from '@/hooks/useEventsDesktopNotifications'
 import { useSDKErrorToasts } from '@/hooks/useSDKErrorToasts'
+import { useSavedScopeStore, useSavedSelectionStore } from '@/stores/savedScopeStore'
+import { useSavedRefusalToast } from '@/hooks/useSavedRefusalToast'
+import { useSavedOpener } from '@/hooks/useSavedOpener'
 import { useReactionNotifications } from '@/hooks/useReactionNotifications'
 import { reportStartupShell } from '@/utils/startupRecovery'
 import { useEasterEggNotifications } from '@/hooks/useEasterEggNotifications'
-import { useFocusZones, useViewNavigation, isMobileWeb, isSmallScreen, useWindowVisibility, useRouteSync, useDayBoundaryWatcher, type FocusZoneRefs } from '@/hooks'
+import { useFocusZones, useViewNavigation, usePaneMode, getPaneMode, occupantsCoverRoom, isMobileWeb, useWindowVisibility, useRouteSync, useDayBoundaryWatcher, type FocusZoneRefs } from '@/hooks'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
+import { resolveEncryptionSubPage } from './settings-components/encryptionPages'
 import { useIosPaneNavigation } from '@/hooks/useIosPaneNavigation'
 import { useDeepLink } from '@/hooks/useDeepLink'
 import { saveViewState, getSavedViewState, type ViewStateData } from '@/utils/sessionStorage'
 import { useModalStore } from '@/stores/modalStore'
+import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
 import { Server, ShieldOff, MessageCircle, Hash, Users, Search, Settings, Plus, ArrowLeft, Loader2, type LucideIcon } from 'lucide-react'
 
 /**
@@ -110,6 +123,7 @@ function GlobalEffects() {
 
   // Surface SDK error events as toast notifications
   useSDKErrorToasts()
+  useSavedRefusalToast()
 
   // Notify received reactions via toast (inactive conversation) or in-flow mention (active, off-screen)
   useReactionNotifications()
@@ -155,7 +169,7 @@ function ViewLoadingFallback({ onBack }: { onBack?: () => void }) {
       <div className="h-12 px-4 flex items-center border-b border-fluux-bg">
         {onBack && (
           <button type="button" onClick={onBack} aria-label={t('common.back')}
-            className="size-11 flex items-center justify-center rounded-lg text-fluux-muted hover:text-fluux-text hover:bg-fluux-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-fluux-brand">
+            className="size-11 flex items-center justify-center rounded-lg text-fluux-muted hover:text-fluux-text hover:bg-fluux-hover">
             <ArrowLeft className="size-5 rtl-mirror" aria-hidden="true" />
           </button>
         )}
@@ -166,14 +180,14 @@ function ViewLoadingFallback({ onBack }: { onBack?: () => void }) {
 }
 
 /**
- * Renders the modals ChatLayout owns (command palette + shortcut-help overlay) and
- * subscribes to their open state itself. As a sibling of the layout body, a modal
- * toggle re-renders ONLY this host, not the sidebar column (Sidebar /
- * ConversationList / MemberList). See docs/2026-06-24-render-perf-phase0-baseline.md.
+ * Keep quick-switcher and shortcut-help subscriptions out of the layout body:
+ * opening them must not re-render the sidebar column.
+ * See docs/2026-06-24-render-perf-phase0-baseline.md.
  */
 function ModalHost({
   shortcuts,
   onSidebarViewChange,
+  onResumeDraft,
   onOpenSettings,
   onToggleConsole,
   onToggleShortcutHelp,
@@ -182,7 +196,8 @@ function ModalHost({
   onStartConversation,
 }: {
   shortcuts: ReturnType<typeof useKeyboardShortcuts>
-  onSidebarViewChange: (view: SidebarView) => void
+  onResumeDraft: (view: 'messages' | 'rooms', jid: string) => void
+  onSidebarViewChange: (view: SidebarView, targetJid?: string) => void
   onOpenSettings: () => void
   onToggleConsole: () => void
   onToggleShortcutHelp: () => void
@@ -202,6 +217,7 @@ function ModalHost({
         isOpen={showCommandPalette}
         onClose={() => modalClose('commandPalette')}
         onSidebarViewChange={onSidebarViewChange}
+        onResumeDraft={onResumeDraft}
         onOpenSettings={onOpenSettings}
         onToggleConsole={onToggleConsole}
         onToggleShortcutHelp={onToggleShortcutHelp}
@@ -214,6 +230,9 @@ function ModalHost({
 }
 
 function ChatLayoutContent() {
+  // Above the Saved list and the Saved pane: opening an unjoined room switches the layout and unmounts the
+  // pane, and the pending join and a failure shown on a row must outlive it.
+  const savedOpener = useSavedOpener()
   // Detect render loops before they freeze the UI
   detectRenderLoop('ChatLayout')
 
@@ -256,6 +275,13 @@ function ChatLayoutContent() {
   const chatActivationPending = useChatStore((s) => s.activationPending)
   const roomActivationPending = useRoomStore((s) => s.activationPending)
   const searchPreviewResult = useSearchStore((s) => s.previewResult)
+  const paneMode = usePaneMode()
+  const isSmallViewport = paneMode === 'one'
+  // Slide-over layout: the list slides over the conversation, opened from the rail.
+  const [slideListOpen, setSlideListOpen] = useState(false)
+  useEffect(() => {
+    if (paneMode !== 'slide-over') setSlideListOpen(false)
+  }, [paneMode])
   // Read-only message-request preview (transient; set by the Message-requests banner).
   const previewJid = useMessageRequestPreviewStore((s) => s.previewJid)
   const setPreviewJid = useMessageRequestPreviewStore((s) => s.setPreviewJid)
@@ -310,12 +336,13 @@ function ChatLayoutContent() {
 
   // Create-room modal state (mirroring RoomsList)
   const [showCreateRoom, setShowCreateRoom] = useState(false)
+  const [showBrowseRooms, setShowBrowseRooms] = useState(false)
 
   // Room occupants panel state (persisted across view switches)
   const [showRoomOccupants, setShowRoomOccupants] = useState(false)
 
   // Get URL-derived state for store sync and settings detection
-  const { sidebarView: urlSidebarView, settingsCategory, activeJid } = useRouteSync()
+  const { sidebarView: urlSidebarView, settingsCategory, settingsSubPage, activeJid } = useRouteSync()
 
   // Derive selectedContact from React state (selectedContactJid) with URL fallback (activeJid).
   // On mobile, React state and URL can briefly desync during navigation, causing the layout
@@ -341,6 +368,7 @@ function ChatLayoutContent() {
     navigateToAdmin,
     navigateToSettings,
     navigateToSearch,
+    navigateToSaved,
   } = useViewNavigation(selectedContact)
 
   // ── Scroll-debug: SCREEN navigation trace ────────────────────────────────
@@ -378,17 +406,20 @@ function ChatLayoutContent() {
   const containerRef = useRef<HTMLDivElement>(null)
   const mobileMainRef = useRef<HTMLElement>(null)
   const occupantPaneRef = useRef<HTMLDivElement>(null)
+  const methodPaneRef = useRef<HTMLDivElement>(null)
 
   // Focus zone refs for Tab cycling - create refs at top level (stable across renders)
   const sidebarListRef = useRef<HTMLDivElement>(null)
   const mainContentRef = useRef<HTMLElement>(null)
   const composerRef = useRef<HTMLElement>(null)
+  const accountRef = useRef<HTMLElement>(null)
 
   // Refs object - stable across renders since refs don't change
   const focusZoneRefs: FocusZoneRefs = {
     sidebarList: sidebarListRef,
     mainContent: mainContentRef,
     composer: composerRef,
+    account: accountRef,
   }
 
   // Enable Tab cycling between focus zones
@@ -441,7 +472,11 @@ function ChatLayoutContent() {
           navigateToAdmin(undefined, { replace: true })
           break
         case 'settings':
-          navigateToSettings(undefined, { replace: true })
+          // Reopen the saved Settings page, not the default one.
+          navigateToSettings(savedViewState.settingsCategory ?? undefined, {
+            replace: true,
+            subPage: savedViewState.settingsSubPage ?? undefined,
+          })
           break
       }
     }
@@ -457,9 +492,11 @@ function ChatLayoutContent() {
       activeRoomJid: activeRoomJid ?? null,
       selectedContactJid: selectedContactJid,
       showRoomOccupants,
+      settingsCategory,
+      settingsSubPage,
     }
     saveViewState(viewState)
-  }, [status, sidebarView, activeConversationId, activeRoomJid, selectedContactJid, showRoomOccupants])
+  }, [status, sidebarView, activeConversationId, activeRoomJid, selectedContactJid, showRoomOccupants, settingsCategory, settingsSubPage])
 
   // Clear selected contact when conversation or room becomes active
   useEffect(() => {
@@ -499,12 +536,12 @@ function ChatLayoutContent() {
     }
     if (sidebarView === 'messages') {
       const current = chatStore.getState()
-      if (activeJid !== current.activeConversationId || (!activeJid && current.activationPending)) {
+      if (current.activationPending ? current.activationTarget !== activeJid : activeJid !== current.activeConversationId) {
         void activateConversation(activeJid)
       }
     } else if (sidebarView === 'rooms') {
       const current = roomStore.getState()
-      if (activeJid !== current.activeRoomJid || (!activeJid && current.activationPending)) {
+      if (current.activationPending ? current.activationTarget !== activeJid : activeJid !== current.activeRoomJid) {
         void activateRoom(activeJid)
       }
     } else if (sidebarView === 'contacts') {
@@ -540,7 +577,7 @@ function ChatLayoutContent() {
     if (conversationCount === 0) return
 
     // Skip auto-selection on mobile web - let user choose from sidebar
-    if (isMobileWeb()) {
+    if (isMobileWeb() || getPaneMode() === 'slide-over') {
       hasAutoSelectedRef.current = true // Mark as handled to prevent future attempts
       return
     }
@@ -590,7 +627,7 @@ function ChatLayoutContent() {
     if (activeRoomJid) return
     if (roomCount === 0) return
 
-    if (isMobileWeb()) {
+    if (isMobileWeb() || getPaneMode() === 'slide-over') {
       hasAutoSelectedRoomRef.current = true
       return
     }
@@ -610,17 +647,18 @@ function ChatLayoutContent() {
 
   // Ensure container has focus for keyboard shortcuts on mount and when window becomes visible
   useEffect(() => {
+    // An open modal keeps focus: from the shell, the next Tab would reach the page behind it.
+    const focusContainer = () => {
+      if (!document.querySelector('[data-modal="true"]')) containerRef.current?.focus()
+    }
+
     // Focus container on mount (handles case where keychain dialog steals focus)
     // Use setTimeout to ensure the element is mounted and any dialogs have closed
-    const focusTimer = setTimeout(() => {
-      containerRef.current?.focus()
-    }, 100)
+    const focusTimer = setTimeout(focusContainer, 100)
 
     // Re-focus when window becomes visible (e.g., after switching apps)
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        containerRef.current?.focus()
-      }
+      if (document.visibilityState === 'visible') focusContainer()
     }
 
     document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -682,18 +720,28 @@ function ChatLayoutContent() {
 
   // Handle sidebar view changes - delegates to useViewNavigation hook
   // Per-tab memory and side effects now handled by the hook
-  const handleSidebarViewChange = (newView: SidebarView) => {
+  const handleSidebarViewChange = (newView: SidebarView, targetJid?: string) => {
     // Clear selected contact when switching views
     setSelectedContactJid(null)
 
     // Navigate using the hook (handles per-tab memory and mark-as-read)
-    navigateToView(newView)
+    navigateToView(newView, targetJid)
 
     // When switching to a non-admin view, close the admin panel
     if (newView !== 'admin') {
       clearAdminSession()
       setAdminCategory(null)
     }
+  }
+
+  // A pinned conversation opens the way a command-palette result does.
+  // Stable identity: AppBar is memoized and must not re-render with every layout render.
+  const latestSidebarViewChange = useRef(handleSidebarViewChange)
+  useLayoutEffect(() => { latestSidebarViewChange.current = handleSidebarViewChange })
+  const openPinned = useCallback((view: 'messages' | 'rooms', jid: string) => latestSidebarViewChange.current(view, jid), [])
+  const openPinnedByIndex = (index: number) => {
+    const pin = pinnedStore.getState().pins[index]
+    if (pin) openPinned(pin.kind === 'room' ? 'rooms' : 'messages', pin.jid)
   }
 
   // Handle creating quick chat from keyboard shortcut
@@ -753,6 +801,10 @@ function ChatLayoutContent() {
   const handleSettingsBack = () => {
     navigateToSettings(undefined, { replace: true })
   }
+  // An encryption method screen sits one level deeper: back goes to the Encryption overview.
+  const handleEncryptionMethodBack = () => {
+    navigateToSettings('encryption', { replace: true })
+  }
 
   const { markReadToNewest: markChatRead } = useChatActions()
   const { markReadToNewest: markRoomRead } = useRoomActions()
@@ -769,6 +821,13 @@ function ChatLayoutContent() {
   // backgrounded conversation read while Settings or a stranger-request preview
   // is what's actually displayed.
   const isConversationViewDisplayed = sidebarView !== 'settings' && !previewJid
+  // Alt+P pins or unpins the conversation on screen: the room, else the chat, when a conversation view is displayed.
+  const appBarShown = useAppBarShown()
+  const togglePinOfDisplayedConversation = () => {
+    if (!isConversationViewDisplayed) return
+    if (activeRoomJid) toggleConversationPin(activeRoomJid, 'room')
+    else if (activeConversationId) toggleConversationPin(activeConversationId, 'chat')
+  }
   const onConversationEscape = useCallback((): boolean => {
     if (!isConversationViewDisplayed) return false
     if (activeRoomJid) {
@@ -784,8 +843,52 @@ function ChatLayoutContent() {
     return true
   }, [isConversationViewDisplayed, activeRoomJid, activeConversationId, markRoomRead, markChatRead])
 
+  const handleChatBack = () => {
+    hasAutoSelectedRef.current = true
+    void activateConversation(null)
+    navigateToMessages(undefined, { replace: true })
+  }
+
+  const handleRoomBack = () => {
+    hasAutoSelectedRoomRef.current = true
+    void activateRoom(null)
+    navigateToRooms(undefined, { replace: true })
+  }
+
+  const focusListAfterClose = useRef<'messages' | 'rooms' | null>(null)
+  const closeConversation = () => {
+    if (previewJid || (sidebarView !== 'messages' && sidebarView !== 'rooms')) return
+    if (document.activeElement?.closest('[data-xmpp-console]')) return
+    const pane = mobileMainRef.current
+    if (pane?.querySelector('[data-block-conversation-close]')) return
+
+    const selected = sidebarView === 'messages'
+      ? activeConversationId || chatActivationPending || activeJid
+      : activeRoomJid || roomActivationPending || activeJid
+    if (!selected) return
+
+    if (pane?.contains(document.activeElement)) focusListAfterClose.current = sidebarView
+    if (sidebarView === 'messages') handleChatBack()
+    else handleRoomBack()
+  }
+
+  useLayoutEffect(() => {
+    const view = focusListAfterClose.current
+    if (!view) return
+    if (view === sidebarView && (hasActiveContent || activeJid)) return
+    focusListAfterClose.current = null
+    // In a narrow window the list is hidden until the detail unmounts.
+    if (view === sidebarView && document.activeElement === document.body) {
+      sidebarListRef.current?.focus({ preventScroll: true })
+    }
+  }, [sidebarView, hasActiveContent, activeJid])
+
   const shortcuts = useKeyboardShortcuts({
     onToggleShortcutHelp: toggleShortcutHelp,
+    // The web app leaves Ctrl+1-9 to the browser's tabs.
+    onOpenPinned: platform().shell === 'desktop' ? openPinnedByIndex : undefined,
+    onTogglePin: appBarShown ? togglePinOfDisplayedConversation : undefined,
+    onCloseConversation: closeConversation,
     onToggleConsole: toggleConsole,
     onOpenSettings: () => handleSidebarViewChange('settings'),
     onQuitApp: handleQuitApp,
@@ -818,28 +921,57 @@ function ChatLayoutContent() {
     },
   })
 
-  // Note: We intentionally don't disconnect on window close/hide.
-  // On desktop (Tauri), clicking close hides the window but keeps the app running.
-  // The XMPP connection stays active in the background for notifications.
-  // Disconnect only happens via explicit user action (menu) or app quit.
+  // Identity of what the main pane shows: a crash there clears once the user moves elsewhere.
+  const mainViewKey = [
+    sidebarView, settingsCategory, previewJid, activeRoomJid, activeConversationId,
+    selectedContact?.jid, adminCategory, searchPreviewResult ? 'search' : null,
+  ].join('|')
+  // The slide-over list closes when what the main pane shows changes within a view (a row, a
+  // dialog's new chat, a notification, another search result), but stays open when the rail only
+  // switches the view. A rail switch restores the remembered conversation or room asynchronously,
+  // so a pending activation counts as its target already landing.
+  const chatLanding = useChatStore((s) => s.activationPending ? s.activationTarget : s.activeConversationId)
+  const roomLanding = useRoomStore((s) => s.activationPending ? s.activationTarget : s.activeRoomJid)
+  const slideKey = [
+    settingsCategory, previewJid, roomLanding, chatLanding, selectedContact?.jid, adminCategory, searchPreviewResult?.indexId,
+  ].join('|')
+  const slideSeen = useRef({ view: sidebarView, key: slideKey })
+  useEffect(() => {
+    const seen = slideSeen.current
+    slideSeen.current = { view: sidebarView, key: slideKey }
+    if (seen.view === sidebarView && seen.key !== slideKey) setSlideListOpen(false)
+  }, [sidebarView, slideKey])
+  // A list docked beside an empty main pane is not the modal list the rail opened.
+  useEffect(() => {
+    if (!hasActiveContent) setSlideListOpen(false)
+  }, [hasActiveContent])
+  const mainViewBack = sidebarView === 'settings' ? handleSettingsBack
+    : previewJid ? () => setPreviewJid(null)
+    : activeRoomJid ? handleRoomBack
+    : activeConversationId ? handleChatBack
+    : selectedContact ? handleContactBack
+    : sidebarView === 'admin' ? handleAdminBack
+    : searchPreviewResult ? () => searchStore.getState().setPreviewResult(null)
+    : undefined
 
-  const handleChatBack = () => {
-    hasAutoSelectedRef.current = true
-    void activateConversation(null)
-    navigateToMessages(undefined, { replace: true })
-  }
-
-  const handleRoomBack = () => {
-    hasAutoSelectedRoomRef.current = true
-    void activateRoom(null)
-    navigateToRooms(undefined, { replace: true })
-  }
+  // An encryption method screen covers the Encryption overview, which stays mounted underneath so
+  // the edge swipe reveals it instead of the settings list. Derived from the route alone, never the
+  // window width, so a resize cannot change which pane owns back mid-gesture.
+  const mobileEncryptionMethod = sidebarView === 'settings' && settingsCategory === 'encryption'
+    && resolveEncryptionSubPage(settingsSubPage) !== null
+  const methodPane = useIosPaneNavigation(
+    methodPaneRef,
+    mobileEncryptionMethod,
+    handleEncryptionMethodBack,
+    settingsSubPage,
+    { shown: mobileEncryptionMethod, animated: true },
+  )
 
   const mainPane = useIosPaneNavigation(
     mobileMainRef,
     (sidebarView === 'messages' && !!activeConversationId) ||
       (sidebarView === 'rooms' && !!activeRoomJid && !showRoomOccupants) ||
-      settingsHasContent,
+      (settingsHasContent && !mobileEncryptionMethod),
     sidebarView === 'settings' ? handleSettingsBack : sidebarView === 'rooms' ? handleRoomBack : handleChatBack,
     sidebarView === 'settings' ? settingsCategory : activeRoomJid || activeConversationId,
     {
@@ -850,9 +982,12 @@ function ChatLayoutContent() {
     },
   )
   const previewBack = mainPane.preview
+  // The list shows over the conversation while chosen; with no conversation open it stays docked.
+  const slideListModal = paneMode === 'slide-over' && hasActiveContent && slideListOpen
+  const slideListShown = paneMode === 'slide-over' && (slideListModal || !hasActiveContent)
   // On a small screen the member list covers the room, which stays mounted underneath so the
   // same edge swipe reveals it.
-  const mobileOccupants = !!activeRoomJid && showRoomOccupants && isSmallScreen()
+  const mobileOccupants = !!activeRoomJid && showRoomOccupants && occupantsCoverRoom()
   const occupantsPane = useIosPaneNavigation(
     occupantPaneRef,
     mobileOccupants,
@@ -866,6 +1001,65 @@ function ChatLayoutContent() {
     searchStore.getState().setSearchScope(conversationId)
     navigateToSearch()
   }
+
+  const draftResumeDescriptionId = useId()
+  const draftResumeTarget = useRef<DraftResumeTarget | null>(null)
+  const [pendingDraftResume, setPendingDraftResume] = useState<{
+    target: DraftResumeTarget; view: 'messages' | 'rooms'; jid: string;
+    fromView: SidebarView; fromJid: string | null
+  } | null>(null)
+  const focusAfterDraftResume = useRef<{ target: DraftResumeTarget; view: SidebarView; jid: string | null } | null>(null)
+  const registerDraftResume: RegisterDraftResume = useCallback(target => {
+    draftResumeTarget.current = target
+    setPendingDraftResume(current => current && current.target !== target ? null : current)
+    return () => {
+      if (draftResumeTarget.current === target) {
+        draftResumeTarget.current = null
+        setPendingDraftResume(current => current?.target === target ? null : current)
+      }
+    }
+  }, [])
+  const handleResumeDraft = (view: 'messages' | 'rooms', jid: string) => {
+    const target = draftResumeTarget.current
+    if (target && target.id === jid && target.kind === (view === 'messages' ? 'chat' : 'room')) {
+      if (canResumeDraftRequest(target, target)) setPendingDraftResume({ target, view, jid, fromView: urlSidebarView, fromJid: activeJid })
+      return
+    }
+    handleSidebarViewChange(view, jid)
+  }
+  const cancelDraftResume = () => {
+    if (pendingDraftResume) focusAfterDraftResume.current = { target: pendingDraftResume.target, view: pendingDraftResume.fromView, jid: pendingDraftResume.fromJid }
+    setPendingDraftResume(null)
+  }
+  const confirmDraftResume = () => {
+    const request = pendingDraftResume
+    setPendingDraftResume(null)
+    if (!request || !canResumeDraftRequest(request.target, draftResumeTarget.current)) return
+    if (!request.target.resume()) return
+    focusAfterDraftResume.current = { target: request.target, view: request.view, jid: request.jid }
+    handleSidebarViewChange(request.view, request.jid)
+  }
+  useEffect(() => {
+    if (pendingDraftResume || !focusAfterDraftResume.current) return
+    const wanted = focusAfterDraftResume.current
+    focusAfterDraftResume.current = null
+    if (document.querySelector('[data-modal="true"]')) return
+    const active = wanted.target.kind === 'chat' ? chatStore.getState().activeConversationId : roomStore.getState().activeRoomJid
+    if (wanted.target.account === getStorageScopeJid() && active === wanted.target.id && urlSidebarView === wanted.view && activeJid === wanted.jid) composerRef.current?.focus()
+  }, [pendingDraftResume, urlSidebarView, activeJid])
+
+  // Open the Saved tab narrowed to one conversation. The main pane keeps that conversation open.
+  const handleShowSavedInConversation = (conversationId: string) => {
+    useSavedScopeStore.getState().setScope(conversationId)
+    navigateToSaved()
+  }
+  // The narrowing and the message shown in the central pane end with the Saved tab.
+  useEffect(() => {
+    if (sidebarView !== 'saved') {
+      useSavedScopeStore.getState().setScope(null)
+      useSavedSelectionStore.getState().select(null)
+    }
+  }, [sidebarView])
 
   // Handle starting a conversation from contact profile or double-click
   const handleStartConversation = (contact: Contact) => {
@@ -970,6 +1164,15 @@ function ChatLayoutContent() {
     navigateToContacts(jid, { replace: true })
   }
 
+  // A request to review a contact's keys from outside the contact's own chat (the Forward dialog)
+  // has no profile handler of its own: open that contact's profile, which shows Security details.
+  const requestedSecurityJid = useContactSecurityRequestStore((s) => s.jid)
+  const showProfileRef = useRef(handleShowProfileFromRoom)
+  useEffect(() => { showProfileRef.current = handleShowProfileFromRoom })
+  useEffect(() => {
+    if (requestedSecurityJid && requestedSecurityJid !== selectedContactJid) showProfileRef.current(requestedSecurityJid)
+  }, [requestedSecurityJid, selectedContactJid])
+
   // Handle adding a contact (subscription request)
   const handleAddContactFromProfile = async (jid: string) => {
     await addContact(jid)
@@ -1030,7 +1233,7 @@ function ChatLayoutContent() {
     <div
       ref={containerRef}
       tabIndex={-1}
-      className="flex flex-col h-full bg-fluux-bg text-fluux-text no-focus-ring"
+      className="chrome-shell flex flex-col h-full bg-fluux-bg text-fluux-text no-focus-ring"
     >
       {/* Global side-effect hooks isolated from ChatLayout re-renders */}
       <GlobalEffects />
@@ -1039,15 +1242,17 @@ function ChatLayoutContent() {
       {/* Desktop window app bar — hosts macOS traffic lights + nav/search/settings.
           On the desktop app it always renders (even in a narrow window); on the
           web it renders null on mobile, where the single-pane layout owns nav. */}
-      <AppBar />
+      <AppBar onOpenPinned={openPinned} />
 
       {/* Main content area */}
-      <div className={`flex flex-1 min-h-0 ${previewBack ? 'relative overflow-hidden' : ''}`}>
+      <div className={`chrome-frame flex flex-1 min-h-0 ${previewBack ? 'relative overflow-hidden' : ''}`}>
         {/* Left Sidebar - Conversations */}
         {/* Hidden on mobile when conversation or room is active, full width on mobile */}
-        <div className={`${previewBack ? 'absolute inset-0 flex w-full' : adminHasMainContent ? 'flex w-auto' : hasActiveContent ? 'hidden md:flex w-full' : 'flex w-full'} md:w-auto`} inert={previewBack || undefined} aria-hidden={previewBack || undefined} data-testid="sidebar-pane">
+        <div className={`${previewBack ? 'absolute inset-0 flex w-full' : adminHasMainContent ? 'flex w-auto' : hasActiveContent ? 'hidden multi-pane:flex w-full' : 'flex w-full'} multi-pane:w-auto`} inert={previewBack || undefined} aria-hidden={previewBack || undefined} data-testid="sidebar-pane">
+          <RegionErrorBoundary region="sidebar" variant="panel" resetKey={sidebarView}>
           <Sidebar
             mobileRailOnly={!!adminHasMainContent}
+            slideOver={{ shown: slideListShown, modal: slideListModal, onChange: setSlideListOpen }}
             onSelectContact={handleSelectContact}
             onStartChat={handleStartConversation}
             onStartChatWithJid={handleStartChatWithJid}
@@ -1055,18 +1260,54 @@ function ChatLayoutContent() {
             adminCategory={adminCategory}
             onAdminCategoryChange={handleAdminCategoryChange}
             sidebarListRef={focusZoneRefs.sidebarList}
+            accountRef={accountRef}
             activeContactJid={selectedContact?.jid}
             onViewChange={handleSidebarViewChange}
+            savedOpener={savedOpener}
           />
+          </RegionErrorBoundary>
         </div>
+
+        {/* Slide-over layout: the dimmed conversation behind the open list; a tap on it closes the list */}
+        {slideListModal && (
+          <div
+            data-testid="slide-over-backdrop"
+            aria-hidden="true"
+            className="fixed inset-0 z-30 bg-black/40"
+            onClick={() => setSlideListOpen(false)}
+          />
+        )}
 
         {/* Main Content Area */}
         {/* Hidden on mobile when no conversation/room selected */}
-        <main ref={mobileMainRef} className={`${hasActiveContent ? 'flex' : 'hidden md:flex'} ${previewBack ? 'relative z-10 shadow-[-8px_0_24px_rgba(0,0,0,0.18)]' : mobileOccupants ? 'relative' : ''} flex-1 flex-col bg-fluux-chat min-w-0 min-h-0`}>
+        <main ref={mobileMainRef} inert={slideListModal || undefined} className={`${hasActiveContent ? 'flex' : 'hidden multi-pane:flex'} ${previewBack ? 'relative z-10 shadow-[-8px_0_24px_rgba(0,0,0,0.18)]' : mobileOccupants ? 'relative' : ''} content-panel edge-top flex-1 flex-col bg-fluux-chat min-w-0 min-h-0`}>
+          <RegionErrorBoundary region="main" resetKey={mainViewKey} onBack={mainViewBack}>
           {sidebarView === 'settings' ? (
-            <Suspense fallback={<ViewLoadingFallback />}>
-              <SettingsView onBack={() => mainPane.back(handleSettingsBack)} />
-            </Suspense>
+            // One stable tree for every settings screen, so crossing the breakpoint or opening a
+            // method screen never remounts the foreground view (its dialogs and busy state live
+            // there). The pane stays outside Suspense so its swipe listeners attach on first mount.
+            <div className="relative h-full">
+              {mobileEncryptionMethod && (
+                <div className="h-full" inert aria-hidden>
+                  <Suspense fallback={<ViewLoadingFallback />}>
+                    <SettingsView showOverview />
+                  </Suspense>
+                </div>
+              )}
+              <div
+                ref={methodPaneRef}
+                className={mobileEncryptionMethod
+                  ? `absolute inset-0 z-10 bg-fluux-chat ${methodPane.preview ? 'shadow-[-8px_0_24px_rgba(0,0,0,0.18)]' : ''}`
+                  : 'h-full'}
+              >
+                <Suspense fallback={<ViewLoadingFallback />}>
+                  <SettingsView
+                    onBack={() => mainPane.back(handleSettingsBack)}
+                    onSubPageBack={() => methodPane.back(handleEncryptionMethodBack)}
+                  />
+                </Suspense>
+              </div>
+            </div>
           ) : previewJid ? (
             <Suspense fallback={<ViewLoadingFallback />}>
               <StrangerRequestPreviewView
@@ -1079,6 +1320,7 @@ function ChatLayoutContent() {
             </Suspense>
           ) : activeRoomJid ? (
             <RoomView
+              onRegisterDraftResume={registerDraftResume}
               onBack={() => mainPane.back(handleRoomBack)}
               mainContentRef={focusZoneRefs.mainContent}
               composerRef={focusZoneRefs.composer}
@@ -1088,16 +1330,17 @@ function ChatLayoutContent() {
               onShowProfile={handleShowProfileFromRoom}
               findOnPageRef={findOnPageRef}
               onSearchInConversation={handleSearchInConversation}
+              onShowSavedInConversation={handleShowSavedInConversation}
               covered={mobileOccupants && !previewOccupantsBack}
               onCloseMobileOccupants={() => occupantsPane.back(() => setShowRoomOccupants(false))}
               renderMobileOccupants={mobileOccupants ? (panel) => (
-                <div ref={occupantPaneRef} className={`absolute inset-0 z-10 flex flex-col bg-fluux-chat ${previewOccupantsBack ? 'shadow-[-8px_0_24px_rgba(0,0,0,0.18)]' : ''}`}>
+                <div ref={occupantPaneRef} className={`edge-top absolute inset-0 z-10 flex flex-col bg-fluux-chat ${previewOccupantsBack ? 'shadow-[-8px_0_24px_rgba(0,0,0,0.18)]' : ''}`}>
                   {panel}
                 </div>
               ) : undefined}
             />
           ) : activeConversationId ? (
-            <ChatView onBack={() => mainPane.back(handleChatBack)} onSwitchToMessages={(conversationId) => navigateToMessages(conversationId)} mainContentRef={focusZoneRefs.mainContent} composerRef={focusZoneRefs.composer} findOnPageRef={findOnPageRef} onSearchInConversation={handleSearchInConversation} onShowProfile={handleShowProfileFromRoom} />
+            <ChatView onRegisterDraftResume={registerDraftResume} onBack={() => mainPane.back(handleChatBack)} onSwitchToMessages={(conversationId) => navigateToMessages(conversationId)} mainContentRef={focusZoneRefs.mainContent} composerRef={focusZoneRefs.composer} findOnPageRef={findOnPageRef} onSearchInConversation={handleSearchInConversation} onShowSavedInConversation={handleShowSavedInConversation} onShowProfile={handleShowProfileFromRoom} />
           ) : selectedContact ? (
             <Suspense fallback={<ViewLoadingFallback />}>
               <ContactProfileView
@@ -1122,6 +1365,12 @@ function ChatLayoutContent() {
             <Suspense fallback={<ViewLoadingFallback />}>
               <SearchContextView onBack={() => searchStore.getState().setPreviewResult(null)} />
             </Suspense>
+          ) : sidebarView === 'saved' && !isSmallViewport ? (
+            // A wide window shows the selected saved message in its conversation. A small screen
+            // shows the list alone, where a tap opens the conversation.
+            <Suspense fallback={<ViewLoadingFallback />}>
+              <SavedPane onOpen={savedOpener.open} />
+            </Suspense>
           ) : activationHoldsMainPane ? (
             <ViewLoadingFallback onBack={sidebarView === 'rooms' ? handleRoomBack : handleChatBack} />
           ) : (
@@ -1134,8 +1383,10 @@ function ChatLayoutContent() {
                   ? { label: t('emptyState.rooms.action'), onClick: () => setShowCreateRoom(true) }
                   : undefined
               }
+              onBrowseRooms={() => setShowBrowseRooms(true)}
             />
           )}
+          </RegionErrorBoundary>
         </main>
 
         {/* Right Sidebar - Members (only for group chats) */}
@@ -1144,6 +1395,7 @@ function ChatLayoutContent() {
 
       {/* Create room modal (lifted from RoomsList for empty-state action) */}
       {showCreateRoom && <CreateRoomModal onClose={() => setShowCreateRoom(false)} />}
+      {showBrowseRooms && <BrowseRoomsModal onClose={() => setShowBrowseRooms(false)} />}
 
       {/* XMPP Console Panel */}
       <Suspense fallback={null}>
@@ -1155,6 +1407,7 @@ function ChatLayoutContent() {
       <ModalHost
         shortcuts={shortcuts}
         onSidebarViewChange={handleSidebarViewChange}
+        onResumeDraft={handleResumeDraft}
         onOpenSettings={() => navigateToSettings()}
         onToggleConsole={toggleConsole}
         onToggleShortcutHelp={toggleShortcutHelp}
@@ -1166,14 +1419,69 @@ function ChatLayoutContent() {
         }}
       />
 
+      {pendingDraftResume && (
+        <ConfirmDialog
+          title={t('commandPalette.confirmResumeTitle')}
+          message={t(pendingDraftResume.target.mode === 'whisper' ? pendingDraftResume.target.hasAttachment ? 'commandPalette.confirmResumeWhisperFile' : 'commandPalette.confirmResumeWhisper' : 'commandPalette.confirmResumeEdit')}
+          confirmLabel={t('commandPalette.confirmResumeAction')}
+          descriptionId={draftResumeDescriptionId}
+          panelProps={{ role: 'alertdialog', 'aria-modal': true, 'aria-label': t('commandPalette.confirmResumeTitle'), 'aria-describedby': draftResumeDescriptionId }}
+          onPanelKeyDown={(event) => {
+            if (event.key !== 'Escape') event.stopPropagation()
+          }}
+          onConfirm={confirmDraftResume}
+          onCancel={cancelDraftResume}
+        />
+      )}
+
       {/* Toast Notifications */}
       <ToastContainer />
     </div>
   )
 }
 
-function EmptyState({ sidebarView, primaryAction }: { sidebarView: SidebarView; primaryAction?: { label: string; onClick: () => void } }) {
+function EmptyState({ sidebarView, primaryAction, onBrowseRooms }: {
+  sidebarView: SidebarView
+  primaryAction?: { label: string; onClick: () => void }
+  /** Offered beside the primary action on the first-run welcome. */
+  onBrowseRooms?: () => void
+}) {
   const { t } = useTranslation()
+  // An account with no conversation at all, archived ones included, is new: greet it instead of
+  // pointing at a sidebar that has nothing to select.
+  const isFirstRun = useChatStore((s) => s.conversations.size === 0) && sidebarView === 'messages'
+
+  if (isFirstRun) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-fluux-muted px-6 text-center" data-testid="empty-state" data-first-run="">
+        <BrandMark size={64} className="mb-6" />
+        <h2 className="text-2xl font-semibold font-display text-fluux-text mb-2">{t('emptyState.welcome.title')}</h2>
+        <p className="max-w-sm">{t('emptyState.welcome.description')}</p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+          {primaryAction && (
+            <button
+              type="button"
+              onClick={primaryAction.onClick}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-fluux-brand hover:bg-fluux-brand-hover text-fluux-text-on-accent text-sm font-medium rounded-lg transition-colors"
+            >
+              <Plus className="size-4" />
+              {primaryAction.label}
+            </button>
+          )}
+          {onBrowseRooms && (
+            <button
+              type="button"
+              onClick={onBrowseRooms}
+              className="inline-flex items-center gap-2 px-4 py-2 border border-fluux-border hover:bg-fluux-hover text-fluux-text text-sm font-medium rounded-lg transition-colors"
+            >
+              <Hash className="size-4" />
+              {t('rooms.browseRooms')}
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   // Icon matches the icon-rail glyph for each view, using the same lucide set
   // as the rest of the app (no hand-rolled Material SVG paths).
@@ -1265,7 +1573,7 @@ function AdminEmptyState() {
       <div className="flex items-center px-4 py-3 border-b border-fluux-bg">
         <div className="flex items-center gap-2">
           <Server className="size-5 text-fluux-muted" />
-          <h2 className="font-semibold text-fluux-text">{t('admin.title')}</h2>
+          <h2 className="type-view-title text-fluux-text">{t('admin.title')}</h2>
         </div>
       </div>
 

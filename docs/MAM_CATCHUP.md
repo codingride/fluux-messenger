@@ -48,7 +48,6 @@ The same registration derives the public `isCatchingUp` and `catchUpStartedAt`
 aggregate. A producer never registers a separate catch-up handle alongside its
 scope handle. Unknown preparation or a scheduled pass uses `beginUpdate([])`:
 it preserves the public aggregate without creating a local scope or deadline.
-`beginCatchUp()` remains a compatibility alias for that empty-scope registration.
 
 Foreground cache hydration, targeted background catch-up and roster discovery
 register conversation/room work with the appropriate list. Preview-only work
@@ -360,6 +359,24 @@ results refresh the sidebar previews as they arrive.
 - Runs at **concurrency 2** to be gentle on the server.
 - Errors are silently ignored per conversation (best-effort).
 
+#### Opening a direct chat at a synced read position
+
+A fresh-session XEP-0490 item can arrive before archive discovery creates its
+conversation. The sync side effect retains the item and applies it once the
+conversation exists; a marker alone does not create a conversation.
+
+Direct-chat activation first tries to resolve a pending marker from the local
+cache. On a miss, an online client with MAM locates the marked entry by archive
+ID and reads forward from that exact cursor in the peer's archive. It saves the
+entry and the bounded landing page as detached history, preserving archive gaps
+rather than inferring coverage. A publication that resolves to an earlier row
+does not cancel an unresolved marker's lookup. Activation uses one five-second
+budget and only places the unread divider within the known stretch after the
+synced anchor. If that stretch ends at a gap before any incoming row, the anchor
+is an automatic fallback for this conversation, not a jump that replaces a saved
+position or an explicit target. With no available anchor, activation falls back
+to local history. This does not change room activation.
+
 ### 3. Roster Discovery (new conversations)
 
 Runs after conversation catch-up, subject to an hourly cooldown. A pass with
@@ -392,11 +409,49 @@ Triggered 10 seconds after background sync starts, giving rooms time to finish j
 - Runs at **concurrency 2**.
 - The 10-second timer is cancelled on disconnect and cleaned up on subscription teardown.
 
+A complete, positive-sized, unbounded room fetch-latest that returned no raw
+archive entries records session-only empty-archive proof. Filtering standalone
+markers or other signals does not make a nonempty walk empty. A successfully
+cached live room row with a room archive ID can materialize the first coverage
+record from that proof and schedule the normal guarded unread recount. An
+unrelated loading query delays counting, not anchor creation: if that query
+fails, the retained anchor lets the automatic recount recover. After a
+live write commits, a matching stashed private-sync marker is retried through
+the existing cache-backed forward-only resolver, even if deactivation evicted
+its resident row before the cache write. A pre-write cache miss finishes before
+this fresh lookup, which can also recover a migrated floor from the cache. The
+durable row's archive ID supplies `bottomId`, `countBottomId` and `topId`; a bare
+remote marker never
+establishes coverage or clears the badge itself. Resident-window changes preserve
+the proof, while another archive merge, a session reset, room removal or lost
+membership revokes it, including replacement by a not-joined room. Queries
+share authorization within one membership, independently of loading request IDs,
+so overlapping queries do not cancel valid empty evidence. A late empty reply
+cannot reinstall proof after a leave or rejoin; ordinary archive pages still
+merge. Recorded gaps, delayed rows and failed writes prevent this bootstrap.
+
 On an SM resume the delayed pass never runs, so room coverage comes from the
 resume seed instead: rooms joined, MAM-enabled, inactive, and **not** already
 caught up to live are queried with `catchUpRoom`. Caught-up rooms are skipped:
 SM replayed their traffic, and re-querying them on every resume is exactly the
-cost this predicate avoids.
+cost this predicate avoids. The server marks each replayed stanza with a delay
+stamped by its own domain (ejabberd) or the account's bare JID (Prosody); a room
+message that arrives during that replay with every delay stamped that way counts
+as unread like the live message it was, once: a copy the local archive already
+holds does not count again. History the room stamps with its own JID does not
+count, and neither does the same stamp outside a resumed stream's replay. A
+delayed 1:1 message always counts as unread, so the chat store checks a 1:1
+message that arrives during that replay with every delay stamped that way
+against the local archive before counting it: a copy the archive already holds,
+resent because the client never acknowledged it, does not count again when the
+conversation's preview is that message or a newer one. The store saves its
+state at most once a second, so a page killed just after a message arrived
+keeps the message in the archive but restores a count without it; with an older
+preview, or none, the resent copy counts. Other delayed 1:1 messages, such as a
+fresh session's offline delivery, skip the check, because an archive page may
+have stored them without counting them. Later arrivals and message updates for
+that conversation wait behind the check, so they keep their order and find the
+message.
 
 The seed is evaluated per room rather than once, because `handleSmResumption`
 re-fetches bookmarks after a long disconnect and joins any room that is not
@@ -469,6 +524,8 @@ a gap lying entirely below the loaded window gets none until the user scrolls ba
   window but never opens one (`healGapsOnly`).
 - A backward page shrinks or clears each gap it reaches into or across. A fetch-latest that
   leaves every gap unchanged and lands disjoint above the resident boundary records a seam.
+- A detached date-lookup page records seams on both sides; when it lands inside a recorded gap,
+  that gap is split around the saved page.
 - Catch-up aligns to live from the open gap when there is one, otherwise from the newest
   held message. Closed gaps further down stay recorded and heal on demand, so a long absence
   after an earlier one leaves two marked holes rather than one marked and one silent.

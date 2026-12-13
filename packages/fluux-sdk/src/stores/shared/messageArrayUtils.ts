@@ -6,6 +6,8 @@
  */
 
 import { compareExact, exactPosition } from './readState'
+import { isUnconfirmedDelivery, type XMPPStanzaError } from '../../utils/xmppError'
+import { mergedChatRetractionMask } from '../../utils/messageIdentity'
 
 /**
  * Generic interface for messages with a timestamp.
@@ -103,9 +105,9 @@ export function buildMessageKeySet<T>(
   return keySet
 }
 
-type MessageIdentityIndex = ReadonlyMap<string, readonly number[]>
+export type MessageIdentityIndex = ReadonlyMap<string, readonly number[]>
 
-function buildMessageIdentityIndex<T>(
+export function buildMessageIdentityIndex<T>(
   messages: readonly T[],
   getKeys: (message: T) => string[]
 ): MessageIdentityIndex {
@@ -118,6 +120,34 @@ function buildMessageIdentityIndex<T>(
     }
   })
   return positionsByKey
+}
+
+/**
+ * The first position after `after` (-1 to start) whose message shares any of
+ * `keys`, or -1. Walking this repeatedly visits exactly the messages a linear
+ * scan would, in scan order, while letting the caller change the keys between
+ * steps (a row that gains an archive id from one match). Positions in the index
+ * are ascending, so each key costs a binary search.
+ */
+export function nextPositionSharingIdentity(
+  index: MessageIdentityIndex,
+  keys: readonly string[],
+  after: number
+): number {
+  let best = -1
+  for (const key of keys) {
+    const positions = index.get(key)
+    if (!positions) continue
+    let low = 0
+    let high = positions.length
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      if (positions[mid] > after) high = mid
+      else low = mid + 1
+    }
+    if (low < positions.length && (best === -1 || positions[low] < best)) best = positions[low]
+  }
+  return best
 }
 
 export function findMessagesSharingIdentity<T>(
@@ -160,10 +190,15 @@ export function isMessageDuplicate<T>(
  * Identity fields an archived/echoed copy of a message can carry.
  */
 export interface ArchiveIdentifiableMessage {
+  type?: 'chat' | 'groupchat'
+  from?: string
+  isRetracted?: boolean
+  retractionMaskOnly?: true
   ownArchiveId?: string
   ownArchiveBy?: string
   stanzaId?: string
   originId?: string
+  deliveryError?: XMPPStanzaError
 }
 
 /**
@@ -176,7 +211,9 @@ export interface ArchiveIdentifiableMessage {
  * as a duplicate, so the live copy never receives one — which breaks backward
  * MAM pagination, whose RSM cursor must be a server archive id. This patches
  * the missing fields, matching an incoming "donor" to an existing message by
- * any shared identity key (e.g. `originId`).
+ * any shared identity key (e.g. `originId`). An archived copy also proves the
+ * server received the message, so it removes a "not confirmed" delivery state;
+ * an error the server actually returned stays.
  *
  * Pure: never mutates inputs. Returns the SAME `existing` array reference when
  * nothing changed, so callers can cheaply skip a store update; otherwise a
@@ -237,13 +274,18 @@ export function backfillArchiveIds<T extends ArchiveIdentifiableMessage>(
 
     const ownArchive = (!current.ownArchiveId || !current.ownArchiveBy) && donor.ownArchiveId && donor.ownArchiveBy
       ? { ownArchiveId: donor.ownArchiveId, ownArchiveBy: donor.ownArchiveBy } : undefined
-    if (current.stanzaId && !mergeIdentity && !ownArchive) continue
-    const updated: T = mergeIdentity ? mergeIdentity(current, donor) : {
+    const nowConfirmed = isUnconfirmedDelivery(current.deliveryError)
+    if (current.stanzaId && !mergeIdentity && !ownArchive && !nowConfirmed) continue
+    const merged: T = mergeIdentity ? mergeIdentity(current, donor) : {
       ...current,
       stanzaId: current.stanzaId ?? donor.stanzaId,
       ...ownArchive,
       ...(!current.originId && donor.originId ? { originId: donor.originId } : {}),
     }
+    const preserved = merged.type === 'chat' && merged.isRetracted
+      ? { ...merged, retractionMaskOnly: mergedChatRetractionMask(merged, current, donor) }
+      : merged
+    const updated: T = nowConfirmed ? { ...preserved, deliveryError: undefined } : preserved
     if (updated === current) continue
     if (messages === existing) messages = [...existing] // copy-on-write
     messages[i] = updated
@@ -275,9 +317,12 @@ export function sortMessagesByTimestamp<T extends TimestampedMessage>(
   messages: T[],
   kind: 'chat' | 'room'
 ): T[] {
-  return [...messages].sort((a, b) =>
-    compareExact(exactPosition(a, kind), exactPosition(b, kind))
-  )
+  // Build each message's position once. Re-deriving it inside the comparator
+  // rebuilt the room row key (a JSON string) on every one of the n log n
+  // comparisons. Array#sort is stable, so equal positions keep input order.
+  const keyed = messages.map((message) => ({ message, position: exactPosition(message, kind) }))
+  keyed.sort((a, b) => compareExact(a.position, b.position))
+  return keyed.map((entry) => entry.message)
 }
 
 /**
@@ -382,12 +427,15 @@ export function prependOlderMessages<T extends TimestampedMessage>(
   getMergeCandidates?: (incoming: T, candidates: readonly T[]) => T[]
 ): { merged: T[]; newMessages: T[] } {
   // Build key set from existing messages
-  const keySet = buildMessageKeySet(existing, getKeys)
+  // Index resident identity keys once so each older row looks up its candidates
+  // instead of scanning every resident message.
+  const identityIndex = sameMessage ? buildMessageIdentityIndex(existing, getKeys) : undefined
+  const keySet = sameMessage ? undefined : buildMessageKeySet(existing, getKeys)
 
   // Filter duplicates from older messages
   const newMessages = older.filter((msg) => {
-    if (!sameMessage) return !isMessageDuplicate(msg, keySet, getKeys)
-    const candidates = findMessagesSharingIdentity(existing, msg, getKeys)
+    if (!sameMessage) return !isMessageDuplicate(msg, keySet!, getKeys)
+    const candidates = findMessagesSharingIdentity(existing, msg, getKeys, identityIndex)
     const matches = getMergeCandidates ? getMergeCandidates(msg, candidates) : candidates
     return !matches.some((resident) => sameMessage(resident, msg))
   })

@@ -1,29 +1,26 @@
 import { iosHaptic } from '@/platform/ios/haptics'
-import { getActiveMessageListController } from './conversation/activeMessageListController'
 import { isSpamModerated } from '@/utils/spamModeration'
 import { SpamModerationOption } from './SpamModerationOption'
-import type { GapInterval, MessageRowRef } from '@fluux/sdk'
-import React, { useState, useRef, useEffect, useCallback, useId, useImperativeHandle, useMemo, memo, type RefObject } from 'react'
+import { RoomReadBadge, roomReadMarkerPresentation } from './RoomReadMarkers'
+import type { GapInterval, MessageRowRef, RoomReadMarkers } from '@fluux/sdk'
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useId, useMemo, useSyncExternalStore, memo, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { shallow } from 'zustand/shallow'
 import { useTranslation } from 'react-i18next'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
-import { getRoomModerationId, archiveReference, senderReference, useRoomActive, usePolls, useRoomModeration, useRoomManagement, useRoomEntity, useContactIdentities, getBareJid, generateConsistentColorHexSync, createMessageLookup, useReferencedMessage, useRoomMessageSnapshots, resolveRoomMessageSnapshot, isMessageFromIgnoredUser, isReplyToIgnoredUser, filterIgnoredReactions, canKick, canBan, getAvailableAffiliations, getAvailableRoles, getMyReactions, WhisperCounterpartGoneError, getStorageScopeJid, currentViewportGeneration, reportViewport, type RoomMessage, type Room, type RoomOccupant, type MentionReference, type ChatStateNotification, type ContactIdentity, type FileAttachment, type RoomAffiliation, type RoomRole, type PollData, type ViewportEvidenceKey } from '@fluux/sdk'
+import { getRoomModerationId, archiveReference, senderReference, useRoomActive, usePolls, useRoomModeration, useRoomManagement, useRoomEntity, useContactIdentities, getBareJid, generateConsistentColorHexSync, createMessageLookup, useReferencedMessage, useRoomMessageSnapshots, resolveRoomMessageSnapshot, isMessageFromIgnoredUser, isReplyToIgnoredUser, filterIgnoredReactions, canKick, canBan, getAvailableAffiliations, getAvailableRoles, getMyReactions, WhisperCounterpartGoneError, getStorageScopeJid, editableForward, type RoomMessage, type QuotedMessage, type Room, type RoomOccupant, type MentionReference, type ChatStateNotification, type ContactIdentity, type FileAttachment, type RoomAffiliation, type RoomRole, type PollData } from '@fluux/sdk'
 import { useConnectionStore, useIgnoreStore, useRoomStore } from '@fluux/sdk/react'
 import { ignoreStore, roomStore, type IgnoredUser } from '@fluux/sdk/stores'
-import { useMentionAutocomplete, useFileUpload, useLinkPreview, useTypeToFocus, useMessageCopy, useMode, useMessageSelection, useMessageHoverState, useDragAndDrop, useConversationDraft, useTimeFormat, useContextMenu, useWhisperCounterpartPresent, useRoomOccupantCountBelow, isSmallScreen } from '@/hooks'
-import { MessageBubble, MessageList, RoomSystemLine, shouldShowAvatar, ownGroupKey as computeOwnGroupKey, whisperThreadPosition, whisperCounterpartPresent, resolveWhisperTarget, decideWhisperSend, decideChatStateRoute, buildReplyContext, canClosePoll, PollBanner, type WhisperThreadPosition, type WhisperTarget } from './conversation'
-import { FindOnPageBar } from './conversation/FindOnPageBar'
-import { useFindOnPage, type FindOnPageHandle } from '@/hooks/useFindOnPage'
-import { usePendingAttachment } from '@/hooks/usePendingAttachment'
+import { useMentionAutocomplete, useMessageHoverState, useConversationDraft, useTimeFormat, useContextMenu, useWhisperCounterpartPresent, useRoomOccupantCountBelow, occupantsCoverRoom } from '@/hooks'
+import { MessageBubble, MessageList, RoomSystemLine, shouldShowAvatar, groupHeaderIndex, whisperThreadPosition, whisperCounterpartPresent, resolveWhisperTarget, decideWhisperSend, decideChatStateRoute, buildReplyContext, canClosePoll, PollBanner, type WhisperThreadPosition, type WhisperTarget } from './conversation'
+import type { FindOnPageHandle } from '@/hooks/useFindOnPage'
 import { selectSelfOccupant, stableNickSet, resolveRoomSender, resolveReplyAvatar, resolveRoomAvatar, resolveSenderColor, rememberRoomNickIdentities, resolveRoomMentionColors, type RoomNickIdentity } from './conversation/roomSenderResolution'
 import { selectRoomInitialLoading, selectRoomMembershipPhase } from './conversation/roomLoadingState'
 import type { ReactorDetails } from './conversation/MessageReactorsSheet'
 import { format } from 'date-fns'
 import type { CopyMessageMeta } from '@/utils/buildCopyText'
 import { deriveCopyBody } from '@/utils/copyMessageBody'
-import { Shield, Crown, Upload, Loader2, LogIn, AlertCircle, MessageCircle, EyeOff, User, Settings, Ear, X, Hash } from 'lucide-react'
-import { EasterEggAnimation } from './easter-eggs/EasterEggAnimation'
+import { Shield, Crown, Loader2, LogIn, AlertCircle, MessageCircle, EyeOff, User, Settings, Ear, X, Hash } from 'lucide-react'
 import { TextInput } from './ui/TextInput'
 import { MessageComposer, type ReplyInfo, type EditInfo, type MessageComposerHandle, type PendingAttachment, type ComposerAutocompleteAriaProps, type ComposerInputElement, type ComposerChangeEvent, type ComposerSelectEvent } from './MessageComposer'
 import { MentionAutocompleteMenu } from './composer/MentionAutocompleteMenu'
@@ -31,10 +28,13 @@ import { RoomComposerEditor } from './composer/RoomComposerEditor'
 import { useMentionReferences } from './composer/useMentionReferences'
 import { composerAutocompleteAriaProps } from './composer/autocompleteAria'
 import { usesMobileEnterKey } from './composer/mobileEnter'
-import { ConversationColumn, ConversationTail } from './conversation/ConversationColumn'
+import { ConversationThread } from './conversation/ConversationThread'
+import { useConversationThread } from '@/hooks/useConversationThread'
+import { useDraftResumeTarget, type RegisterDraftResume } from '@/hooks/useDraftResumeTarget'
 import { RoomHeader } from './RoomHeader'
 import { RoomVoiceControls } from './RoomVoiceControls'
 import { OccupantPanel } from './OccupantPanel'
+import { RegionErrorBoundary } from './RegionErrorBoundary'
 import { OccupantModerationModal } from './OccupantModerationModal'
 import { RoomBulkModerationModal } from './RoomBulkModerationModal'
 import { canBulkModerate } from './roomBulkModeration'
@@ -42,8 +42,6 @@ import { PollCreator } from './PollCreator'
 import { MenuButton, MenuDivider } from './sidebar-components/SidebarListMenu'
 import { Tooltip } from './Tooltip'
 import { useToastStore } from '@/stores/toastStore'
-import { findLastEditableMessage } from '@/utils/messageUtils'
-import { useExpandedMessagesStore } from '@/stores/expandedMessagesStore'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalOverlay } from './ModalOverlay'
 import { useRoomCommandContext } from '@/hooks/useRoomCommandContext'
@@ -54,18 +52,12 @@ import { CommandHelpPanel } from './composer/CommandHelpPanel'
 import { visibleCommands } from '@/commands/registry'
 import { useRoomJoinWarning } from '@/hooks/useRoomJoinWarning'
 import { useRoomPasswordPrompt } from '@/hooks/useRoomPasswordPrompt'
-import { MediaAutoloadProvider } from '@/contexts'
 import { computeMediaAutoload } from '@/utils/mediaAutoload'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { getRoomJoinErrorMessage } from '@/utils/roomJoinError'
 import { auroraSenderColor, nickColorSeed } from '@/utils/senderColor'
-import { useViewportBottom } from '@/hooks/useViewportBottom'
-import { registerViewportScroller } from '@/utils/viewportScroller'
-import { ReactionMentions } from './conversation/ReactionMentions'
-import { messageRowId, messageRowRefFromRowId } from './conversation/messageRowIdentity'
-import { reactionMentionStore } from '@/stores/reactionMentionStore'
-import { EasterEggMentions } from './conversation/EasterEggMentions'
-import { easterEggMentionStore } from '@/stores/easterEggMentionStore'
+import type { MessageListHandle } from './conversation/messageListBoundary'
+import { messageRowId } from './conversation/messageRowIdentity'
 import { donateIOSConversation } from '@/platform/ios/shareSuggestions'
 import { trackSend } from '@/utils/pendingSends'
 
@@ -89,7 +81,10 @@ function getHatColors(hat: { uri: string; hue?: number }) {
   }
 }
 
+const noPeerMarkerSubscription = () => () => {}
+
 interface RoomViewProps {
+  onRegisterDraftResume?: RegisterDraftResume
   onBack?: () => void
   // Focus zone refs for Tab cycling
   mainContentRef?: RefObject<HTMLElement | null>
@@ -105,6 +100,7 @@ interface RoomViewProps {
   findOnPageRef?: RefObject<FindOnPageHandle | null>
   /** Callback to open search scoped to a room */
   onSearchInConversation?: (conversationId: string) => void
+  onShowSavedInConversation?: (conversationId: string) => void
   /** Covered by another pane (the mobile member list), so out of reach of focus and assistive technology. */
   covered?: boolean
   /** Wrap the mobile member panel in the layout-owned navigation pane. */
@@ -121,12 +117,17 @@ const EMPTY_IGNORED_ARRAY: import('@fluux/sdk/stores').IgnoredUser[] = []
 // Stable empty fallback for the composer's NON-reactive occupants read.
 const EMPTY_OCCUPANTS: Map<string, RoomOccupant> = new Map()
 
-export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = false, onShowOccupantsChange, onStartChat, onShowProfile, findOnPageRef, onSearchInConversation, covered = false, renderMobileOccupants, onCloseMobileOccupants }: RoomViewProps) {
+// Stable identities: the thread reads them in effects keyed on the room
+const readActiveRoomMessages = () => roomStore.getState().activeMessages()
+const setRoomTargetMessageId = (target: string | MessageRowRef) => roomStore.getState().setTargetMessageId(target)
+const triggerRoomAnimation = (id: string, animation: string, senderName: string) => roomStore.getState().triggerAnimation(id, animation, senderName)
+
+export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = false, onShowOccupantsChange, onStartChat, onShowProfile, findOnPageRef, onSearchInConversation, onShowSavedInConversation, covered = false, renderMobileOccupants, onCloseMobileOccupants, onRegisterDraftResume }: RoomViewProps) {
   const { t } = useTranslation()
   // Active-room state + messaging/scroll actions. Poll / moderation /
   // management actions come from the focused hooks below (they subscribe to no
   // store, so they add no re-render triggers).
-  const { activeRoom, activeMessages, activeMessageIngressVersion, activeTypingUsers, sendMessage, sendWhisper, sendReaction, sendCorrection, retractMessage, sendChatState, sendWhisperChatState, activeAnimation, sendEasterEgg, clearAnimation, clearFirstNewMessageId, advanceReadPointer, fetchOlderHistory, loadMessagesAround, loadNewer, recenterToLatest, windowAtLiveEdge, continueRoomCatchUp, activeHistoryState, targetMessageId, clearTargetMessageId, firstNewMessageRow, firstNewMessageIsProvisional, firstNewMessageCount, readPointerRow } = useRoomActive()
+  const { activeRoom, activeMessages, activeMessageIngressVersion, activeTypingUsers, sendMessage, sendWhisper, sendReaction, sendCorrection, retractMessage, sendChatState, sendWhisperChatState, activeAnimation, sendEasterEgg, clearAnimation, clearFirstNewMessageId, advanceReadPointer, fetchOlderHistory, loadMessagesAround, loadNewer, recenterToLatest, windowAtLiveEdge, continueRoomCatchUp, activeHistoryState, targetMessageId, clearTargetMessageId, firstNewMessageRow, firstNewMessageIsProvisional, firstNewMessageCount, readPointerRow, peerReadMarkers } = useRoomActive()
   detectRenderLoop('RoomView', activeMessageIngressVersion)
   const interiorPlacementVersion = useRoomStore((state) => {
     const jid = state.activeRoomJid
@@ -134,24 +135,15 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
   })
   const { sendPoll, votePoll, closePoll } = usePolls()
   const { moderateMessage, setAffiliation, setRole } = useRoomModeration()
-  const { setRoomNotifyAll, setRoomAvatar, clearRoomAvatar, submitRoomConfig, setSubject, destroyRoom } = useRoomManagement()
+  const { setRoomNotifyLevel, setRoomAvatar, clearRoomAvatar, submitRoomConfig, setSubject, destroyRoom } = useRoomManagement()
   const mediaPolicy = useSettingsStore((s) => s.mediaAutoDownload)
+
 
   // NOTE: Use focused selectors instead of useConnection() hook to avoid
   // re-renders when unrelated connection state changes (error, reconnectAttempt, etc.)
   const ownAvatar = useConnectionStore((s) => s.ownAvatar)
-  const status = useConnectionStore((s) => s.status)
-  const isConnected = status === 'online'
-  const { uploadFile, isUploading, progress, isSupported, error: uploadError, clearError: clearUploadError, maxFileSize } = useFileUpload()
-  const { processMessageForLinkPreview } = useLinkPreview()
-  const { resolvedMode } = useMode()
   const { confirmJoin, warningDialog } = useRoomJoinWarning()
   const { joinRoomWithPassword, passwordDialog } = useRoomPasswordPrompt()
-
-  // Handler to open search scoped to this room
-  const handleSearchInConversation = activeRoom && onSearchInConversation
-    ? () => onSearchInConversation(activeRoom.jid)
-    : undefined
 
   // Contact identity (name/avatar) lookup for occupant + message-row avatars. Sourced from
   // useContactIdentities (NOT useRoster) so it stays referentially stable across presence
@@ -192,8 +184,8 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     )
   }, [activeTypingUsers, ignoredForRoom, activeRoom?.nickToJidCache])
 
-  // Reply state
-  const [replyingTo, setReplyingTo] = useState<RoomMessage | null>(null)
+
+
   const [bulkModerationRoomJid, setBulkModerationRoomJid] = useState<string | null>(null)
   const [bulkModerationSender, setBulkModerationSender] = useState<RoomMessage | undefined>()
   const [bulkModerationReason, setBulkModerationReason] = useState<string | undefined>()
@@ -202,16 +194,6 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     setBulkModerationReason(reason)
     setBulkModerationRoomJid(message.roomJid)
   }, [])
-
-  // Edit state
-  const [editingMessage, setEditingMessage] = useState<RoomMessage | null>(null)
-
-  // Pending attachment state - staged file ready to send with next message
-  const { pendingAttachment, stage: stageAttachment, clear: clearPendingAttachment, choosePhoto } = usePendingAttachment(maxFileSize)
-
-  // Track last sent message ID for send animation
-  const [lastSentMessageId, setLastSentMessageId] = useState<string | null>(null)
-  const lastSentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Poll state — persisted to localStorage via roomStore
   const activeRoomJid = activeRoom?.jid ?? ''
@@ -222,40 +204,37 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
   }, [activeRoomJid])
 
 
-  // Find the last outgoing message ID for edit button visibility (skip retracted)
-  const lastOutgoingMessage = findLastEditableMessage(activeMessages)
-  const lastOutgoingMessageId = lastOutgoingMessage ? (messageRowId(lastOutgoingMessage) ?? null) : null
-
-  // Last message ID - reply button is disabled for last message (context is already clear)
-  const lastMessage = displayMessages[displayMessages.length - 1]
-  const lastMessageId = lastMessage ? (messageRowId(lastMessage) ?? null) : null
-
-  // Handler to edit the last outgoing message (triggered by Up arrow in empty composer)
-  // Reads messages from the store at call time to avoid closing over the changing activeMessages array
-  const handleEditLastMessage = useCallback(() => {
-    const msg = findLastEditableMessage(roomStore.getState().activeMessages())
-    if (msg) {
-      setEditingMessage(msg)
-    }
-  }, [])
-
-  // Composing state - hides message toolbars when user is typing
-  const [isComposing, setIsComposing] = useState(false)
-
-  // Track which message has reaction picker open (hides other toolbars)
-  const [activeReactionPickerMessageId, setActiveReactionPickerMessageId] = useState<string | null>(null)
+  const thread = useConversationThread<RoomMessage>({
+    kind: 'room',
+    id: activeRoom?.jid,
+    // The list, find, selection and last row skip ignored and spam rows; the last editable message does not
+    displayMessages,
+    allMessages: activeMessages,
+    readAllMessages: readActiveRoomMessages,
+    fetchOlderHistory,
+    isLoadingOlder: activeHistoryState?.isLoading,
+    historyGaps: activeHistoryState?.gaps,
+    archiveAvailable: activeRoom?.supportsMAM,
+    windowAtLiveEdge,
+    recenterToLatest,
+    isHistoryComplete: activeRoom?.supportsMAM === false || activeHistoryState?.isHistoryComplete,
+    clearFirstNewMessageId,
+    advanceReadPointer,
+    setTargetMessageId: setRoomTargetMessageId,
+    triggerAnimation: triggerRoomAnimation,
+    activeAnimation: activeAnimation && activeAnimation.roomJid === activeRoom?.jid ? activeAnimation : null,
+    clearAnimation,
+    onSearchInConversation,
+    onShowSavedInConversation,
+    findOnPageRef,
+  })
+  const { setReplyingTo, setEditingMessage, clearPendingAttachment, composerHandleRef } = thread
 
   // Occupant panel state setter (calls parent callback if provided)
   const setShowOccupants = (show: boolean) => {
     onShowOccupantsChange?.(show)
   }
 
-  const handleCancelReply = useCallback(() => setReplyingTo(null), [])
-  const handleCancelEdit = useCallback(() => setEditingMessage(null), [])
-  // Stable identity so it does not break the memo bailout of every message row.
-  const handleReactionPickerChange = useCallback((messageId: string, isOpen: boolean) => {
-    setActiveReactionPickerMessageId(isOpen ? messageId : null)
-  }, [])
   const handleCloseOccupants = () => setShowOccupants(false)
 
   // Nick context menu state (right-click / long-press on nick in messages)
@@ -267,7 +246,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
   // Carries the counterpart's occupant-id (captured at entry) so presence checks
   // bind to the person, not just the nick (XEP-0045 §7.5, XEP-0421).
   const [whisperTarget, setWhisperTarget] = useState<WhisperTarget | null>(null)
-
+  const focusAfterWhisperCancel = useRef<string | null>(null)
   // setAffiliation and setRole are now from useRoomActive() to avoid subscribing
   // to list-level selectors that cause render loops when other rooms update
   const addToast = useToastStore((s) => s.addToast)
@@ -295,101 +274,30 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     cancelNickLongPress()
   }, [cancelNickLongPress])
 
-  const uploadStateObj = useMemo(
-    () => ({ isUploading, progress, error: uploadError, clearError: clearUploadError }),
-    [isUploading, progress, uploadError, clearUploadError]
-  )
-
-  // Scroll ref for programmatic scrolling and keyboard navigation
-  const scrollRef = useRef<HTMLElement>(null)
-  // Whether the viewport is showing the newest message — owned by useViewportBottom, which also
-  // publishes it so the global focus handler can tell a reader who is genuinely looking at the
-  // newest message from a view merely parked at the live edge (issue #1076).
-  const { ref: isAtBottomRef, assume: assumeViewportBottom } = useViewportBottom('room', activeRoomJid)
-
-  // Publish the scroll element too. Unlike the ref above this is not consumed in
-  // release builds; it exists so a dev-only check can measure the viewport WITHOUT
-  // going through the scroll hook's own at-bottom state, which is exactly the value
-  // under suspicion when the list and its affordances disagree.
-  useEffect(() => {
-    if (!__FLUUX_ANOMALY__) return
-    if (!activeRoomJid) return
-    return registerViewportScroller('room', activeRoomJid, scrollRef)
-  }, [activeRoomJid])
-
-  // Composer handle ref for focusing after staging attachment
-  const composerHandleRef = useRef<MessageComposerHandle>(null)
-
-  // Keyboard navigation for message selection
-  const {
-    selectedMessageId,
-    hasKeyboardSelection,
-    showToolbarForSelection,
-    handleKeyDown: handleMessageListKeyDown,
-    clearSelection,
-    handleMouseMove,
-    handleMouseLeave,
-  } = useMessageSelection(displayMessages, scrollRef, {
-    getRowId: messageRowId,
-    onReachedFirstMessage: fetchOlderHistory,
-    isLoadingOlder: activeHistoryState?.isLoading,
-    isHistoryComplete: activeRoom?.supportsMAM === false || activeHistoryState?.isHistoryComplete,
-    onEnterPressed: (id: string) => useExpandedMessagesStore.getState().toggle(id),
-    onKeyboardNavigate: () => assumeViewportBottom(false),
-    onKeyboardScrolled: () => {
-      const id = activeRoom?.jid
-      if (id) getActiveMessageListController()?.observeKeyboardNavigation(id)
-    },
-  })
-
-  // Format copied messages with sender headers
-  useMessageCopy(scrollRef)
-
-  // Reply targets are resolved reactively per-row via useReferencedMessage (in
-  // RoomMessageBubbleWrapper), so the list holds no render-time lookup map
-  // here: a value derived from such a map would freeze inside the memoized row
-  // when the target only loads later. Store subscription = reactive, no freeze.
-
-
   // Track the active room in a ref so enterWhisperMode can resolve the
   // counterpart's occupant-id at call time without depending on activeRoom
   // (which changes on every occupant update and would destabilize the callback).
   const activeRoomRef = useRef(activeRoom)
-  activeRoomRef.current = activeRoom
+  useLayoutEffect(() => { activeRoomRef.current = activeRoom }, [activeRoom])
 
-  // Referentially-stable room for the message rows. `activeRoom` is recombined
-  // (entity/meta/runtime) on every render, so passing it directly re-renders every
-  // RoomMessageBubbleWrapper on each new message. The rows only read these fields,
-  // none of which change on a plain message append — so keep the previous reference
-  // until one of them actually changes (occupant/cache/nick churn). Implemented with
-  // a ref + field comparison rather than useMemo-with-partial-deps so it stays clean
-  // for both react-hooks/exhaustive-deps and the React Compiler.
-  const stableRoomRef = useRef(activeRoom)
-  {
-    const prev = stableRoomRef.current
-    if (!activeRoom) {
-      stableRoomRef.current = undefined
-    } else if (
-      !prev ||
-      prev.jid !== activeRoom.jid ||
-      prev.nickname !== activeRoom.nickname ||
-      prev.joined !== activeRoom.joined ||
-      prev.isJoining !== activeRoom.isJoining ||
-      prev.supportsReactions !== activeRoom.supportsReactions ||
-      prev.supportsMAM !== activeRoom.supportsMAM ||
-      prev.isIrcGateway !== activeRoom.isIrcGateway ||
-      prev.occupants !== activeRoom.occupants ||
-      prev.nickToJidCache !== activeRoom.nickToJidCache ||
-      prev.nickToAvatarCache !== activeRoom.nickToAvatarCache
-    ) {
-      stableRoomRef.current = activeRoom
-    }
-  }
-  const stableRoom = stableRoomRef.current
+  // Keep the row snapshot until a field consumed by rows changes. State,
+  // unlike a render-time ref write, is safe when React abandons a render.
+  const [stableRoom, setStableRoom] = useState(activeRoom)
+  if (stableRoom !== activeRoom && (
+    !stableRoom || !activeRoom ||
+    stableRoom.jid !== activeRoom.jid ||
+    stableRoom.nickname !== activeRoom.nickname ||
+    stableRoom.joined !== activeRoom.joined ||
+    stableRoom.isJoining !== activeRoom.isJoining ||
+    stableRoom.supportsReactions !== activeRoom.supportsReactions ||
+    stableRoom.supportsMAM !== activeRoom.supportsMAM ||
+    stableRoom.isIrcGateway !== activeRoom.isIrcGateway ||
+    stableRoom.occupants !== activeRoom.occupants ||
+    stableRoom.nickToJidCache !== activeRoom.nickToJidCache ||
+    stableRoom.nickToAvatarCache !== activeRoom.nickToAvatarCache
+  )) setStableRoom(activeRoom)
 
-  // Stable callback that clears any staged compose state before entering whisper
-  // mode. Whispers are text-only so a staged reply, edit, or pending attachment
-  // must be discarded to avoid showing conflicting UI (banner + attachment preview).
+  // A recipient change must not carry a staged reply, edit or file to another audience.
   const enterWhisperMode = useCallback((nick: string) => {
     setReplyingTo(null)
     setEditingMessage(null)
@@ -397,11 +305,18 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     // Capture the counterpart's occupant-id now so the send/disable gates can
     // bind to this exact person even if they later change nick or leave.
     setWhisperTarget(resolveWhisperTarget(nick, activeRoomRef.current?.occupants ?? new Map()))
-  }, [clearPendingAttachment])
+  }, [setReplyingTo, setEditingMessage, clearPendingAttachment])
 
   // Replying to a whisper stays private: re-enter whisper mode with that counterpart
   // instead of staging a public reply (which would leak the private text into the room).
   const handleReplyToMessage = useCallback((message: RoomMessage) => {
+    const currentRoom = activeRoomRef.current
+    if (!currentRoom || selectRoomMembershipPhase(currentRoom) !== 'joined' || message.isRetracted) return
+    // Public Reply waits for an explicit private-mode exit, which owns discarding private text and files.
+    if (thread.composerProps.editingMessage || (whisperTarget && !message.isPrivate)) {
+      composerHandleRef.current?.focus()
+      return
+    }
     if (message.isPrivate && message.whisperWith) {
       // Only continue a private thread if the counterpart is still in the room —
       // replying to a recycled or absent nick would leak the private text.
@@ -416,136 +331,30 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     } else {
       setReplyingTo(message)
     }
-  }, [enterWhisperMode, addToast, t])
+  }, [enterWhisperMode, setReplyingTo, addToast, t, whisperTarget, thread.composerProps.editingMessage, composerHandleRef])
 
-  // Clear stale reaction mentions when leaving a room
+  // Clear bulk moderation and whisper state when the room changes. The thread clears the
+  // staged reply, edit, attachment and selection in its own effect.
   useEffect(() => {
-    return () => {
-      if (activeRoom?.jid) {
-        reactionMentionStore.getState().clearConversation(activeRoom.jid)
-      }
-    }
-  }, [activeRoom?.jid])
-
-  // Auto-play a pending easter egg once when its room opens. The chip stays
-  // (via EasterEggMentions) as a Replay control until dismissed.
-  useEffect(() => {
-    const jid = activeRoom?.jid
-    if (!jid) return
-    const egg = easterEggMentionStore.getState().mentions.get(jid)
-    if (egg && !egg.played) {
-      roomStore.getState().triggerAnimation(jid, egg.animation, egg.senderName)
-      easterEggMentionStore.getState().markPlayed(jid)
-    }
-  }, [activeRoom?.jid])
-
-  // Clear reply/edit/whisper/pending attachment state when room changes
-  // Note: scroll position is managed by MessageList component
-  useEffect(() => {
-    setReplyingTo(null)
     setBulkModerationRoomJid(null)
     setBulkModerationSender(undefined)
-    setEditingMessage(null)
     setWhisperTarget(null)
-    // Releases the preview URL and any photo preparation of the previous room
-    clearPendingAttachment()
-    clearSelection()
-  }, [activeRoom?.jid, clearSelection, clearPendingAttachment])
-
-  // File drop handler - stages file for preview only (no upload yet - privacy protection)
-  // Upload happens when user clicks Send, not on drop (prevents accidental data leaks)
-  // Uses activeRoomRef to avoid closing over the churning activeRoom object.
-  const handleFileDrop = useCallback((file: File) => {
-    if (!activeRoomRef.current || !isSupported) return
-    // Previews images/videos; on iOS a large photo is reduced locally first
-    stageAttachment(file)
-    // Focus composer so user can add a message
-    setTimeout(() => composerHandleRef.current?.focus(), 0)
-  }, [isSupported, stageAttachment])
-
-  // Clear pending attachment and revoke preview URL
-  const handleRemovePendingAttachment = clearPendingAttachment
-
-  // Drag-and-drop for file upload (handles both HTML5 and Tauri native)
-  const { isDragging, dragHandlers } = useDragAndDrop({
-    onFileDrop: handleFileDrop,
-    isUploadSupported: isSupported,
-  })
-
-  // Stable callbacks passed to memoized RoomMessageList — useCallback prevents
-  // the child from re-rendering when only unrelated RoomView state changes.
-  const roomJid = activeRoom?.jid
-  const handleClearFirstNewMessageId = useCallback(() => {
-    if (roomJid) {
-      clearFirstNewMessageId(roomJid)
-    }
-  }, [roomJid, clearFirstNewMessageId])
-
-  // Viewport observer callback: advance the read pointer as the user scrolls.
-  // The observer reports a ROW HANDLE; decoding it keeps the occupant attached
-  // across the SDK boundary instead of collapsing to a client id.
-  const handleMessageSeen = useCallback((rowId: string) => {
-    if (roomJid) {
-      advanceReadPointer(roomJid, messageRowRefFromRowId(rowId))
-    }
-  }, [roomJid, advanceReadPointer])
-
-  // Gate the on-arrival read-pointer advance on a
-  // REAL viewport-at-live-edge signal instead of `isActive && windowVisible`
-  // alone — see ChatView's twin for the full rationale. `setActiveRoom` is the
-  // SOLE caller of `beginViewportGeneration`; this view only reads the current
-  // generation and reports measured geometry, or conservatively revokes follow-edge
-  // evidence while an interaction owns the view.
-  //
-  // Memoized on roomJid only — the KEY itself has no time-varying data, unlike
-  // `viewportGeneration` below, which is read fresh on EVERY render (never
-  // folded into this memo) so a same-entity reactivation (new generation,
-  // unchanged roomJid) is picked up instead of echoing a stale token forever.
-  const viewportEvidenceKey: ViewportEvidenceKey | null = useMemo(
-    () => (roomJid ? { kind: 'room', entityId: roomJid, accountScope: getStorageScopeJid() ?? '' } : null),
-    [roomJid],
-  )
-  const viewportGeneration = viewportEvidenceKey ? currentViewportGeneration(viewportEvidenceKey) : 0
-  // Never call `currentViewportGeneration` INSIDE this callback — see ChatView's twin.
-  const reportLiveEdge = useCallback(
-    (atEdge: boolean) => {
-      if (!viewportEvidenceKey) return
-      reportViewport(viewportEvidenceKey, viewportGeneration, atEdge ? 'at-edge' : 'away')
-    },
-    [viewportEvidenceKey, viewportGeneration],
-  )
-
-  // Find on page: browser-style search within this room
-  const find = useFindOnPage(displayMessages, activeRoom?.jid, messageRowId)
-
-  // Expose find-on-page handle to parent for keyboard shortcuts
-  useImperativeHandle(findOnPageRef, () => ({
-    open: find.open,
-    close: find.close,
-    isOpen: find.isOpen,
-    goToNext: find.goToNext,
-    goToPrev: find.goToPrev,
-  }), [find.open, find.close, find.isOpen, find.goToNext, find.goToPrev])
-
-  // Stable handler for the send-animation: clears the highlight after 400 ms.
-  // Uses a ref for the timer to avoid any closure over state.
-  const handleMessageIdSent = useCallback((id: string) => {
-    if (lastSentTimerRef.current) clearTimeout(lastSentTimerRef.current)
-    setLastSentMessageId(id)
-    lastSentTimerRef.current = setTimeout(() => setLastSentMessageId(null), 400)
-  }, [])
-
-  // Drop the pending send-animation timer before the view is torn down.
-  useEffect(() => () => {
-    if (lastSentTimerRef.current) {
-      clearTimeout(lastSentTimerRef.current)
-      lastSentTimerRef.current = null
-    }
-  }, [])
+  }, [activeRoom?.jid])
 
   // Stable callback to clear whisper target (name avoids clash with the
   // composer-internal handleClearWhisper defined inside RoomMessageInput).
-  const handleClearWhisperTarget = useCallback(() => setWhisperTarget(null), [])
+  const handleClearWhisperTarget = useCallback(() => {
+    focusAfterWhisperCancel.current = activeRoomRef.current?.jid ?? null
+    setWhisperTarget(null)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (whisperTarget || !focusAfterWhisperCancel.current) return
+    const roomJid = focusAfterWhisperCancel.current
+    focusAfterWhisperCancel.current = null
+    if (document.querySelector('[data-modal="true"]')) return
+    if (activeRoom?.jid === roomJid) composerHandleRef.current?.focus()
+  }, [whisperTarget, activeRoom?.jid, composerHandleRef])
 
   if (!activeRoom) return null
 
@@ -556,53 +365,47 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
   // (fail-safe). Strangers do not apply to rooms.
   const mediaAutoLoad = computeMediaAutoload(mediaPolicy, activeRoom.isPrivate ? 'room-private' : 'room-public')
 
-  const roomContent = (
-    <div
-      className="flex flex-1 min-h-0 relative"
-      inert={covered || undefined}
-      aria-hidden={covered || undefined}
-      {...dragHandlers}
-    >
-      {/* Drop zone overlay */}
-      {isDragging && (
-        <div className="absolute inset-0 z-50 bg-fluux-bg/95 backdrop-blur-sm flex items-center justify-center pointer-events-none">
-          <div className="flex flex-col items-center gap-4 p-8 border-2 border-dashed border-fluux-brand rounded-xl bg-fluux-bg/50">
-            <Upload className="size-12 text-fluux-brand" />
-            <p className="text-lg font-medium text-fluux-text">{t('upload.dropToUpload')}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Main content area */}
-      <div className="flex flex-col flex-1 min-w-0">
-        <ConversationColumn>
-          {/* Header */}
+  return (
+    <>
+      <ConversationThread
+        thread={thread.layout}
+        mainContentRef={mainContentRef}
+        mediaAutoLoad={mediaAutoLoad}
+        rootClassName="flex flex-1 min-h-0 relative"
+        covered={covered}
+        columnClassName="flex flex-col flex-1 min-w-0"
+        header={
           <RoomHeader
+            peerReadMarkers={peerReadMarkers}
             room={activeRoom}
             covered={covered}
             onBack={onBack}
             showOccupants={showOccupants}
             onToggleOccupants={() => setShowOccupants(!showOccupants)}
-            setRoomNotifyAll={setRoomNotifyAll}
+            setRoomNotifyLevel={setRoomNotifyLevel}
             setRoomAvatar={setRoomAvatar}
             clearRoomAvatar={clearRoomAvatar}
             submitRoomConfig={submitRoomConfig}
             setSubject={setSubject}
             destroyRoom={destroyRoom}
-            onSearchInConversation={handleSearchInConversation}
+            onSearchInConversation={thread.handleSearchInConversation}
+            onJumpToDate={thread.handleJumpToDate}
+            onShowSavedInConversation={thread.handleShowSaved}
             onBulkModeration={canBulkModerate(activeRoom) ? () => {
               setBulkModerationSender(undefined)
               setBulkModerationReason(undefined)
               setBulkModerationRoomJid(activeRoom.jid)
             } : undefined}
           />
-
+        }
+        aboveList={
+          <>
           {bulkModerationRoomJid === activeRoom.jid && (
             <RoomBulkModerationModal
               key={`bulk-moderation:${activeRoom.jid}`}
               room={activeRoom}
               messages={activeMessages}
-              isConnected={isConnected}
+              isConnected={thread.isConnected}
               initialSender={bulkModerationSender}
               initialReason={bulkModerationReason}
               moderateMessage={moderateMessage}
@@ -618,46 +421,17 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
             dismissedPollIds={dismissedPollIds}
             onDismiss={handleDismissPoll}
           />
-
-          {/* Messages - focusable zone for Tab cycling */}
-          <div
-            ref={mainContentRef as React.RefObject<HTMLDivElement>}
-            tabIndex={0}
-            onKeyDown={handleMessageListKeyDown}
-            onMouseMove={(e) => {
-              // Find which message is being hovered (for keyboard nav starting point)
-              const messageEl = (e.target as HTMLElement).closest('[data-message-row-id]')
-              const rowId = messageEl?.getAttribute('data-message-row-id') || undefined
-              handleMouseMove(e, rowId)
-            }}
-            onMouseLeave={handleMouseLeave}
-            // `composer-active` hides the per-message hover toolbars while typing via
-            // CSS (index.css), instead of threading `isComposing` into every row's
-            // `hideToolbar` prop — which re-rendered (and relayouted) the whole
-            // non-virtualized room list on each typing burst (parity with ChatView).
-            className={`focus-zone flex-1 flex flex-col min-h-0 p-1 relative${isComposing ? ' composer-active' : ''}`}
-          >
-            {find.isOpen && (
-              <FindOnPageBar
-                searchText={find.searchText}
-                onSearchTextChange={find.setSearchText}
-                currentMatchIndex={find.currentMatchIndex}
-                totalMatches={find.matchIds.length}
-                onNext={find.goToNext}
-                onPrev={find.goToPrev}
-                onClose={find.close}
-              />
-            )}
-            <MediaAutoloadProvider autoLoad={mediaAutoLoad}>
+          </>
+        }
+        list={
               <RoomMessageList
+                {...thread.listProps}
+                peerReadMarkers={peerReadMarkers}
                 messages={displayMessages}
                 identityMessages={activeMessages}
                 loadedMessageCount={activeMessages.length}
                 messageIngressVersion={activeMessageIngressVersion}
                 interiorPlacementVersion={interiorPlacementVersion}
-                scrollerRef={scrollRef}
-                isAtBottomRef={isAtBottomRef}
-                onLiveEdgeMeasured={reportLiveEdge}
                 room={stableRoom ?? activeRoom}
               unreadCount={activeRoom.unreadCount}
               contactsByJid={contactsByJid}
@@ -667,28 +441,19 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
               closePoll={closePoll}
 
               onReply={handleReplyToMessage}
-              onEdit={setEditingMessage}
-              lastOutgoingMessageId={lastOutgoingMessageId}
-              lastMessageId={lastMessageId}
+              publicReplyDisabled={!!whisperTarget}
               typingUsers={filteredTypingUsers}
-              activeReactionPickerMessageId={activeReactionPickerMessageId}
-              onReactionPickerChange={handleReactionPickerChange}
               retractMessage={retractMessage}
               moderateMessage={moderateMessage}
               onModerateSender={handleModerateSender}
-              selectedMessageId={selectedMessageId}
-              hasKeyboardSelection={hasKeyboardSelection}
-              showToolbarForSelection={showToolbarForSelection}
               firstNewMessageRow={firstNewMessageRow}
               firstNewMessageIsProvisional={firstNewMessageIsProvisional}
               firstNewMessageCount={firstNewMessageCount}
               readPointerRow={readPointerRow}
               targetMessageId={targetMessageId}
               clearTargetMessageId={clearTargetMessageId}
-              clearFirstNewMessageId={handleClearFirstNewMessageId}
-              onMessageSeen={handleMessageSeen}
               membershipPhase={membershipPhase}
-              isDarkMode={resolvedMode === 'dark'}
+              isDarkMode={thread.isDarkMode}
               onScrollToTop={fetchOlderHistory}
               onLoadAround={loadMessagesAround}
               isLoadingOlder={activeHistoryState?.isLoading}
@@ -701,26 +466,20 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
               onNickTouchStart={handleNickTouchStart}
               onNickTouchEnd={handleNickTouchEnd}
               setAffiliation={setAffiliation}
-              highlightTerms={find.highlightTerms}
-              currentMatchId={find.currentMatchId}
-              lastSentMessageId={lastSentMessageId}
               gaps={activeHistoryState?.gaps}
               onCatchUpHistory={continueRoomCatchUp}
               isCatchingUp={activeHistoryState?.isLoading}
               />
-            </MediaAutoloadProvider>
-          </div>
-
-          <ConversationTail>
-            {/* Reaction mention pills — pinned above the composer */}
-            <ReactionMentions conversationId={activeRoom.jid} onSee={(id) => roomStore.getState().setTargetMessageId(id)} />
-            <EasterEggMentions conversationId={activeRoom.jid} onReplay={(animation, senderName) => roomStore.getState().triggerAnimation(activeRoom.jid, animation, senderName)} />
-
+        }
+        composer={
+          <>
             {/* Membership owns the footer; joining never replaces the reading area. */}
             {membershipPhase === 'joined' ? (
-              <RoomVoiceControls room={activeRoom} isConnected={isConnected} allowWhisper={!!whisperTarget}>
+              <RoomVoiceControls room={activeRoom} isConnected={thread.isConnected} allowWhisper={!!whisperTarget}>
                 <RoomMessageInput
+                  {...thread.composerProps}
                   key={activeRoom.jid}
+                  onRegisterDraftResume={onRegisterDraftResume}
                   ref={composerHandleRef}
                   roomJid={activeRoom.jid}
                   textareaRef={composerRef as React.RefObject<ComposerInputElement | null>}
@@ -731,26 +490,9 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
                   sendWhisperChatState={sendWhisperChatState}
                   sendEasterEgg={sendEasterEgg}
                   sendPoll={sendPoll}
-                  replyingTo={replyingTo}
-                  onCancelReply={handleCancelReply}
-                  editingMessage={editingMessage}
-                  onCancelEdit={handleCancelEdit}
-                  onEditLastMessage={handleEditLastMessage}
-                  onComposingChange={setIsComposing}
-                  uploadState={uploadStateObj}
-                  isUploadSupported={isSupported}
-                  onFileSelect={handleFileDrop}
-                  uploadFile={uploadFile}
-                  pendingAttachment={pendingAttachment}
-                  onRemovePendingAttachment={handleRemovePendingAttachment}
-                  onChoosePhoto={choosePhoto}
-                  processLinkPreview={processMessageForLinkPreview}
-                  isConnected={isConnected}
-                  onMessageIdSent={handleMessageIdSent}
                   whisperTarget={whisperTarget}
                   onClearWhisper={handleClearWhisperTarget}
                   sendWhisper={sendWhisper}
-                  isDarkMode={resolvedMode === 'dark'}
                 />
               </RoomVoiceControls>
             ) : membershipPhase === 'joining' ? (
@@ -770,44 +512,43 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
                 }}
               />
             )}
-          </ConversationTail>
-        </ConversationColumn>
-        {warningDialog}
-        {passwordDialog}
-      </div>
-
+          </>
+        }
+        columnEnd={<>{warningDialog}{passwordDialog}</>}
+        aside={
+          <>
       {/* Occupant panel (>=768px; mobile uses the layout-owned pane below).
           Below lg it's a right-edge drawer over a dimmed backdrop so it doesn't
           squeeze the chat into a narrow column on tablets; at lg+ there's room
           for it as an in-flow side column. */}
-      {showOccupants && !isSmallScreen() && (
+      {showOccupants && !occupantsCoverRoom() && (
         <>
           <button
             type="button"
             aria-hidden="true"
             tabIndex={-1}
             onClick={handleCloseOccupants}
-            className="fixed-below-titlebar z-30 bg-black/50 lg:hidden"
+            className="fixed-below-titlebar z-[32] bg-black/50 lg:hidden"
           />
-          <div className="fixed bottom-0 top-[var(--fluux-window-titlebar-height)] end-0 z-40 flex shadow-xl animate-drawer-in lg:static lg:z-auto lg:shadow-none">
-            <OccupantPanel
-              room={activeRoom}
-              contactsByJid={contactsByJid}
-              ownAvatar={ownAvatar}
-              onClose={handleCloseOccupants}
-              onStartChat={onStartChat}
-              onWhisper={enterWhisperMode}
-              onShowProfile={onShowProfile}
-            />
+          <div className="fixed bottom-0 top-[var(--fluux-window-titlebar-height)] end-0 z-40 flex shadow-xl animate-drawer-in lg:static lg:z-auto lg:shadow-none lg:shrink-0 lg:@container/members lg:w-[clamp(13rem,calc(100%_-_16rem),16rem)]">
+            <RegionErrorBoundary region="occupants" variant="panel" resetKey={activeRoom.jid}>
+              <OccupantPanel
+                room={activeRoom}
+                contactsByJid={contactsByJid}
+                ownAvatar={ownAvatar}
+                onClose={handleCloseOccupants}
+                onStartChat={onStartChat}
+                onWhisper={enterWhisperMode}
+                onShowProfile={onShowProfile}
+              />
+            </RegionErrorBoundary>
           </div>
         </>
       )}
-
-      {/* Easter egg animation */}
-      {activeAnimation?.roomJid === activeRoom.jid && (
-        <EasterEggAnimation animation={activeAnimation.animation} onComplete={clearAnimation} senderName={activeAnimation.senderName} />
-      )}
-
+          </>
+        }
+        overlays={
+          <>
       {/* Nick context menu (right-click / long-press on nick in messages) */}
       {nickMenu.isOpen && nickMenuTarget && activeRoom && (() => {
         const occupant = activeRoom.occupants.get(nickMenuTarget)
@@ -948,13 +689,11 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
           />
         )
       })()}
-    </div>
-  )
-
-  return (
-    <>
-      {roomContent}
+          </>
+        }
+      />
       {renderMobileOccupants?.(
+        <RegionErrorBoundary region="occupants" variant="panel" resetKey={activeRoom.jid} onBack={onCloseMobileOccupants ?? handleCloseOccupants}>
         <OccupantPanel
           room={activeRoom}
           contactsByJid={contactsByJid}
@@ -971,7 +710,8 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
             composerHandleRef.current?.focus()
           }}
           fullScreen
-        />,
+        />
+        </RegionErrorBoundary>,
       )}
     </>
   )
@@ -980,12 +720,12 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
 export const RoomMessageList = memo(function RoomMessageList({
   messages,
   identityMessages = messages,
-  loadedMessageCount = messages.length,
+  loadedMessageCount: suppliedLoadedMessageCount,
   messageIngressVersion,
   interiorPlacementVersion = 0,
-  scrollerRef,
-  isAtBottomRef,
+  listHandleRef,
   onLiveEdgeMeasured,
+  peerReadMarkers,
   room,
   unreadCount,
   contactsByJid,
@@ -996,7 +736,8 @@ export const RoomMessageList = memo(function RoomMessageList({
   onReply,
   onEdit,
   lastOutgoingMessageId,
-  lastMessageId,
+  replyDisabled = false,
+  publicReplyDisabled = false,
   typingUsers,
   activeReactionPickerMessageId,
   onReactionPickerChange,
@@ -1031,6 +772,7 @@ export const RoomMessageList = memo(function RoomMessageList({
   highlightTerms,
   currentMatchId,
   lastSentMessageId,
+  onJumpToDate,
   gaps,
   onCatchUpHistory,
   isCatchingUp,
@@ -1040,10 +782,11 @@ export const RoomMessageList = memo(function RoomMessageList({
   loadedMessageCount?: number
   messageIngressVersion?: number
   interiorPlacementVersion?: number
-  scrollerRef: React.RefObject<HTMLElement | null>
-  isAtBottomRef: React.MutableRefObject<boolean>
+  /** Holds the list's command handle; filled in while the list is mounted. */
+  listHandleRef: RefObject<MessageListHandle | null>
   onLiveEdgeMeasured?: (atEdge: boolean) => void
   room: Room
+  peerReadMarkers?: RoomReadMarkers
   // Read fresh off `activeRoom` (NOT `room`/`stableRoom`): the stable room memo
   // deliberately freezes on jid/nickname/joined/occupants/etc and does NOT refresh
   // on unreadCount, so addMessage's count bump would never reach the in-list
@@ -1059,7 +802,8 @@ export const RoomMessageList = memo(function RoomMessageList({
   onReply: (message: RoomMessage) => void
   onEdit: (message: RoomMessage) => void
   lastOutgoingMessageId: string | null
-  lastMessageId: string | null
+  replyDisabled?: boolean
+  publicReplyDisabled?: boolean
   typingUsers: string[]
   activeReactionPickerMessageId: string | null
   onReactionPickerChange: (messageId: string, isOpen: boolean) => void
@@ -1094,16 +838,22 @@ export const RoomMessageList = memo(function RoomMessageList({
   highlightTerms?: string[]
   currentMatchId?: string
   lastSentMessageId?: string | null
+  onJumpToDate?: (date: string) => void
   gaps?: readonly GapInterval[]
   onCatchUpHistory?: (gapStart: number) => void
   isCatchingUp?: boolean
 }) {
+  const loadedMessageCount = suppliedLoadedMessageCount === undefined ? messages.length : suppliedLoadedMessageCount
+  const sharingSnapshot = useCallback(() => peerReadMarkers ? roomReadMarkerPresentation(peerReadMarkers, room.jid) : 'hide', [peerReadMarkers, room.jid])
+  const readMarkerPresentation = useSyncExternalStore(peerReadMarkers?.subscribe ?? noPeerMarkerSubscription, sharingSnapshot)
+  const collectViews = readMarkerPresentation === 'show'
+  useEffect(() => peerReadMarkers?.watchConsent(room.jid), [peerReadMarkers, room.jid])
   const { t } = useTranslation()
   const { formatTime, effectiveTimeFormat } = useTimeFormat()
 
   // Selection-aware, hover-intent toolbar hover state (stable handler identities)
   const { hoveredMessageId, handleMessageHover, handleMessageLeave } =
-    useMessageHoverState({ scrollRef: scrollerRef, resetKey: room.jid })
+    useMessageHoverState({ list: listHandleRef, resetKey: room.jid })
 
   // Set of original poll message IDs that have been closed (a poll-closed message references them).
   // Used to disable the "Close poll" button on already-closed polls. Each row receives a
@@ -1131,7 +881,7 @@ export const RoomMessageList = memo(function RoomMessageList({
   // includes stanza/origin aliases, matching reply resolution elsewhere.
   const messagesById = useMemo(() => createMessageLookup(messages), [messages])
 
-  const mentionColorsRef = useRef<ReadonlyMap<string, string>>(undefined)
+  const [previousMentionColors, setPreviousMentionColors] = useState<ReadonlyMap<string, string>>()
   const identityKey = JSON.stringify([getStorageScopeJid(), room.jid])
   const mentionColors = useMemo(() => {
     let identities = roomMentionIdentities.get(identityKey)
@@ -1140,13 +890,13 @@ export const RoomMessageList = memo(function RoomMessageList({
       roomMentionIdentities.set(identityKey, identities)
     }
     rememberRoomNickIdentities(room, identityMessages, identities)
-    const colors = resolveRoomMentionColors(room, contactsByJid, isDarkMode ?? true, identities, mentionColorsRef.current)
-    mentionColorsRef.current = colors
+    const colors = resolveRoomMentionColors(room, contactsByJid, isDarkMode ?? true, identities, previousMentionColors)
     return colors
-  }, [identityKey, room, identityMessages, contactsByJid, isDarkMode])
-  const knownNicksRef = useRef<ReadonlySet<string>>(new Set())
-  knownNicksRef.current = stableNickSet(mentionColors, knownNicksRef.current)
-  const knownNicks = knownNicksRef.current
+  }, [identityKey, room, identityMessages, contactsByJid, isDarkMode, previousMentionColors])
+  if (mentionColors !== previousMentionColors) setPreviousMentionColors(mentionColors)
+  const [previousKnownNicks, setPreviousKnownNicks] = useState<ReadonlySet<string>>(new Set())
+  const knownNicks = stableNickSet(mentionColors, previousKnownNicks)
+  if (knownNicks !== previousKnownNicks) setPreviousKnownNicks(knownNicks)
 
   // The current user's own occupant record (stable ref across presence churn unless
   // our own role/affiliation changes). Used per-row to compute moderation permission.
@@ -1274,11 +1024,12 @@ export const RoomMessageList = memo(function RoomMessageList({
 
     return (
       <RoomMessageBubbleWrapper
+        peerReadMarkers={readMarkerPresentation === 'hide' ? undefined : peerReadMarkers}
         message={msg}
         rowId={rowId}
         showAvatar={shouldShowAvatar(groupMessages, idx)}
         isGroupEnd={idx === groupMessages.length - 1 || shouldShowAvatar(groupMessages, idx + 1)}
-        ownGroupKey={computeOwnGroupKey(groupMessages, idx)}
+        groupSecurityContext={groupMessages[groupHeaderIndex(groupMessages, idx)].securityContext}
         whisperThread={whisperThreadPosition(groupMessages, idx)}
         roomJid={room.jid}
         myNick={room.nickname}
@@ -1311,7 +1062,7 @@ export const RoomMessageList = memo(function RoomMessageList({
         onReply={onReply}
         onEdit={onEdit}
         isLastOutgoing={rowId === lastOutgoingMessageId}
-        isLastMessage={rowId === lastMessageId}
+        replyDisabled={replyDisabled || membershipPhase !== 'joined' || (publicReplyDisabled && !msg.isPrivate)}
         hideToolbar={activeReactionPickerMessageId !== null && activeReactionPickerMessageId !== rowId}
         onReactionPickerChange={onReactionPickerChange}
         retractMessage={retractMessage}
@@ -1343,52 +1094,60 @@ export const RoomMessageList = memo(function RoomMessageList({
       // scroll state — the @tanstack virtualizer's measurement/offset cache above all — bleeds
       // between rooms. Restoration survives via scrollStateManager (keyed by room jid).
       key={room.jid}
-      messages={messages}
-      messageIngressVersion={messageIngressVersion}
-      interiorPlacementVersion={interiorPlacementVersion}
       conversationId={room.jid}
-      firstNewMessageRow={firstNewMessageRow}
-      firstNewMessageIsProvisional={firstNewMessageIsProvisional}
-      firstNewMessageCount={firstNewMessageCount}
-      readPointerRow={readPointerRow}
-      unreadCount={unreadCount}
-      targetMessageId={targetMessageId}
-      onTargetMessageConsumed={clearTargetMessageId}
-      clearFirstNewMessageId={clearFirstNewMessageId}
-      onMessageSeen={onMessageSeen}
-      scrollerRef={scrollerRef}
-      isAtBottomRef={isAtBottomRef}
-      onLiveEdgeMeasured={onLiveEdgeMeasured}
-      typingUsers={typingUsers}
-      isLoading={isInitialLoading}
-      loadingState={loadingState}
-      emptyState={emptyState}
-      extraContent={extraContent}
-      onScrollToTop={onScrollToTop}
-      onLoadAround={onLoadAround}
-      isLoadingOlder={isLoadingOlder}
-      onLoadNewer={onLoadNewer}
-      windowAtLiveEdge={windowAtLiveEdge}
-      onJumpToLatest={onJumpToLatest}
-      isHistoryComplete={isHistoryComplete}
-      historyUnavailable={historyUnavailable}
+      timeline={{
+        messages,
+        ingressVersion: messageIngressVersion,
+        interiorPlacementVersion,
+        history: {
+          onLoadOlder: onScrollToTop,
+          isLoadingOlder,
+          isComplete: isHistoryComplete,
+          unavailable: historyUnavailable,
+          onLoadAround,
+        },
+        window: { atLiveEdge: windowAtLiveEdge, onLoadNewer, onJumpToLatest, onJumpToDate },
+        gaps: { intervals: gaps, onCatchUp: onCatchUpHistory, isCatchingUp },
+      }}
+      readMarkers={{
+        onFocusedVisibleRows: peerReadMarkers && collectViews ? (rows, isCurrent) => {
+          // The shared observer orders these by their measured bottom edge.
+          // Local read/MDS events and hydration never create viewing evidence.
+          const incoming = rows.filter(row => !row.isOutgoing && !row.isPrivate && !row.systemEvent
+            && !row.securityContext && !row.encryptedPayload && !row.unsupportedEncryption && !row.contentAvailability)
+          const last = incoming.at(-1)
+          if (last) void peerReadMarkers.viewed(room.jid, last, isCurrent).catch(() => {})
+        } : undefined,
+        firstNewRow: firstNewMessageRow,
+        firstNewIsProvisional: firstNewMessageIsProvisional,
+        firstNewCount: firstNewMessageCount,
+        readPointerRow,
+        unreadCount,
+        onSeen: onMessageSeen,
+        onClear: clearFirstNewMessageId,
+        onLiveEdgeMeasured,
+      }}
+      target={{ id: targetMessageId, onConsumed: clearTargetMessageId }}
+      handleRef={listHandleRef}
+      typing={{ users: typingUsers }}
       renderMessage={renderMessage}
       formatMessageForCopy={formatMessageForCopy}
       lastSentMessageId={lastSentMessageId}
-      gaps={gaps}
-      onCatchUpHistory={onCatchUpHistory}
-      isCatchingUp={isCatchingUp}
+      loading={loadingState}
+      emptyState={emptyState}
+      extraContent={extraContent}
     />
   )
 })
 
 interface RoomMessageBubbleWrapperProps {
+  peerReadMarkers?: RoomReadMarkers
   message: RoomMessage
   rowId: string
   showAvatar: boolean
   isGroupEnd: boolean
-  /** Own-message run key (see ownGroupKey); undefined for incoming/solo rows. */
-  ownGroupKey?: string
+  /** Security context of this row's group header (see MessageBubble's groupSecurityContext). */
+  groupSecurityContext?: RoomMessage['securityContext']
   whisperThread: WhisperThreadPosition | null
   // Per-row resolved sender data (resolved in the list layer from cheap Map lookups).
   // `occupant` is the live, reference-stable occupant record (roomStore.addOccupant
@@ -1428,7 +1187,7 @@ interface RoomMessageBubbleWrapperProps {
   onReply: (message: RoomMessage) => void
   onEdit: (message: RoomMessage) => void
   isLastOutgoing: boolean
-  isLastMessage: boolean
+  replyDisabled?: boolean
   hideToolbar?: boolean
   // Receives the row's own id so the parent can pass a STABLE handler (id bound here).
   onReactionPickerChange?: (messageId: string, isOpen: boolean) => void
@@ -1466,11 +1225,12 @@ interface RoomMessageBubbleWrapperProps {
 }
 
 const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
+  peerReadMarkers,
   message,
   rowId,
   showAvatar,
   isGroupEnd,
-  ownGroupKey,
+  groupSecurityContext,
   whisperThread,
   roomJid,
   myNick,
@@ -1502,7 +1262,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
   onReply,
   onEdit,
   isLastOutgoing,
-  isLastMessage,
+  replyDisabled,
   hideToolbar,
   onReactionPickerChange,
   retractMessage,
@@ -1534,17 +1294,56 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
   const [moderateReason, setModerateReason] = useState('')
   const [banAfterModerate, setBanAfterModerate] = useState(false)
 
-  const confirmModeration = () => {
-    const stanzaId = getRoomModerationId(message)
-    if (!canModerateMsg || message.roomJid !== roomJid || !stanzaId || message.isRetracted) return
+  const [moderateError, setModerateError] = useState<string | null>(null)
+  const [moderateBusy, setModerateBusy] = useState(false)
+  // A removal can hide this row (Spam removals are filtered from the list) before the
+  // ban answers; a failure then has no dialog left to show in and goes to a toast.
+  // Re-armed in the effect body so StrictMode's cleanup/re-run keeps it true.
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+  const reportModerateError = (message: string) => {
+    if (mountedRef.current) setModerateError(message)
+    else addToast('error', message)
+  }
+
+  const closeModerateDialog = () => {
     setShowModerateConfirm(false)
-    const reason = moderateReason.trim() || undefined
     setModerateReason('')
-    void moderateMessage(roomJid, stanzaId, reason)
-    if (banAfterModerate && senderBareJidForBan) {
-      void setAffiliation(roomJid, senderBareJidForBan, 'outcast', reason)
-    }
     setBanAfterModerate(false)
+    setModerateError(null)
+  }
+
+  // The ban follows the removal and only if it succeeded: banning for a message
+  // that could not be removed would punish the sender with nothing taken down.
+  // The dialog stays open on failure so the error is read where it was caused.
+  const confirmModeration = async () => {
+    const stanzaId = getRoomModerationId(message)
+    if (moderateBusy || !canModerateMsg || message.roomJid !== roomJid || !stanzaId || message.isRetracted) return
+    const reason = moderateReason.trim() || undefined
+    setModerateBusy(true)
+    setModerateError(null)
+    try {
+      try {
+        await moderateMessage(roomJid, stanzaId, reason)
+      } catch {
+        reportModerateError(t('chat.failedToDeleteMessage'))
+        return
+      }
+      if (banAfterModerate && senderBareJidForBan) {
+        try {
+          await setAffiliation(roomJid, senderBareJidForBan, 'outcast', reason)
+        } catch {
+          reportModerateError(t('rooms.banError'))
+          return
+        }
+      }
+      if (mountedRef.current) closeModerateDialog()
+    } finally {
+      if (mountedRef.current) setModerateBusy(false)
+    }
   }
 
   // Delete own message confirmation state
@@ -1619,7 +1418,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
     (originalMsg, fallbackId) => {
       if (originalMsg) return originalMsg.nick
       // For rooms, fallbackId is the full JID like room@server/nick - extract nick
-      return fallbackId ? fallbackId.split('/').pop() || 'Unknown' : 'Unknown'
+      return fallbackId?.split('/').pop() || t('contacts.unknown')
     },
     (originalMsg, fallbackId, dark) => {
       // Own messages: use the dedicated AA-safe self color
@@ -1638,6 +1437,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
     // Reply-target avatar resolved to primitives in the list layer (resolveReplyAvatar)
     // and passed in — so this callback reads no `room` and the row memo stays bail-able.
     () => ({ avatarUrl: replyAvatarUrl, avatarIdentifier: replyAvatarIdentifier ?? 'unknown' }),
+    t,
     isDarkMode
   )
 
@@ -1650,6 +1450,10 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
   // Build nick extras (affiliation badge and XEP-0317 hats)
   // Note: individual tooltips removed - all info is now in the unified avatar/name tooltip
   // Show affiliation (owner/admin) rather than role, consistent with the member list
+  const readMarkerBadge = useMemo(() => peerReadMarkers && !message.isPrivate
+    ? <RoomReadBadge markers={peerReadMarkers} roomJid={roomJid} row={{ id: message.id, occupantId: message.occupantId, stanzaId: message.stanzaId }} /> : undefined,
+  [peerReadMarkers, roomJid, message.id, message.occupantId, message.stanzaId, message.isPrivate])
+
   const nickExtras = (
     <>
       {occupant && occupant.affiliation === 'owner' && (
@@ -1722,13 +1526,13 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
         message={message}
         showAvatar={showAvatar}
         isGroupEnd={isGroupEnd}
-        ownGroupKey={ownGroupKey}
+        groupSecurityContext={groupSecurityContext}
         isSelected={isSelected}
         hasKeyboardSelection={hasKeyboardSelection}
         showToolbarForSelection={showToolbarForSelection}
         hideToolbar={hideToolbar}
         isLastOutgoing={isLastOutgoing}
-        isLastMessage={isLastMessage}
+        replyDisabled={replyDisabled}
         isDarkMode={isDarkMode}
         isHovered={isHovered}
         onMouseEnter={() => onMouseEnter?.(rowId)}
@@ -1745,6 +1549,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
         senderAffiliation={senderAffiliation}
         senderOccupantJid={`${roomJid}/${message.nick}`}
         nickExtras={nickExtras}
+        readMarkerBadge={readMarkerBadge}
         myReactions={myReactions}
         onReaction={supportsReactions ? handleReaction : undefined}
         getReactorName={getReactorName}
@@ -1763,6 +1568,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
         }}
         onMediaLoad={onMediaLoad}
         replyContext={replyContext}
+        roomQuotePending={message.replyTo && !message.isRetracted ? replyTarget === null : undefined}
         mentions={message.mentions}
         nickname={myNick}
         knownNicks={knownNicks}
@@ -1783,6 +1589,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
         isCurrentMatch={isCurrentMatch}
       />
 
+
       {/* Delete own message confirmation dialog */}
       {showDeleteConfirm && (
         <ConfirmDialog
@@ -1801,11 +1608,9 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
       {/* Moderation confirmation dialog */}
       {showModerateConfirm && (
         <ModalOverlay
-          onClose={() => {
-            setShowModerateConfirm(false)
-            setModerateReason('')
-            setBanAfterModerate(false)
-          }}
+          onClose={closeModerateDialog}
+          dismissable={!moderateBusy}
+          onEscape={moderateBusy ? () => {} : undefined}
           panelClassName="p-4"
         >
           {({ close }) => (
@@ -1815,11 +1620,10 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
             {onModerateSender && message.occupantId && getRoomModerationId(message) && (
               <button
                 type="button"
+                disabled={moderateBusy}
                 className="w-full px-3 py-2 mb-3 rounded-lg border border-fluux-brand text-fluux-brand text-sm text-start [overflow-wrap:anywhere] hover:bg-fluux-selection transition-colors"
                 onClick={() => {
-                  setShowModerateConfirm(false)
-                  setModerateReason('')
-                  setBanAfterModerate(false)
+                  closeModerateDialog()
                   onModerateSender(message, moderateReason.trim() || undefined)
                 }}
               >
@@ -1835,10 +1639,10 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
                   value={moderateReason}
                   onChange={(e) => setModerateReason(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') confirmModeration()
+                    if (e.key === 'Enter') void confirmModeration()
                   }}
                   placeholder={t('chat.moderateReasonPlaceholder')}
-                  className="w-full px-3 py-2 text-sm bg-fluux-bg border border-fluux-border rounded-lg text-fluux-text placeholder:text-fluux-muted focus:border-fluux-brand"
+                  className="w-full px-3 py-2 text-sm bg-fluux-bg border border-fluux-border rounded-lg text-fluux-text placeholder:text-fluux-muted"
                   autoFocus
                 />
               </div>
@@ -1849,23 +1653,27 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
                   type="checkbox"
                   checked={banAfterModerate}
                   onChange={(e) => setBanAfterModerate(e.target.checked)}
-                  className="size-4 rounded border-fluux-border text-fluux-brand focus:ring-fluux-brand/50"
+                  className="size-4 rounded border-fluux-border text-fluux-brand"
                 />
                 <span className="text-sm text-fluux-text">{t('chat.moderateAndBan')}</span>
               </label>
+            )}
+            {moderateError && (
+              <p role="alert" className="mb-3 text-sm text-fluux-red">{moderateError}</p>
             )}
             <div className="flex gap-2 justify-end">
               <button
                 type="button"
                 onClick={close}
+                disabled={moderateBusy}
                 className="px-4 py-2 text-sm text-fluux-text bg-fluux-hover hover:bg-fluux-active rounded-lg transition-colors"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="button"
-                onClick={confirmModeration}
-                disabled={!canModerateMsg || !getRoomModerationId(message) || message.isRetracted}
+                onClick={() => void confirmModeration()}
+                disabled={moderateBusy || !canModerateMsg || !getRoomModerationId(message) || message.isRetracted}
                 className="px-4 py-2 text-sm text-white bg-fluux-red hover:bg-[color-mix(in_srgb,var(--fluux-status-error),black_10%)] rounded-lg transition-colors"
               >
                 {t('chat.moderateMessage')}
@@ -1884,9 +1692,10 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
 })
 
 interface RoomMessageInputProps {
+  onRegisterDraftResume?: RegisterDraftResume
   roomJid: string
   textareaRef?: React.RefObject<ComposerInputElement | null>
-  sendMessage: (roomJid: string, body: string, options?: { replyTo?: { id: string; to: string; fallback?: { author: string; body: string } }; references?: MentionReference[]; attachment?: FileAttachment }) => Promise<string>
+  sendMessage: (roomJid: string, body: string, options?: { replyTo?: { message: QuotedMessage }; references?: MentionReference[]; attachment?: FileAttachment }) => Promise<string>
   sendCorrection: (roomJid: string, messageId: string, newBody: string, attachment?: FileAttachment) => Promise<void>
   retractMessage: (roomJid: string, messageId: string) => Promise<void>
   sendChatState: (roomJid: string, state: ChatStateNotification) => Promise<void>
@@ -1916,7 +1725,17 @@ interface RoomMessageInputProps {
   isDarkMode?: boolean
 }
 
-export const RoomMessageInput = memo(function RoomMessageInput({
+export const RoomMessageInput = memo(function RoomMessageInput(props: RoomMessageInputProps & { ref?: React.Ref<MessageComposerHandle> }) {
+  // Public and private editors cannot share a buffer or a late failed-send recovery owner.
+  const recipient = props.whisperTarget
+  const identity = JSON.stringify([props.roomJid, recipient
+    ? recipient.occupantId ? ['occupant-id', recipient.occupantId] : ['nickname', recipient.nick]
+    : ['public']])
+  return <RoomMessageInputContent key={identity} {...props} />
+})
+
+const RoomMessageInputContent = memo(function RoomMessageInputContent({
+  onRegisterDraftResume,
   roomJid,
   textareaRef,
   sendMessage,
@@ -1982,6 +1801,18 @@ export const RoomMessageInput = memo(function RoomMessageInput({
   const occupants = roomStore.getState().getRoom(roomJid)?.occupants ?? EMPTY_OCCUPANTS
   // Draft actions are stable function refs — read non-reactively from the store.
   const { setDraft, getDraft, clearDraft, clearFirstNewMessageId } = roomStore.getState()
+  const ordinaryDraftOrigin = useRef({ account: getStorageScopeJid(), text: getDraft(roomJid), confirmed: !!roomStore.getState().ordinaryDrafts?.has(roomJid) })
+  const getOrdinaryDraft = useCallback((jid: string, text: string) => {
+    const origin = ordinaryDraftOrigin.current
+    if (origin.account === getStorageScopeJid() && origin.text === text) return origin.confirmed
+    const state = roomStore.getState()
+    return state.getDraft(jid) === text && state.ordinaryDrafts?.has(jid) === true
+  }, [])
+  const markPublicEdit = (text: string) => {
+    if (!whisperTarget && editingMessage?.roomJid !== roomJid) {
+      ordinaryDraftOrigin.current = { account: getStorageScopeJid(), text, confirmed: true }
+    }
+  }
   const addToast = useToastStore((s) => s.addToast)
   const [showPollCreator, setShowPollCreator] = useState(false)
 
@@ -2014,6 +1845,9 @@ export const RoomMessageInput = memo(function RoomMessageInput({
 
   // Mention state
   const [cursorPosition, setCursorPosition] = useState(0)
+  // Only an editor edit opens mentions. Bind its caret to that exact text so a
+  // restored/prefilled draft or a later selection report cannot become a query.
+  const [mentionInput, setMentionInput] = useState<{ text: string; position: number } | null>(null)
   const composerRef = useRef<MessageComposerHandle>(null)
 
   // Forward ref to parent for focus after staging attachment
@@ -2034,30 +1868,60 @@ export const RoomMessageInput = memo(function RoomMessageInput({
     restore: (text: string, references: MentionReference[]) => void
   }>({ references: [], restore: () => {} })
 
+  // A reopened room has no private recipient; its private buffer has no durable draft operations.
+  const whisperDraftOperations = useMemo(() => ({
+    owner: {},
+    getDraft: (_roomJid: string) => '',
+    setDraft: (_roomJid: string, _text: string) => {},
+    clearDraft: (_roomJid: string) => {},
+  }), [])
+
   // The current mounted room owns both recovered text and its mention metadata.
-  const [text, setText, consumeDraft, discardDraft] = useConversationDraft({
+  const [text, setText, consumeDraft, discardDraft, restoreMessageDraft] = useConversationDraft({
     conversationId: roomJid,
-    draftOperations: { owner: roomStore, getDraft, setDraft, clearDraft },
+    draftOperations: whisperTarget ? whisperDraftOperations : { owner: roomStore, getDraft, setDraft, clearDraft, getOrdinary: getOrdinaryDraft },
     composerRef,
     onDraftRestored: handleDraftRestored,
     editingConversationId: editingMessage?.roomJid,
     getReferences: () => mentionRecovery.current.references,
-    onDraftRecovered: (text, references) => mentionRecovery.current.restore(text, references),
+    onDraftRecovered: (text, references, ordinary) => {
+      ordinaryDraftOrigin.current = { account: getStorageScopeJid(), text, confirmed: ordinary === true }
+      mentionRecovery.current.restore(text, references)
+    },
   })
+
+  // External writes (including Send clearing the box) end the typing session.
+  // Merely hiding a mismatched snapshot would revive it if recovery or editing
+  // later restored the same text.
+  if (mentionInput && mentionInput.text !== text) setMentionInput(null)
 
   const { references, setReferences, handleEditorEdit, handleValueChange, insertMention, restoreReferences } = useMentionReferences(setText)
   mentionRecovery.current = { references, restore: restoreReferences }
   clearReferencesRef.current = () => setReferences([])
 
-  // Exit whisper mode AND discard the typed text. The composer draft is keyed only
-  // by room JID, so a private whisper draft would otherwise survive into the public
-  // composer and could be sent to the whole room. Discarding upholds the invariant:
-  // private text is never converted into a public message (XEP-0045 §7.5).
+  // Private text and files must never change audience when this editor exits (XEP-0045 §7.5).
   const handleClearWhisper = () => {
     whisperDraftGeneration.current += 1
     discardDraft()
+    onRemovePendingAttachment?.()
     onClearWhisper?.()
   }
+
+  useDraftResumeTarget(onRegisterDraftResume, 'room', roomJid,
+    whisperTarget ? 'whisper' : editingMessage?.roomJid === roomJid ? 'edit' : null,
+    whisperTarget ?? (editingMessage?.roomJid === roomJid ? editingMessage : null),
+    () => {
+      if (whisperTarget) {
+        const state = roomStore.getState()
+        if (!state.ordinaryDrafts?.has(roomJid) || !state.getDraft(roomJid).trim()) return false
+        handleClearWhisper()
+        onCancelEdit()
+        return true
+      }
+      if (!restoreMessageDraft()) return false
+      onCancelEdit()
+      return true
+    }, !!pendingAttachment)
 
   // Slash commands (XEP-0045 moderation/subject/invite shortcuts, plus app-level
   // easter eggs). The context composes the room action hooks and the roomUiStore
@@ -2074,13 +1938,10 @@ export const RoomMessageInput = memo(function RoomMessageInput({
     occupants,
     currentSubject: entity?.subject,
     onOpenHelp: () => setHelpOpen(true),
-    sendEasterEgg: (jid, _kind, animation) => { void sendEasterEgg(jid, animation) },
+    sendEasterEgg,
   })
   const { resolveInput, classifyInput } = useSlashCommands(commandContext)
   const commandMenu = useCommandMenu(text, cursorPosition, 'room', commandSelf)
-
-  // Type-to-focus: auto-focus composer when user starts typing anywhere
-  useTypeToFocus(composerRef)
 
   // Collect mention-candidate nicks (occupants + history authors + affiliated
   // members). Read NON-reactively from the store on each render: subscribing to
@@ -2101,17 +1962,19 @@ export const RoomMessageInput = memo(function RoomMessageInput({
   // Mention autocomplete hook
   const { state: mentionState, selectMatch, moveSelection, dismiss } = useMentionAutocomplete(
     text,
-    cursorPosition,
+    mentionInput?.text === text ? mentionInput.position : null,
     occupants,
     roomNickname,
     roomJid,
-    messageNicks
+    messageNicks,
+    references
   )
   const mentionListboxId = `${useId()}-mention-autocomplete`
 
   // Handle mention selection
   const handleMentionSelect = (index: number) => {
     const { newText, newCursorPosition, reference } = selectMatch(index)
+    markPublicEdit(newText)
     insertMention(newText, reference)
     // Restores focus, drops the caret after the mention rather than at the end
     // of the message, and reports the new position back for the next lookup.
@@ -2140,7 +2003,7 @@ export const RoomMessageInput = memo(function RoomMessageInput({
   const editInfo: EditInfo | null = editingMessage?.roomJid === roomJid
     ? {
         id: editingMessage.id,
-        body: editingMessage.body,
+        ...editableForward(editingMessage),
         attachment: editingMessage.attachment,
       }
     : null
@@ -2258,17 +2121,12 @@ export const RoomMessageInput = memo(function RoomMessageInput({
     if (getStorageScopeJid() !== sendingAccount) return false
     const sendReply = replyingTo ? await resolveRoomMessageSnapshot(replyingTo) : undefined
     const sendReplyIsSpam = !!sendReply && isSpamModerated(sendReply)
-    // Include reply info if replying to a message
-    // SDK resolves stanzaId vs id for the protocol reference (XEP-0461)
-    let replyTo: { id: string; stanzaId?: string; to: string; fallback?: { author: string; body: string } } | undefined
-    if (sendReply && !sendReplyIsSpam) {
-      replyTo = {
-        id: sendReply.id,
-        stanzaId: sendReply.stanzaId,
-        to: sendReply.from,
-        fallback: { author: sendReply.nick, body: replyingTo!.body }
-      }
-    }
+    // The quoted text and its protection stay those of the row that was replied to: a later
+    // cleartext revision must not unmark older protected text. The stored row supplies the reference.
+    const replyTo = sendReply && !sendReplyIsSpam
+      ? { message: { ...replyingTo!, id: sendReply.id, stanzaId: sendReply.stanzaId, from: sendReply.from,
+          isPrivate: replyingTo!.isPrivate === true } }
+      : undefined
 
     // The body is the file URL if no text was entered, otherwise the user's text
     const body = sendText || attachment?.url || ''
@@ -2319,10 +2177,21 @@ export const RoomMessageInput = memo(function RoomMessageInput({
     <MentionAutocompleteMenu
       id={mentionListboxId}
       matches={mentionState.matches}
+      totalMatches={mentionState.totalMatches}
       selectedIndex={mentionState.selectedIndex}
+      navSerial={mentionState.navSerial}
       onSelect={handleMentionSelect}
     />
   ) : null
+
+  const handleCommandSelect = (index: number) => {
+    const command = commandMenu.state.matches[index]
+    if (!command) return
+    const value = `/${command.name} `
+    markPublicEdit(value)
+    setText(value)
+    commandMenu.dismiss()
+  }
 
   // Popovers rendered above the composer, in priority order: help panel, then
   // command completion menu, then the mention dropdown.
@@ -2332,13 +2201,8 @@ export const RoomMessageInput = memo(function RoomMessageInput({
     <CommandMenu
       matches={commandMenu.state.matches}
       selectedIndex={commandMenu.state.selectedIndex}
-      onSelect={(idx) => {
-        const cmd = commandMenu.state.matches[idx]
-        if (cmd) {
-          setText(`/${cmd.name} `)
-          commandMenu.dismiss()
-        }
-      }}
+      navSerial={commandMenu.state.navSerial}
+      onSelect={handleCommandSelect}
       onDismiss={commandMenu.dismiss}
     />
   ) : (
@@ -2391,11 +2255,7 @@ export const RoomMessageInput = memo(function RoomMessageInput({
         }
         if (enterSelectsSuggestion || e.key === 'Tab') {
           e.preventDefault()
-          const cmd = commandMenu.state.matches[commandMenu.state.selectedIndex]
-          if (cmd) {
-            setText(`/${cmd.name} `)
-            commandMenu.dismiss()
-          }
+          handleCommandSelect(commandMenu.state.selectedIndex)
           return
         }
         if (e.key === 'Escape') {
@@ -2442,9 +2302,24 @@ export const RoomMessageInput = memo(function RoomMessageInput({
         placeholder={placeholder}
         ariaProps={inputAriaProps}
         mergedRef={mergedRef}
-        onEdit={handleEditorEdit}
-        onChange={onChange}
-        onSelect={onSelect ?? noopSelect}
+        onEdit={(text, references) => {
+          markPublicEdit(text)
+          handleEditorEdit(text, references)
+        }}
+        onChange={(e) => {
+          setMentionInput({ text: e.target.value, position: e.target.selectionStart })
+          onChange(e)
+        }}
+        onSelect={(e) => {
+          const { value: selectedText, selectionStart: position, selectionEnd } = e.currentTarget
+          // A duplicate report for the edit's own collapsed caret is not a new move.
+          setMentionInput(previous =>
+            previous?.text === selectedText && previous.position === position && position === selectionEnd
+              ? previous
+              : null
+          )
+          onSelect?.(e)
+        }}
         onKeyDown={handleKeyDown}
         onPaste={onPaste}
       />
@@ -2455,6 +2330,7 @@ export const RoomMessageInput = memo(function RoomMessageInput({
     <div
       onKeyDownCapture={(e) => {
         if (whisperTarget && e.key === 'Escape' && !attachmentWarning) {
+          e.preventDefault()
           e.stopPropagation()
           handleClearWhisper()
         }
@@ -2505,6 +2381,7 @@ export const RoomMessageInput = memo(function RoomMessageInput({
         />
       )}
       <MessageComposer
+        onExplicitTextEdit={markPublicEdit}
         ref={composerRef}
         textareaRef={textareaRef}
         placeholder={whisperTarget ? t('rooms.whisperPlaceholder', { nick: whisperTarget.nick }) : t('chat.messageRoom', { name: roomName })}
@@ -2521,7 +2398,6 @@ export const RoomMessageInput = memo(function RoomMessageInput({
           return consumeDraft(() => !whisperTarget || whisperDraftGeneration.current === privateGeneration)
         }}
         onSend={(sendText) => trackSend(handleSend(sendText))}
-        onSendEasterEgg={(animation) => sendEasterEgg(roomJid, animation)}
         onCreatePoll={() => setShowPollCreator(true)}
         onSendTypingState={handleTypingState}
         typingNotificationsEnabled={shouldSendTypingNotifications}
@@ -2531,6 +2407,7 @@ export const RoomMessageInput = memo(function RoomMessageInput({
         resolveInput={resolveInput}
         classifyInput={classifyInput}
         commandsEnabled={!whisperTarget}
+        privateDraft={whisperTarget !== null}
         value={text}
         onValueChange={handleValueChange}
         onSelectionChange={setCursorPosition}
@@ -2609,5 +2486,3 @@ function RoomJoinPrompt({
     </div>
   )
 }
-
-const noopSelect = () => {}

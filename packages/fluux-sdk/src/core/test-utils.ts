@@ -31,6 +31,9 @@ type MockifyFunctions<T> = {
 // Type for mock store bindings - all functions are Vitest Mocks
 export type MockStoreBindings = {
   [K in keyof StoreBindings]: MockifyFunctions<StoreBindings[K]>
+} & {
+  // Some integration fixtures also pass this bundle to the concrete event bindings.
+  roster: Pick<MockStoreRefs['roster'], 'queuePresence' | 'queuePresenceRemoval' | 'queueAvatar' | 'flushPresence'>
 }
 
 /**
@@ -57,8 +60,11 @@ export const createMockRoom = (jid: string, overrides: Partial<Room> = {}): Room
   isQuickChat: overrides.isQuickChat,
   autojoin: overrides.autojoin,
   password: overrides.password,
+  bookmarkExtensions: overrides.bookmarkExtensions,
   notifyAll: overrides.notifyAll,
   notifyAllPersistent: overrides.notifyAllPersistent,
+  notifyOff: overrides.notifyOff,
+  notifyOffPersistent: overrides.notifyOffPersistent,
 })
 
 /**
@@ -102,6 +108,8 @@ export interface MockXmppClient {
   removeAllListeners: Mock<() => void>
   /** Deliver an internal event, queueing lifecycle events until a handler registers. */
   _emit: (event: string, ...args: unknown[]) => void
+  /** Receive a stanza from the server; `answer` gets what iqCallee replies to an IQ get or set. */
+  _receive: (stanza: any, answer?: (reply: any) => void) => void
   /** Deliver a stream-management event, queueing it until a handler registers. */
   _emitSM: (event: string, ...args: unknown[]) => void
   _hasHandlers: (event: string) => boolean
@@ -348,6 +356,13 @@ export const createMockXmppClient = (): MockXmppClient => {
       if (!pendingSmEvents[event]) pendingSmEvents[event] = []
       pendingSmEvents[event].push(args)
     },
+    // xmpp.js hands every incoming element to its IQ middleware, where iqCallee answers a
+    // get or set, and then emits it as a 'stanza' as well (connection's _onElement).
+    _receive(stanza: any, answer: (reply: any) => void = () => {}) {
+      const isQuery = stanza.name === 'iq' && (stanza.attrs?.type === 'get' || stanza.attrs?.type === 'set')
+      if (isQuery) this.iqCallee._processIQ(stanza, answer)
+      this._emit('stanza', stanza)
+    },
     // Test helper: check if any handlers are registered for an event
     _hasHandlers: (event: string) => !!(handlers[event]?.length),
     _handlers: handlers,
@@ -567,13 +582,10 @@ export const createIQHandlerTester = (mockClient: ReturnType<typeof createMockXm
         })
       }
 
-      // Process through iqCallee simulation
-      mockClient.iqCallee._processIQ(testStanza, collectResponse)
-
-      // Also check if our stanza handler would send additional responses
-      // by tracking send() calls
+      // iqCallee's answer reaches collectResponse; an IQ the stanza listeners send()
+      // themselves is another reply to the same request.
       const sendCallsBefore = mockClient.send.mock.calls.length
-      mockClient._emit('stanza', testStanza)
+      mockClient._receive(testStanza, collectResponse)
       const sendCallsAfter = mockClient.send.mock.calls.length
 
       // Add any direct send() calls as responses
@@ -742,6 +754,10 @@ export const createMockStores = (): MockStoreBindings => ({
   },
   roster: {
     ...mockMethods(rosterBindingMethodKeys),
+    queuePresence: vi.fn(),
+    queuePresenceRemoval: vi.fn(),
+    queueAvatar: vi.fn(),
+    flushPresence: vi.fn(),
     hasContact: vi.fn().mockReturnValue(true), // Default to true so messages are processed normally
     getContact: vi.fn().mockReturnValue(undefined),
     getOfflineContacts: vi.fn().mockReturnValue([]),
@@ -873,6 +889,7 @@ export interface MockXMPPClientForHooks {
     setBookmark: Mock
     removeBookmark: Mock
     setRoomNotifyAll: Mock
+    setRoomNotifyLevel: Mock
     createQuickChat: Mock
     sendMediatedInvitation: Mock
     sendMediatedInvitations: Mock
@@ -974,6 +991,7 @@ export const createMockXMPPClientForHooks = (): MockXMPPClientForHooks => ({
     setBookmark: vi.fn(),
     removeBookmark: vi.fn(),
     setRoomNotifyAll: vi.fn(),
+    setRoomNotifyLevel: vi.fn(),
     createQuickChat: vi.fn(),
     sendMediatedInvitation: vi.fn(),
     sendMediatedInvitations: vi.fn(),
@@ -1139,6 +1157,7 @@ export const createMockStoreRefs = (): MockStoreRefs => ({
     setTyping: vi.fn(),
     updateReactions: vi.fn(),
     updateMessage: vi.fn(),
+    markUnconfirmedDelivery: vi.fn().mockResolvedValue(true),
     triggerAnimation: vi.fn(),
     applyRemoteDisplayed: vi.fn(),
     clearConversationGapAnchor: vi.fn(),
@@ -1149,6 +1168,10 @@ export const createMockStoreRefs = (): MockStoreRefs => ({
     removeContact: vi.fn(),
     updatePresence: vi.fn(),
     removePresence: vi.fn(),
+    queuePresence: vi.fn(),
+    queuePresenceRemoval: vi.fn(),
+    queueAvatar: vi.fn(),
+    flushPresence: vi.fn(),
     setPresenceError: vi.fn(),
     updateAvatar: vi.fn(),
     getContact: vi.fn().mockReturnValue(undefined),

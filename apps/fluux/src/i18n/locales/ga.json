@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "{{shown}} as {{total}} á dtaispeáint. Clóscríobh tuilleadh chun an cuardach a chúngú",
         "cancel": "Cealaigh",
         "save": "Sábháil",
         "saving": "Ag sábháil...",
@@ -22,6 +23,29 @@
         "dismiss": "Diúltaigh"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Cuir isteach an méarlorg SHA-256 a fuair tú ó riarthóir an fhreastalaí, ní an ceann a thaispeántar anseo.",
+            "administratorFingerprint": "Méarlorg ó riarthóir an fhreastalaí",
+            "review": "Athbhreithnigh an deimhniú",
+            "intro": "Níorbh fhéidir le Fluux a sheiceáil cé a d'eisigh an deimhniú seo. Má thug riarthóir do fhreastalaí a mhéarlorg SHA-256 duit, is féidir leat é a sheiceáil thíos. Ní sheoltar do phasfhocal ach amháin tar éis duit muinín a chur sa deimhniú agus an nasc a sheiceáil.",
+            "account": "Cuntas",
+            "domain": "Freastalaí",
+            "address": "Seoladh",
+            "validity": "Bailí ó {{from}} go {{to}}",
+            "fingerprint": "Méarlorg SHA-256",
+            "paste": "Méarlorg ó riarthóir do fhreastalaí (roghnach)",
+            "risk": "Má fhágann tú seo folamh, cuireann tú muinín sa deimhniú a thaispeántar gan é a sheiceáil. D'fhéadfadh aon duine atá in ann an nasc seo a idircheapadh deimhniú difriúil a chur i láthair.",
+            "mismatch": "Ní hionann an méarlorg.",
+            "trust": "Cuir muinín ann agus bain triail eile as",
+            "cancel": "Cealaigh",
+            "changedTitle": "Athraíodh an deimhniú",
+            "trusted": "Deimhniú ar chuir tú muinín ann",
+            "sent": "Deimhniú a sheol an freastalaí",
+            "forget": "Déan dearmad ar an deimhniú",
+            "forgotten": "Rinneadh dearmad ar an deimhniú. Úsáidfidh an chéad logáil isteach eile na seiceálacha deimhnithe is gnách.",
+            "notReviewable": "Tá an deimhniú seo imithe in éag nó eisíodh é d'ainm eile, mar sin ní féidir muinín a chur ann.",
+            "failed": "Níorbh fhéidir an chéim seo a chur i gcrích: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Ceangail le do fhreastalaí XMPP",
         "jidLabel": "JID (Aitheantas Jabber)",
@@ -58,7 +82,8 @@
                 "expired": "Tá deimhniú an fhreastalaí imithe in éag. Déan teagmháil le riarachán an fhreastalaí. Má tá an seoladh mícheart, cuir an réimse freastalaí in eagar thíos.",
                 "nameMismatch": "Eisíodh deimhniú an fhreastalaí d'ainm óstaigh difriúil. Seiceáil seoladh an fhreastalaí thíos nó déan teagmháil le riarachán an fhreastalaí.",
                 "untrusted": "Tá deimhniú an fhreastalaí féin-shínithe nó eisíodh é ag údarás anaithnid, mar sin ní féidir muinín a chur ann. Seiceáil seoladh an fhreastalaí nó déan teagmháil le riarachán an fhreastalaí.",
-                "generic": "Níorbh fhéidir deimhniú slándála an fhreastalaí a fhíorú. Seiceáil seoladh an fhreastalaí thíos nó déan teagmháil le riarachán an fhreastalaí."
+                "generic": "Níorbh fhéidir deimhniú slándála an fhreastalaí a fhíorú. Seiceáil seoladh an fhreastalaí thíos nó déan teagmháil le riarachán an fhreastalaí.",
+                "changed": "Sheol an freastalaí deimhniú difriúil leis an gceann ar chuir tú muinín ann don chuntas seo, mar sin stopadh an logáil isteach. Seiceáil le riarthóir an fhreastalaí sula gcuireann tú muinín sa cheann nua."
             }
         },
         "advancedMode": "Mód ardleibhéil"
@@ -77,7 +102,8 @@
         "viewProfile": "Féach ar phróifíl",
         "resizeHint": "Tarraing chun méid a athrú, cliceáil faoi dhó chun athshocrú",
         "dismiss": "Díbir",
-        "search": "Cuardach"
+        "search": "Cuardach",
+        "saved": "Sábháilte"
     },
     "newMessage": {
         "title": "Teachtaireacht nua",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Cad atá ag tarlú?",
         "active": "Gníomhach",
         "activeNow": "Gníomhach anois",
-        "idle": "Díomhaoin",
+        "idleMinutes": "Díomhaoin {{count}} nóim",
+        "idleHours": "Díomhaoin {{count}}u",
+        "idleDays": "Díomhaoin {{count}}l",
         "lastSeen": "Feicthe go deireanach {{time}}",
         "justNow": "díreach anois",
         "minutesAgo": "{{count}} nóim ó shin",
@@ -131,6 +159,7 @@
         "deleteConfirmMessage": "Scriosfar stair na dteachtaireachtaí go buan.",
         "draft": "Dréacht",
         "messageRequestPreview": "Iarratas teachtaireachta",
+        "messageRequestCapNotice": "Ag taispeáint na {{limit}} teachtaireacht is nuaí. Aistrítear an chuid eile go dtí an comhrá nuair a ghlacann tú leis.",
         "messageRequestsHeading": "Iarratais teachtaireachtaí"
     },
     "contacts": {
@@ -142,6 +171,7 @@
         "rename": "Athainmnigh",
         "removeContact": "Bain teagmháil",
         "removeFromRoster": "Bain ó mo theagmhálacha",
+        "removeFromSelection": "Bain {{name}} den roghnúchán",
         "addContact": "Cuir Teagmháil Leis",
         "renameContact": "Athainmnigh Teagmháil",
         "displayName": "Ainm Taispeána",
@@ -160,6 +190,7 @@
         "contact": "Teagmháil",
         "startConversation": "Tosaigh Comhrá",
         "addToContacts": "Cuir le Teagmhálaithe",
+        "copyAddress": "Cóipeáil seoladh",
         "connectedDevices": "Gléasanna Ceangailte",
         "about": "Maidir le",
         "groups": "Grúpaí",
@@ -172,7 +203,7 @@
         "manage": "Bainistigh",
         "searchContacts": "Cuardaigh teagmhálacha...",
         "addMoreContacts": "Cuir níos mó teagmhálacha leis...",
-        "keyboardHint": "Tab/↑↓ le nascleanúint, Enter le roghnú",
+        "keyboardHint": "Tab/↑↓ le nascleanúint, Enter le roghnú, Esc le dúnadh",
         "noContactsFound": "Níor aimsíodh teagmhálacha",
         "pressEnterToAdd": "Brúigh Enter le cur leis",
         "blockUser": "Cuir bac ar úsáideoir",
@@ -201,7 +232,38 @@
             "glanceEncrypted": "Criptithe, gan fíorú",
             "glanceNotEncrypted": "Gan criptiú",
             "glanceDisabled": "Criptiú as",
-            "glanceLocked": "Criptithe, faoi ghlas"
+            "glanceLocked": "Criptithe, faoi ghlas",
+            "methodInUse": "In úsáid",
+            "receivesMessages": "Faigheann sé do theachtaireachtaí",
+            "receivesNoMessages": "Ní fhaigheann sé do theachtaireachtaí",
+            "wouldReceiveMessages": "Gheobhadh sé leis an modh seo",
+            "listErrorTitle": "Níorbh fhéidir na heochracha a luchtú",
+            "listErrorDescription": "Níorbh fhéidir eochracha an teagmhálaí seo a léamh. Bain triail eile as.",
+            "tryAgain": "Bain triail eile as",
+            "needsDecisionTitle": "Ag fanacht le do chinneadh",
+            "needsDecisionDescription": "Ní féidir teachtaireachtaí chuig an teagmhálaí seo a chriptiú go dtí go gcinneann tú faoi eochair.",
+            "trustPendingTitle": "Ag fanacht le do chinntí muiníne roimhe seo",
+            "trustPendingDescription": "Ní féidir teachtaireachtaí chuig an teagmhálaí seo a chriptiú go dtí go mbíonn do chinntí muiníne ó leagan níos luaithe nó ó do ghléasanna eile ag an ngléas seo. Déantar iarracht arís go huathoibríoch.",
+            "distrustedTitle": "Gan eochair iontaofa",
+            "distrustedDescription": "Ní féidir teachtaireachtaí a sheoladh chuig an teagmhálaí seo go dtí go mbíonn iontaoibh agat as ceann dá eochracha.",
+            "receivesWhenUnlocked": "Gheobhaidh sé do theachtaireachtaí tar éis duit díghlasáil",
+            "keyTrust": {
+                "verified": "Fíoraithe",
+                "introduced": "Tugtha isteach",
+                "tofu": "Iontaofa, gan fíorú",
+                "unknown": "Ag fanacht le do chinneadh",
+                "untrusted": "Neamhiontaofa"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "ag fanacht le do chinneadh",
+                "distrusted": "níl muinín agat as",
+                "no-key": "níl an teagmhálaí á fhoilsiú a thuilleadh",
+                "invalid-key": "teastas neamhbhailí",
+                "over-limit": "an iomarca feistí, scipeáiltear an ceann seo",
+                "trust-pending": "ag fanacht ar do chinntí muiníne ó leagan níos luaithe nó ó do ghléasanna eile"
+            },
+            "trustButton": "Iontaoibh a bheith agat as an eochair seo",
+            "distrustButton": "Gan iontaoibh a bheith agat as an eochair seo"
         },
         "actionsMenu": "Tuilleadh gníomhartha",
         "requestsHeading": "Iarratais"
@@ -247,6 +309,7 @@
         "nicknamePlaceholder": "D'ainm taispeána sa seomra",
         "pleaseEnterNickname": "Cuir isteach leasainm le do thoil",
         "failedToSaveBookmark": "Theip ar shábháil leabharmhairc",
+        "failedToRemoveBookmark": "Theip ar bhaint leabharmhairc",
         "autoJoinLabel": "Uath-iontráil",
         "autoJoinDescription": "Téigh isteach sa seomra seo go huathoibríoch ar cheangal",
         "joinRoomTitle": "Téigh Isteach i Seomra",
@@ -282,6 +345,7 @@
         "allMessages": "Gach teachtaireacht",
         "thisSessionOnly": "An seisiún seo amháin",
         "alwaysSavedToBookmark": "I gcónaí (sábháilte i leabharmharc)",
+        "notificationsOff": "As",
         "showMembers": "Taispeáin baill",
         "hideMembers": "Folaigh baill",
         "members": "Baill",
@@ -385,6 +449,7 @@
         "invitingTo": "Cuir cuireadh chuig teagmhálacha chuig {{room}}",
         "selectContacts": "Roghnaigh teagmhálacha",
         "searchContactsToInvite": "Cuardaigh teagmhálacha le cuireadh a chur chucu...",
+        "alreadyInRoom": "Sa seomra cheana",
         "inviteReason": "Cúis (roghnach)",
         "inviteReasonPlaceholder": "Cén fáth a bhfuil tú ag cur cuireadh chucu?",
         "inviteError": "Theip ar sheoladh cuirí",
@@ -413,6 +478,95 @@
         "destroyRoomConfirm": "Scriosfaidh sé seo an seomra go buan agus bainfidh sé na baill go léir. Ní féidir an gníomh seo a chealú.",
         "destroyRoomError": "Theip ar scrios an tseomra.",
         "dangerZone": "Crios Contúirte",
+        "settings": {
+            "sectionsLabel": "Ranna socruithe an tseomra",
+            "unsaved": "Athruithe nár sábháladh",
+            "footer": "Baineann socruithe an tseomra le gach duine nuair a shábháiltear iad. Is leatsa amháin na fógraí agus cuirtear i bhfeidhm láithreach iad.",
+            "currentTopic": "Topaic reatha",
+            "noTopic": "Níl aon topaic socraithe",
+            "topicHint": "Taispeántar faoi ainm an tseomra sa cheanntásc é. Má athraítear é, postáiltear fógra sa seomra.",
+            "membersDesc": "Tabhair nó bain ballraíocht, ceap riarthóirí agus coisc seoltaí.",
+            "bulkModerationDesc": "Bain go leor teachtaireachtaí in éineacht.",
+            "destroyTitle": "Scrios an seomra seo",
+            "sections": {
+                "general": {
+                    "label": "Ginearálta",
+                    "description": "Ainm, cur síos agus topaic a fheiceann gach duine."
+                },
+                "notifications": {
+                    "label": "Fógraí",
+                    "description": "Ní bhaineann sé ach leatsa, agus cuirtear i bhfeidhm láithreach é."
+                },
+                "access": {
+                    "label": "Rochtain agus príobháideacht",
+                    "description": "Cé atá in ann an seomra a aimsiú agus dul isteach ann, agus cad a fheiceann siad."
+                },
+                "permissions": {
+                    "label": "Ceadanna",
+                    "description": "Cad atá cead ag rannpháirtithe a dhéanamh."
+                },
+                "moderation": {
+                    "label": "Modhnóireacht",
+                    "description": "Cead cainte, cuairteoirí agus na daoine a reáchtálann an seomra."
+                },
+                "advanced": {
+                    "label": "Stair agus ardroghanna",
+                    "description": "Cartlannú agus roghanna a bhaineann leis an bhfreastalaí."
+                },
+                "danger": {
+                    "label": "Crios contúirte",
+                    "description": "Gníomhartha nach féidir a chealú."
+                }
+            },
+            "groups": {
+                "identity": "Aitheantas",
+                "notifyMe": "Cuir in iúl dom faoi",
+                "visibility": "Infheictheacht",
+                "joining": "Dul isteach",
+                "participantsCan": "Is féidir le rannpháirtithe",
+                "privateMessages": "Teachtaireachtaí príobháideacha",
+                "memberList": "Liosta na mball",
+                "voice": "Cead cainte",
+                "visitors": "Cuairteoirí",
+                "people": "Daoine",
+                "history": "Stair",
+                "features": "Gnéithe",
+                "other": "Roghanna eile an fhreastalaí"
+            },
+            "fields": {
+                "roomName": "Ainm an tseomra",
+                "roomDesc": "Cur síos",
+                "lang": "Teanga",
+                "publicRoom": "Liostaigh san eolaire poiblí",
+                "persistentRoom": "Coinnigh an seomra nuair atá sé folamh",
+                "publicList": "Is féidir le duine ar bith a fheiceáil cé atá sa seomra",
+                "whois": "Fíorsheoltaí le feiceáil ag",
+                "membersOnly": "Baill amháin",
+                "passwordProtected": "Éiligh pasfhocal",
+                "roomSecret": "Pasfhocal",
+                "captchaProtected": "Éiligh CAPTCHA",
+                "captchaWhitelist": "Ná héiligh CAPTCHA ó na seoltaí seo",
+                "maxUsers": "Uaslíon rannpháirtithe",
+                "allowSubscription": "Ceadaigh liostáil gan dul isteach",
+                "changeSubject": "An topaic a athrú",
+                "allowInvites": "Cuireadh a thabhairt do dhaoine eile",
+                "allowQueryUsers": "Faisnéis a iarraidh ar rannpháirtithe eile",
+                "allowPm": "Cé atá in ann teachtaireachtaí príobháideacha a sheoladh",
+                "allowPmFromVisitors": "Is féidir le cuairteoirí scríobh chuig",
+                "getMemberList": "Cé atá in ann liosta na mball a fháil",
+                "presenceBroadcast": "Fógair teacht agus imeacht",
+                "moderatedRoom": "Seomra modhnaithe",
+                "membersByDefault": "Faigheann úsáideoirí nua cead cainte",
+                "allowVoiceRequests": "Is féidir le cuairteoirí cead cainte a iarraidh",
+                "voiceRequestMinInterval": "Soicindí idir iarratais chainte",
+                "allowVisitorStatus": "Is féidir le cuairteoirí teachtaireacht stádais a shocrú",
+                "allowVisitorNickChange": "Is féidir le cuairteoirí a leasainm a athrú",
+                "mam": "Cartlannaigh teachtaireachtaí (MAM)",
+                "enableLogging": "Logáil phoiblí",
+                "enableHats": "Suaitheantais róil (hats)",
+                "pubsub": "Nód PubSub gaolmhar"
+            }
+        },
         "createRoom": "Cruthaigh Seomra",
         "roomName": "Ainm an tSeomra",
         "roomNamePlaceholder": "m.sh., Comhrá Foirne",
@@ -517,6 +671,26 @@
         "reply": "Freagair",
         "copyMessage": "Cóipeáil téacs",
         "replyQuoteHiddenEncrypted": "Athfhriotal i bhfolach: bhí an bunteachtaireacht criptithe",
+        "forwardMessageLink": "Seol an teachtaireacht ar aghaidh",
+        "forwardLinkOnly": "Seolann sé do thrácht, cóip luaite den teachtaireacht agus nasc chuig an mbunleagan. Is féidir le gach duine sa cheann scríbe an lua a léamh.",
+        "forwardQuotedCopy": "Cóip luaite de theachtaireacht a seoladh ar aghaidh",
+        "forwardedCopyUnknownAuthor": "seoltóir anaithnid",
+        "forwardedFromLabel": "Seolta ar aghaidh ó",
+        "forwardedCopyDirectChat": "Comhrá díreach",
+        "forwardedCopyOpen": "Oscail an bhunteachtaireacht",
+        "forwardedCopyUnknownSource": "seomra anaithnid",
+        "forwardedCopyDiffers": "Tá an chóip a seoladh ar aghaidh difriúil leis an mbunteachtaireacht",
+        "forwardedCopyClaimed": "An chóip a seoladh leis an gcur ar aghaidh:",
+        "forwardedOriginNotFound": "Níl an bhunteachtaireacht i do stair",
+        "forwardQuoteOnly": "Seolann sé do thrácht agus cóip luaite den teachtaireacht. Is féidir le gach duine sa cheann scríbe an lua a léamh.",
+        "forwardEncryptedOnly": "Is ó chomhrá criptithe an teachtaireacht seo, mar sin ní féidir í a sheoladh ar aghaidh ach chuig comhrá criptithe.",
+        "forwardDestination": "Comhrá nó seomra",
+        "forwardChoose": "Roghnaigh comhrá nó seomra",
+        "forwardUnavailable": "Níl an ceann scríbe ar fáil",
+        "forwardComment": "Trácht (roghnach)",
+        "forwardSend": "Seol",
+        "forwardSending": "Á sheoladh…",
+        "forwardFailed": "Níorbh fhéidir an teachtaireacht a sheoladh. Coinníodh do rogha agus do thrácht.",
         "forwardMessage": "Seol ar aghaidh (ag teacht go luath)",
         "moreReactions": "Níos mó frithghníomhartha",
         "reactions": "Frithghníomhartha",
@@ -542,14 +716,18 @@
         "scrollToBottom": "Scrollaigh go bun",
         "edited": "(curtha in eagar)",
         "originalMessage": "Bunaidh: {{body}}",
+        "originalMessageNotFound": "Níor aimsíodh an teachtaireacht bhunaidh",
         "messageWasEdited": "Cuireadh teachtaireacht in eagar",
         "audioFile": "Comhad fuaime",
         "audio": "Fuaim",
         "file": "Comhad",
+        "fileTypeText": "Comhad téacs",
         "loadingPreview": "Ag luchtú réamhamharc...",
         "previewUnavailable": "Réamhamharc gan fáil",
         "truncated": "giorraithe",
         "messageDeleted": "Teachtaireacht scriosta",
+        "joinRoomToSeeMessage": "Glac páirt sa seomra chun an teachtaireacht a fheiceáil",
+        "linkedMessagePreview": "Oscail an teachtaireacht sa seomra",
         "messageModerated": "Teachtaireacht bainte ag {{moderator}}",
         "deleteMessage": "Scrios teachtaireacht",
         "deleteMessageConfirm": "Scriosfaidh sé seo an teachtaireacht seo. Ní féidir an gníomh seo a chealú.",
@@ -564,6 +742,22 @@
         "copyMessageLink": "Cóipeáil nasc na teachtaireachta",
         "linkedMessageUnavailable": "Níl an teachtaireacht seo ar fáil a thuilleadh",
         "linkedMessageLoadFailed": "Níorbh fhéidir an teachtaireacht seo a lódáil",
+        "jumpToDate": {
+            "title": "Léim go dáta",
+            "date": "Dáta",
+            "go": "Téigh",
+            "searching": "Á chuardach...",
+            "today": "Inniu",
+            "weekAgo": "Seachtain ó shin",
+            "monthAgo": "Mí ó shin",
+            "yearAgo": "Bliain ó shin",
+            "none": "Níl aon teachtaireacht ar {{date}} ná ina dhiaidh",
+            "failed": "Níorbh fhéidir teacht ar chartlann na dteachtaireachtaí. Bain triail eile as nuair a bheidh tú ar líne.",
+            "showingLater": "Níl aon teachtaireacht ar {{date}}. {{shown}} á thaispeáint.",
+            "invalid": "Roghnaigh lá nach bhfuil sa todhchaí.",
+            "fromPill": "{{date}}. Léim go dáta",
+            "showingLatest": "Níl aon teachtaireacht ar {{date}} ná ina dhiaidh. An teachtaireacht is déanaí á taispeáint."
+        },
         "copyLinkChoose": "Cén nasc a chóipeáil?",
         "openInBrowser": "Oscail sa bhrabhsálaí",
         "saveImage": "Sábháil íomhá",
@@ -593,19 +787,34 @@
             "verifiedTooltip": "Eochair OpenPGP fíoraithe",
             "tofuNewTooltip": "Teagmháil nua. Fíoraigh an mhéarlorg le haghaidh muiníne iomlán",
             "unverifiedKeysetTooltip": "Tá eochair nua ag an teagmháil seo nach bhfuil fíoraithe.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Tá an criptiú ar sos",
+            "blockedTooltip": "Athraíodh eochair an teagmhálaí. Réitigh é chun leanúint leis an gcriptiú",
             "sendBlockedEncryptionRequired": "Níor seoladh an teachtaireacht. Tá criptiú ag teastáil don chomhrá seo ach níl sé ar fáil faoi láthair.",
             "sendBlockedKeyChanged": "Níor seoladh an teachtaireacht. Athraíodh eochair chriptithe an teagmhálaí seo. Déan athbhreithniú ar athrú na heochrach sula seolann tú.",
             "sendBlockedKeyLocked": "Níor seoladh an teachtaireacht. Díghlasáil d'eochair chriptithe chun an teachtaireacht seo a sheoladh.",
             "sendBlockedKeyConflict": "Níor seoladh an teachtaireacht. Réitigh coinbhleacht d'eochrach criptithe sula seolann tú.",
             "sendBlockedGeneric": "Níor seoladh an teachtaireacht. Theip ar an gcriptiú.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Níor seoladh an teachtaireacht. Níl iontaoibh agat as aon cheann d'eochracha an teagmhálaí seo. Bíodh iontaoibh agat as ceann acu sula seolann tú.",
+            "sendBlockedTrustPending": "Níor seoladh an teachtaireacht. Tá eochracha an teagmhálaí seo ag fanacht ar do chinntí muiníne ó leagan níos luaithe nó ó do ghléasanna eile. Bain triail eile as i gceann tamaillín.",
+            "heldKeys": {
+                "partial": "Chuir {{name}} eochair nua leis tar éis duit an teagmhálaí a fhíorú. Ní fhaigheann sí aon teachtaireacht go dtí go mbíonn iontaoibh agat aisti nó go bhfíoraíonn tú í.",
+                "all": "Chuir {{name}} eochair nua leis tar éis duit an teagmhálaí a fhíorú. Ní fhaigheann sí aon teachtaireacht go dtí go mbíonn iontaoibh agat aisti nó go bhfíoraíonn tú í. Ní féidir leat teachtaireachtaí a sheoladh go dtí sin.",
+                "distrusted": "Níl iontaoibh agat as aon cheann d'eochracha {{name}}. Ní féidir leat teachtaireachtaí a sheoladh go dtí go mbíonn iontaoibh agat as ceann acu.",
+                "pendingPartial": "Ní fhaigheann cuid d'eochracha {{name}} aon teachtaireacht go dtí go mbíonn do chinntí muiníne ó leagan níos luaithe nó ó do ghléasanna eile ag an ngléas seo. Déantar iarracht arís go huathoibríoch.",
+                "pendingAll": "Ní fhaigheann eochracha {{name}} aon teachtaireacht go dtí go mbíonn do chinntí muiníne ó leagan níos luaithe nó ó do ghléasanna eile ag an ngléas seo. Ní féidir leat teachtaireachtaí a sheoladh go dtí sin. Déantar iarracht arís go huathoibríoch.",
+                "review": "Athbhreithnigh eochracha"
+            },
+            "plaintextForced": "Tá an criptiú díchumasaithe",
+            "plaintextForcedTooltip": "Dhíchumasaigh tú criptiú don chomhrá seo, mar sin seoltar teachtaireachtaí sa ghnáth-théacs",
             "keyLocked": "Tá an criptiú faoi ghlas",
             "keyLockedTooltip": "Tá an criptiú faoi ghlas. Cliceáil chun é a dhíghlasáil",
             "encryptedClickToUnlock": "Teachtaireacht chriptithe. Cliceáil chun é a dhíghlasáil",
             "encryptedCouldNotDecrypt": "Níorbh fhéidir an teachtaireacht seo a dhíchriptiú",
+            "previewDecrypting": "Ag díchriptiú…",
+            "previewWaiting": "Teachtaireacht chriptithe · ag fanacht",
+            "previewLocked": "Teachtaireacht chriptithe · faoi ghlas",
+            "previewDisabled": "Teachtaireacht chriptithe · díchumasaithe",
+            "previewVerification": "Teachtaireacht chriptithe · ag fanacht le fíorú",
             "encryptedDecrypting": "Teachtaireacht criptithe, ag díchriptiú...",
             "encryptedDisabled": "Tá an criptiú díchumasaithe. Cumasaigh é sna socruithe",
             "unsupportedMethodTooltip": "Criptithe le {{method}}, modh nach dtacaíonn an gléas seo leis go fóill",
@@ -619,8 +828,8 @@
                 "fingerprint_mismatch": "Ní mheaitseálann an méarlorg leis an luach fógartha",
                 "uid_mismatch": "Ní mheaitseálann céannacht an teastais le seoladh an chomhpháirtí"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Díchumasaigh criptiú don chomhrá seo",
+            "enableEncryption": "Athchumasaigh criptiú",
             "tooltip": {
                 "header": "Criptithe",
                 "protocol": {
@@ -662,22 +871,15 @@
             "confirmSuccess": "Méarlorg fíoraithe",
             "revokeAction": "Bain an fíorú"
         },
-        "keyChangeBanner": {
-            "title": "Tá eochair criptiúcháin {{name}} athraithe",
-            "body": "Is cosúil go bhfuil an teagmhálaí seo tar éis a eochair chriptiúcháin a rothlú. Is féidir leat an méarlorg nua a fhíorú chun iontaoibh iomlán a athbhunú, nó glacadh leis gan fíorú chun leanúint ar aghaidh le hiontaoibh bhunúsach.",
-            "reVerify": "Athfhíoraigh",
-            "encryptionBlocked": "Tá an criptiúchán ar fionraí sa chomhrá seo go dtí go réitíonn tú an t-athrú.",
-            "acceptWithoutVerifying": "Glac leis gan fíorú",
-            "acceptedWithoutVerifying": "Glacadh leis an eochair nua. Níl an piara fíoraithe",
-            "acceptFailed": "Níorbh fhéidir glacadh leis an eochair nua. Bain triail eile as"
-        },
         "offlinePlaceholder": "As líne. Beidh tú in ann seoladh a luaithe a athnascfaidh tú.",
         "loadImage": "Luchtaigh íomhá",
         "loadVideo": "Luchtaigh físeán",
         "loadAudio": "Luchtaigh fuaim",
         "loadFilePreview": "Luchtaigh réamhamharc",
         "showLinkImage": "Taispeáin íomhá",
-        "emojiSuggestions": "Moltaí emoji"
+        "emojiSuggestions": "Moltaí emoji",
+        "saveMessage": "Sábháil an teachtaireacht",
+        "removeFromSaved": "Bain de na cinn shábháilte"
     },
     "dates": {
         "today": "Inniu",
@@ -698,6 +900,9 @@
     "oxNotificationPreviewNeedsPassword": "Cuir isteach do phasfhocal ionas gur féidir leis an síneadh fógraí teachtaireachtaí criptithe a fháil.",
     "oxNotificationPreviewKeyUnavailable": "Ní féidir d'eochair OpenPGP a úsáid le haghaidh réamhamhairc. Deimhnigh go bhfuil OpenPGP díghlasáilte agus go bhfuil fo-eochair chriptithe nach bhfuil imithe in éag ag d'eochair.",
     "oxNotificationPreviewServerUnreachable": "Níorbh fhéidir teagmháil a dhéanamh le do fhreastalaí chun réamhamhairc a shocrú. Seiceáil do cheangal agus bain triail eile as.",
+    "oxNotificationPreviewPolicyRefused": "Níor éirigh le do fhreastalaí an leibhéal nasctha íosta a shocraigh tú a chomhlíonadh, mar sin níor socraíodh réamhamharcanna. Fanann na fógraí ginearálta.",
+    "oxNotificationPreviewPolicyUnsupported": "Ní féidir leis an ngléas seo do íosleibhéal nasctha a thairiscint, mar sin níor socraíodh réamhamhairc. Fanann fógraí ginearálta.",
+    "oxNotificationPreviewCertificateUntrusted": "Diúltaíodh deimhniú do fhreastalaí, mar sin níor socraíodh réamhamhairc. Fanann fógraí ginearálta.",
     "oxNotificationPreviewPasswordRefused": "Dhiúltaigh an freastalaí don phasfhocal seo.",
     "oxNotificationPreviewPasswordSubmit": "Cumasaigh réamhamhairc",
         "title": "Socruithe",
@@ -714,6 +919,20 @@
             "privacy": "Príobháideacht",
             "mcp": "Comhtháthú Claude",
             "advanced": "Ardleibhéal"
+        },
+        "categoryDescriptions": {
+            "profile": "Do phróifíl, do chuntas agus do ghléasanna ceangailte.",
+            "appearance": "Téama, mód, dlús taispeána agus dath aibhsithe.",
+            "accessibility": "Méid an téacs, leithead léitheoireachta, gluaiseacht agus trédhearcacht.",
+            "language": "Teanga na comhéadaine agus formáidí réigiúnacha.",
+            "notifications": "Roghnaigh conas agus cathain a chuireann Fluux in iúl duit.",
+            "encryption": "Eochracha criptithe ó cheann ceann do do chomhráite.",
+            "privacy": "Cartlannú teachtaireachtaí ar an bhfreastalaí agus íoslódáil uathoibríoch meán.",
+            "blocked": "Daoine nach féidir leo teachtaireacht a sheoladh chugat ná do stádas a fheiceáil.",
+            "storage": "Meáin i dtaisce ar an ngléas seo agus an spás a úsáideann siad.",
+            "updates": "Coinnigh Fluux cothrom le dáta.",
+            "mcp": "Socruithe don droichead áitiúil Claude.",
+            "advanced": "Uirlisí forbróra agus diagnóisic."
         },
         "groups": {
             "general": "Ginearálta",
@@ -806,6 +1025,17 @@
         "notificationStatus": "Fógraí Deisce",
         "notificationStatusWeb": "Fógraí",
         "notificationEnabled": "Cumasaithe. Gheobhaidh tú fógraí",
+        "notificationDeniedMac": "Tá fógraí blocáilte in macOS. Cumasaigh iad i socruithe an chórais.",
+        "notificationUnknownMac": "Níorbh fhéidir cead fógraí macOS a léamh. Fill ar an leathanach seo chun seiceáil arís.",
+        "notificationUnsupportedMac": "Ní thacaítear le cead fógraí sa timpeallacht seo.",
+        "badgesEnabled": "Suaitheantais dheilbhín na haipe cumasaithe",
+        "badgesDisabledMac": "Suaitheantais dheilbhín na haipe díchumasaithe in macOS. Cumasaigh iad i socruithe an chórais.",
+        "badgesUnsupported": "Ní thacaítear le suaitheantais dheilbhín na haipe.",
+        "badgesUnknown": "Ní fios cead suaitheantas dheilbhín na haipe.",
+        "alertsEnabledMac": "Foláirimh cumasaithe in macOS",
+        "alertsDisabledMac": "Foláirimh díchumasaithe in macOS",
+        "alertsUnsupported": "Ní thacaítear le foláirimh",
+        "alertsUnknown": "Ní fios socruithe foláirimh macOS",
         "notificationDenied": "Díchumasaithe. Cumasaigh i socruithe an chórais",
         "notificationDefault": "Gan chumrú. Cliceáil le cumasú",
         "notificationUnavailable": "Níl ar fáil sa bhrabhsálaí seo",
@@ -871,10 +1101,55 @@
             "indexRebuilt": "{{count}} teachtaireacht innéacsaithe",
             "logs": "Logaí",
             "logsDescription": "Oscail an fillteán ina bhfuil logaí diagnóise Fluux.",
-            "openLogs": "Oscail fillteán na logaí"
+            "openLogs": "Oscail fillteán na logaí",
+            "saveDiagnostics": "Sábháil diagnóisic…",
+            "saveDiagnosticsDescription": "Sábhálann sé comhad téacs amháin le sonraí do chórais agus logchomhad na 7 lá seo caite. Cuirtear comharthaí in ionad seoltaí comhrá agus ní uaslódáiltear aon rud. Is féidir le hainmneacha seomraí agus leasainmneacha fanacht ann. Athbhreithnigh é sula roinneann tú é.",
+            "diagnosticsSaved": "Sábháladh an diagnóisic",
+            "diagnosticsSaveFailed": "Níorbh fhéidir an diagnóisic a shábháil"
         },
         "encryption": {
-            "experimental": "Turgnamhach",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Úsáideann gach comhrá modh criptithe amháin. Nuair atá an dá cheann ar fáil, tá OMEMO ina rogha thar OpenPGP, mura bhfuil comhrá socraithe ar mhodh ar leith.",
+                "stateOff": "As",
+                "stateOn": "Air",
+                "stateLocked": "Faoighlas",
+                "stateOnBackedUp": "Air, cúltacaithe",
+                "stateOnNoBackup": "Air, gan cúltaca fós",
+                "stateOnBackupUnconfirmed": "Air, cúltaca gan deimhniú",
+                "stateOnBackupChanged": "Ar siúl, cúltaca athraithe",
+                "stateOnBackupOutOfDate": "Ar siúl, cúltaca as dáta",
+                "stateWaiting": "Air, ag fanacht le nasc",
+                "stateNeedsAttention": "Teastaíonn aird",
+                "omemoNotUsed": "Gan úsáid go fóill",
+                "omemoNotUsedDevices": "Gan úsáid go fóill · gléasanna ar do chuntas: {{devices}}",
+                "omemoDescription": "Féach ar na gléasanna OMEMO atá cláraithe ar do chuntas agus bain díobh iad."
+            },
+            "omemoDevices": {
+                "title": "Do ghléasanna OMEMO",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "Criptiúchán ceann-go-ceann OpenPGP",
             "openpgpDescription": "Foilsigh eochair phoiblí ar do fhreastalaí agus criptigh teachtaireachtaí 1:1 chuig teagmhálaithe a bhfuil eochair acu freisin.",
             "statusLabel": "Stádas",
@@ -914,6 +1189,11 @@
             "backupLabel": "Cúltaca eochrach",
             "backupDescription": "Foilsigh cóip chriptithe d'eochair ar do fhreastalaí XMPP. Faoi chosaint ag pasfhrása nach bhfuil ach agatsa, agus inléite ag do chuntas amháin (access_model: whitelist). Cuireann sé ar do chumas an stair chriptithe a léamh ar ghléas nua tar éis logáil isteach agus an pasfhrása a iontráil.",
             "backupAction": "Sábháil chuig freastalaí",
+            "backupCheckAction": "Seiceáil le cód",
+            "backupCheckDialogTitle": "Seiceáil cúltaca an fhreastalaí",
+            "backupCheckDialogBody": "Cuir isteach cód an chúltaca. Osclaítear an cúltaca chun é a sheiceáil amháin: ní athchóirítear, ní chuirtear in ionad ná ní fhoilsítear faic.",
+            "backupCheckConfirm": "Seiceáil",
+            "backupCheckSuccess": "Cúltaca deimhnithe",
             "backupDialogTitle": "Sábháil d'eochair OpenPGP",
             "backupDialogBody": "Gineadh pasfhrása chun d'eochair a chosaint. Scríobh síos é nó coimeád é i mbainisteoir pasfhocail. Beidh sé uait chun an eochair a aischur ar ghléas eile.",
             "backupDialogWarning": "Má chailleann tú an pasfhrása seo, ní féidir an cúltaca a aisghabháil agus beidh do stair chriptithe doléite ar aon ghléas nua. Sábháil é anois.",
@@ -935,6 +1215,8 @@
             "backupStatusInSync": "Tá an eochair seo sábháilte ar an bhfreastalaí.",
             "backupStatusMismatch": "Tá cúltaca ar an bhfreastalaí, ach ní mheaitseálann sé eochair an ghléas seo.",
             "backupStatusUnconfirmed": "Tá cúltaca ar an bhfreastalaí seo, ach níl sé deimhnithe go bhfuil an eochair seo ann.",
+            "backupStatusChanged": "Tá an cúltaca athraithe. Cuir isteach a cód lena dheimhniú.",
+            "backupStatusOutOfDate": "Tá an cúltaca as dáta. Tá cuid den eochair seo ar iarraidh air. Cúltacaigh arís chun é a nuashonrú.",
             "backupStatusUnknown": "Níorbh fhéidir seiceáil an bhfuil cúltaca ar an bhfreastalaí seo.",
             "backupStatusRetry": "Seiceáil arís",
             "statusRecoveryNeeded": "Níorbh fhéidir an eochair áitiúil a dhíghlasáil. Athchóirigh cúltaca chun féiniúlacht criptithe an chuntais seo a aisghabháil.",
@@ -1002,7 +1284,7 @@
             "rotatePluginUnavailable": "Níl modúl OpenPGP ar fáil",
             "trustStateCompromised": {
                 "title": "Theip ar sheiceáil sláine staid an mhuinínis",
-                "description": "D'fhéadfaí go ndearnadh cur isteach ar shonraí muinínis áitiúla. Tá athphionnáil chiúin na heochrach blocáilte chun ionadú eochracha a chosc.",
+                "description": "D'fhéadfaí go ndearnadh cur isteach ar shonraí muinínis áitiúla. Seiceáil eochracha do theagmhálaithe sula leanann tú ar aghaidh.",
                 "reestablishButton": "Athfhíoraigh agus lean ar aghaidh"
             },
             "ownKeyConflict": {
@@ -1117,6 +1399,7 @@
             "toolLocations": "Cá bhfuil na huirlisí seo?",
             "consoleLocation": "Nuair atá an mód seo cumasaithe, oscail an consól ón bpailéad orduithe.",
             "serverLocation": "Tá an réimse don fhreastalaí saincheaptha ar an scáileán sínithe isteach.",
+            "minimumLocation": "Taispeántar an leibhéal nasctha íosta ar an scáileán síniú isteach agus, tar éis síniú isteach, faoi Ceangal i bPróifíl › Cuntas.",
             "title": "Ardleibhéal",
             "warning": "Tá na roghanna seo dírithe ar úsáideoirí ardleibhéil. Féadann a n-athrú an nasc a bhriseadh nó an tslándáil a lagú.",
             "empty": "Taispeánfar na roghanna ardleibhéil anseo.",
@@ -1157,6 +1440,7 @@
         "whatsNew": "Cad atá Nua",
         "keyboardShortcuts": "Aicearraí Méarchláir",
         "about": "Maidir Le",
+        "helpAndInfo": "Cabhair agus eolas",
         "reportIssue": "Tuairiscigh fadhb",
         "logOut": "Logáil Amach",
         "logoutConfirm": "An bhfuil tú cinnte gur mian leat dícheangal?",
@@ -1168,7 +1452,8 @@
         "added": "Curtha leis",
         "changed": "Athraithe",
         "fixed": "Deisithe",
-        "removed": "Bainte"
+        "removed": "Bainte",
+        "viewFull": "Féach ar an loga athruithe iomlán"
     },
     "about": {
         "title": "Maidir Le",
@@ -1182,6 +1467,8 @@
         "copyVersionInfo": "Cóipeáil faisnéis leagain"
     },
     "profile": {
+        "trustedCertificate": "Deimhniú iontaofa",
+        "trustedCertificateDescription": "Chuir tú muinín sa deimhniú freastalaí seo do {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Fíordheimhniú",
         "deviceDetails": "Sonraí gléasanna",
         "sessionId": "Aitheantas seisiúin",
@@ -1211,6 +1498,38 @@
         "priority": "Tosaíocht",
         "offlineNotice": "Níl eagarthóireacht próifíle ar fáil as líne",
         "connection": "Ceangal",
+        "tls": {
+            "level0": "Leibhéal 0 · Criptithe le halgartam as feidhm",
+            "level1": "Leibhéal 1 · TLS 1.2 clasaiceach",
+            "level2": "Leibhéal 2 · TLS 1.3 clasaiceach",
+            "level3": "Leibhéal 3 · TLS 1.3 hibrideach iar-chandamach",
+            "unknown": "Criptithe · leibhéal anaithnid",
+            "outside-defined-levels": "Criptithe · lasmuigh de na leibhéil shainithe",
+            "plaintext": "Gan chriptiú",
+            "encrypted": "Criptithe",
+            "identity-unverified": "Níor fíoraíodh céannacht an fhreastalaí",
+            "checking": "An nasc á sheiceáil",
+            "disconnected": "Gan nasc",
+            "details": "Slándáil an naisc",
+            "unavailable": "Níl ar fáil",
+            "route": "Iompar",
+            "route_websocket": "WebSocket á bhainistiú ag an mbrabhsálaí",
+            "route_direct-tls": "TCP dúchasach · TLS díreach",
+            "route_starttls": "TCP dúchasach · STARTTLS",
+            "version": "Leagan TLS",
+            "suite": "Sraith sifear",
+            "group": "Grúpa malartaithe eochracha",
+            "identity": "Céannacht an fhreastalaí",
+            "identity_pinned": "Deimhniú ar chuir tú muinín ann",
+            "identity_verified": "Fíoraithe",
+            "identity_bypassed": "Seachanta",
+            "identity_unknown": "Níl ar fáil",
+            "identity_browser": "Á bhainistiú ag an mbrabhsálaí",
+            "retired-draft": "Dréacht malartaithe eochracha tarraingthe siar; ní gá go bhfuil sé briste",
+            "prohibited-rc4": "Sraith RC4 toirmiscthe ag RFC 7465",
+            "hybridNote": "Baineann Leibhéal 3 le malartú eochracha, ní le fíordheimhniú iar-chandamach an fhreastalaí.",
+            "reportingOnly": "Tá leibhéal an naisc ghníomhaigh ar leith ón íosleibhéal roghnaithe."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Fógraí gréasáin",
@@ -1257,6 +1576,10 @@
             "description": "Roghnaigh comhrá ón mbarra taoibh nó cruthaigh ceann ó do liosta teagmhálacha.",
             "action": "Tosaigh comhrá"
         },
+        "welcome": {
+            "title": "Fáilte go Fluux",
+            "description": "Tosaigh comhrá le duine de do theagmhálacha, nó aimsigh comhrá grúpa le dul isteach ann."
+        },
         "rooms": {
             "title": "Seomraí Comhrá",
             "description": "Téigh isteach i seomra ó do leabharmharcanna nó cruthaigh comhrá grúpa nua.",
@@ -1273,7 +1596,7 @@
         },
         "search": {
             "title": "Torthaí cuardaigh",
-            "description": "Roghnaigh toradh sa bharra taoibh chun an comhrá a fheiceáil."
+            "description": "Taispeántar réamhamhairc ar theachtaireachtaí anseo."
         }
     },
     "avatar": {
@@ -1295,6 +1618,18 @@
         "chooseDifferentSource": "Roghnaigh foinse difriúil",
         "takePhoto": "Glac Grianghraf"
     },
+    "pins": {
+        "group": "Comhráite greamaithe",
+        "pinChat": "Pionnáil an comhrá",
+        "unpinChat": "Díphionnáil an comhrá",
+        "pinRoom": "Pionnáil an seomra",
+        "unpinRoom": "Díphionnáil an seomra",
+        "pinned": "Pionnáilte",
+        "unpin": "Díghreamaigh",
+        "moveLeft": "Bog ar chlé",
+        "moveRight": "Bog ar dheis",
+        "more": "Tuilleadh comhráite greamaithe"
+    },
     "shortcuts": {
         "title": "Aicearraí Méarchláir",
         "navigation": "Nascleanúint",
@@ -1306,12 +1641,15 @@
         "toggleLightDarkMode": "Scoránaigh mód geal/dorcha",
         "javascriptConsole": "Consól JavaScript (má tá sé ar fáil)",
         "nextUnread": "An chéad chomhrá neamhléite eile",
+        "openPinned": "Oscail comhrá greamaithe",
+        "togglePin": "Pionnáil nó díphionnáil an comhrá",
         "messagesView": "Teachtaireachtaí",
         "roomsView": "Seomraí",
         "connectionsView": "Teagmhálacha",
         "archiveView": "Cartlann",
         "eventsView": "Imeachtaí",
         "adminView": "Riarachán",
+        "closeConversation": "Dún an comhrá",
         "findInConversation": "Aimsigh sa chomhrá",
         "nextMatch": "An chéad mheaitseáil eile",
         "previousMatch": "An mheaitseáil roimhe",
@@ -1332,6 +1670,9 @@
         "notSupported": "Ní thacaíonn an freastalaí seo le huaslódáil comhad",
         "fileTooLarge": "Tá an comhad rómhór (uasmhéid {{max}}MB)",
         "failed": "Theip ar uaslódáil",
+        "uploadingFile": "Á uaslódáil: {{name}}",
+        "cancelUpload": "Cealaigh an uaslódáil",
+        "timedOut": "Chuaigh an uaslódáil thar am",
         "dropToUpload": "Scaoil comhad le huaslódáil"
     },
     "admin": {
@@ -1447,6 +1788,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Dréachtaí",
+        "searchDrafts": "Aimsigh dréacht…",
+        "confirmResumeTitle": "An dréacht a oscailt?",
+        "confirmResumeEdit": "Má osclaíonn tú an dréacht, caillfear na hathruithe nár sábháladh ar an teachtaireacht seo.",
+        "confirmResumeWhisper": "Má osclaíonn tú dréacht an tseomra, caillfear aon téacs príobháideach nár seoladh.",
+        "confirmResumeWhisperFile": "Má osclaíonn tú dréacht an tseomra, caillfear an téacs príobháideach nár seoladh agus an comhad ceangailte.",
+        "confirmResumeAction": "Scrios agus oscail an dréacht",
+        "moreMatches": "Tuilleadh torthaí",
         "open": "Oscail an phailéad orduithe",
         "placeholder": "Téigh go...",
         "noResults": "Níor aimsíodh torthaí",
@@ -1490,11 +1839,11 @@
         "members_by_default": "Faigheann úsáideoirí nua ról rannpháirtí go huathoibríoch, rud a ligeann dóibh labhairt i seomraí modhnaithe.",
         "allow_private_messages_from_visitors": "Rialaíonn sé an féidir le cuairteoirí (úsáideoirí gan cead cainte) teachtaireachtaí príobháideacha a sheoladh.",
         "allow_query_users": "Lig d'úsáideoirí fiosruithe eolais (aimsiú seirbhísí) a sheoladh chuig rannpháirtithe eile.",
-        "allow_visitor_status": "Lig do chuairteoirí teachtaireacht stádais a chur lena láithreacht.",
-        "allow_visitor_nickchange": "Lig do chuairteoirí a leasainm a athrú sa seomra.",
-        "allow_voice_requests": "Lig do chuairteoirí i seomra modhnaithe cead cainte a iarraidh.",
+        "muc#roomconfig_allowvisitorstatus": "Lig do chuairteoirí teachtaireacht stádais a chur lena láithreacht.",
+        "muc#roomconfig_allowvisitornickchange": "Lig do chuairteoirí a leasainm a athrú sa seomra.",
+        "muc#roomconfig_allowvoicerequests": "Lig do chuairteoirí i seomra modhnaithe cead cainte a iarraidh.",
         "allow_subscription": "Lig d'úsáideoirí liostáil le teachtaireachtaí seomra gan a bheith i láthair. Faigheann síntiúsóirí teachtaireachtaí gan dul isteach sa seomra, úsáideach do chliaint soghluaiste nó fógraí.",
-        "voice_request_min_interval": "Íos-am feithimh (i soicindí) idir iarratais chainte ón gcuairteoir céanna.",
+        "muc#roomconfig_voicerequestmininterval": "Íos-am feithimh (i soicindí) idir iarratais chainte ón gcuairteoir céanna.",
         "enable_hats": "Cumasaigh taispeáint suaitheantais in aice le hainmneacha na rannpháirtithe, a léiríonn róil nó cleamhnachtaí speisialta.",
         "mam": "Cumasaigh cartlann teachtaireachtaí (MAM) ionas gur féidir le cliaint teachtaireachtaí roimhe seo a fháil agus iad ag dul isteach nó ag athcheangal. Seo an stair a fheiceann rannpháirtithe ina n-aip chomhrá."
     },
@@ -1542,7 +1891,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} d'imoibrigh {{name}} le '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} d'imoibrigh {{name}} le do theachtaireacht",
         "see": "Amharc"
     },
     "commands": {
@@ -1627,6 +1976,65 @@
         "sent": "Teachtaireacht seolta. Is féidir an mhír iompórtáilte seo a bhaint."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Cuardaigh seoltóirí…",
+            "noSenders": "Níl aon seoltóirí comhoiriúnacha ann",
+            "title": "Scagairí",
+            "from": "Ó",
+            "anyone": "Duine ar bith",
+            "me": "Mise",
+            "date": "Dáta",
+            "anyTime": "Am ar bith",
+            "custom": "Tréimhse shaincheaptha",
+            "start": "An chéad lá",
+            "end": "An lá deireanach",
+            "contains": "Tá ann",
+            "image": "Íomhánna",
+            "link": "Naisc",
+            "file": "Comhaid",
+            "poll": "Pobalbhreitheanna",
+            "clear": "Glan na scagairí",
+            "apply": "Cuir i bhfeidhm",
+            "localEmpty": "Níl aon mheaitseáil i stair an ghléis seo.",
+            "archiveEmpty": "Níl aon mheaitseáil eile i gcartlann an fhreastalaí.",
+            "pageEmpty": "Níl aon mheaitseáil eile ar an leathanach seo. Lódáil tuilleadh chun teachtaireachtaí níos sine a sheiceáil.",
+            "invalidRange": "Ní féidir leis an gcéad lá a bheith i ndiaidh an lae dheireanaigh.",
+            "invalidFilters": "Comhlánaigh nó ceartaigh na scagairí roimh chuardach.",
+            "incomplete": "Seans go mbeidh roinnt meaitseálacha níos sine ar iarraidh toisc nach bhfuil sonraí a n-ábhair ar fáil ar an ngléas seo.",
+            "unavailable": "Níorbh fhéidir le Fluux na scagairí cuardaigh a ullmhú ar an ngléas seo."
+        },
+        "filtersBuilding": "Tá Fluux ag ullmhú scagairí seoltóra agus ábhair do stair an ghléis seo. Beidh na torthaí le feiceáil nuair a bheidh sé réidh.",
+        "needsWords": "Cuir focal leis nó roghnaigh seoltóir nó ábhar sna Scagairí chun cuardach a dhéanamh laistigh de na dátaí seo",
+        "values": {
+            "mine": "Do theachtaireachtaí féin",
+            "link": "Teachtaireachtaí le nasc",
+            "image": "Teachtaireachtaí le híomhá",
+            "file": "Teachtaireachtaí le comhad",
+            "poll": "Teachtaireachtaí le vótáil"
+        },
+        "chip": {
+            "from": "Ó {{name}}",
+            "mine": "Seolta agamsa",
+            "link": "Le nasc",
+            "image": "Le híomhá",
+            "file": "Le comhad",
+            "poll": "Le vótáil",
+            "list": "Scagairí cuardaigh",
+            "after": "I ndiaidh {{date}}",
+            "before": "Roimh {{date}}",
+            "on": "Dáta: {{date}}",
+            "invalid": "Ní thuigeann Fluux {{filter}}",
+            "remove": "Bain {{label}}"
+        },
+        "dates": {
+            "today": "Inniu",
+            "yesterday": "Inné",
+            "thisMonth": "An mhí seo",
+            "thisYear": "An bhliain seo"
+        },
+        "operators": {
+            "label": "Scagairí"
+        },
         "filter": {
             "all": "Uile",
             "conversations": "Comhráite",
@@ -1646,7 +2054,9 @@
         "previewBanner": "Tá réamhamharc ar thoradh cuardaigh á fheiceáil agat",
         "goToMessage": "Téigh chuig an teachtaireacht",
         "loadingContext": "Teachtaireachtaí á lódáil…",
+        "previewCapNotice": "Tá an réamhamharc teoranta do {{limit}} teachtaireacht. Tá teachtaireachtaí níos luaithe sa chomhrá.",
         "errors": {
+            "serverNeedsWords": "Teastaíonn focail ó chartlann an fhreastalaí le cuardach a dhéanamh, ach amháin laistigh de chomhrá idir beirt",
             "failed": "Theip ar an gcuardach",
             "archiveRooms": "Ní thacaíonn an freastalaí le cuardach cartlainne do sheomraí",
             "archiveUnsupported": "Ní thacaíonn an freastalaí le cuardach cartlainne. Bain triail as cuardach laistigh de chomhrá.",
@@ -1659,5 +2069,151 @@
         "edit": "{{nickname}} (curtha in eagar): {{text}}",
         "retraction": "Scrios {{nickname}} teachtaireacht",
         "messages": "{{nickname}}: {{count}} teachtaireacht nua"
+    },
+    "saved": {
+        "title": "Teachtaireachtaí sábháilte",
+        "marker": "Sábháilte",
+        "empty": "Gan teachtaireachtaí sábháilte",
+        "emptyHint": "Oscail roghchlár Tuilleadh teachtaireachta agus roghnaigh Sábháil an teachtaireacht chun í a choinneáil anseo.",
+        "remove": "Bain de na cinn shábháilte",
+        "encrypted": "Teachtaireacht chriptithe",
+        "deleted": "Scriosadh an teachtaireacht",
+        "tryAgain": "Bain triail eile as",
+        "full": "Tá liosta na dteachtaireachtaí sábháilte lán ({{count}}). Bain ceann amach chun ceann eile a shábháil.",
+        "refused": "Dhiúltaigh do fhreastalaí an teachtaireacht seo a stóráil.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Sábháilte sa chomhrá seo ({{count}}). Ní fheiceann ach tusa iad.",
+        "scopeLabel": "I {{name}}",
+        "clearScope": "Taispeáin gach teachtaireacht shábháilte",
+        "onlyYou": "Ní fheiceann ach tusa do theachtaireachtaí sábháilte",
+        "zeroTitle": "Coinnigh na teachtaireachtaí tábhachtacha",
+        "factPrivate": "Ní fheiceann ach tusa iad, fiú i seomraí",
+        "factDevices": "Ar fáil ar do ghléasanna go léir",
+        "factOriginal": "Cliceáil amháin ar ais chuig an mbunleagan",
+        "paneSavedOn": "Sábháilte {{date}}",
+        "panePosition": "{{index}} as {{total}}",
+        "copyOnly": "Níl stair an chomhrá ar an ngléas seo, mar sin is é seo an cóip a shábháil tú."
+    },
+    "errorBoundary": {
+        "title": "Tharla earráid",
+        "description": "Níorbh fhéidir an chuid seo de Fluux a thaispeáint. Leanann an chuid eile den aip ag obair.",
+        "panel": "Níorbh fhéidir an painéal seo a thaispeáint.",
+        "message": "Níorbh fhéidir an teachtaireacht seo a thaispeáint.",
+        "retry": "Bain triail eile as",
+        "appDescription": "Tharla earráid gan choinne in Fluux. De ghnáth réitíonn athlódáil í.",
+        "renderLoopTitle": "Stop Fluux lúb rindreála",
+        "renderLoopDescription": "Bhraith Fluux lúb rindreála agus stop sé í sular reoigh an aip. Is fabht é seo. Cabhraíonn an fhaisnéis diagnóiseach linn é a cheartú.",
+        "recentStateChanges": "Athruithe staide le déanaí ({{count}})",
+        "technicalDetails": "Sonraí teicniúla",
+        "copyDiagnostic": "Cóipeáil faisnéis diagnóiseach",
+        "copyFailed": "Theip ar an gcóipeáil",
+        "reloadApp": "Athlódáil Fluux",
+        "forceReloadHint": "Má leanann sé seo ar aghaidh, brúigh Cmd+Shift+R (Ctrl+Shift+R ar Windows agus Linux) chun athlódáil a bhrú."
+    },
+    "storageOutdated": {
+        "title": "Nuashonraíodh Fluux i gcluaisín eile",
+        "description": "Athlódáil an cluaisín seo chun an leagan nua a úsáid. Go dtí sin, d’fhéadfadh an stair agus an cuardach a bheith níos moille.",
+        "reload": "Athlódáil"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Coinníollacha comhroinnte",
+        "shareInRoom": "Roinn mo shuíomh léitheoireachta",
+        "roomDescription": "Seol i seomraí fíoraithe, neamhliostaithe do bhaill amháin, ina nochtar céannacht na ndaoine, ina bhfuil níos lú ná 20 duine agus aitheantais sheasmhacha seomra. Ní áirítear teachtaireachtaí criptithe.",
+        "offHidesReaders": "Má mhúchann tú an comhroinnt, cuirtear suíomhanna daoine eile i bhfolach agus stopann nuashonruithe. Ní scriostar suíomhanna sa chartlann.",
+        "metadata": "Faigheann an seomra do shuíomh léitheoireachta agus féadfaidh sé é a chur sa chartlann. Is féidir le daoine sa seomra é a fheiceáil.",
+        "readThroughHere": "Léite go dtí seo:",
+        "others_one": "+{{count}} duine eile",
+        "others_other": "+{{count}} duine eile",
+        "readerCount_one": "{{count}} léitheoir",
+        "readerCount_other": "{{count}} léitheoir",
+        "exactPosition": "Ní chuirtear daoine a bhfuil suíomh léitheoireachta níos déanaí acu san áireamh sa liosta seo.",
+        "others_two": "+{{count}} duine eile",
+        "readerCount_two": "{{count}} léitheoir",
+        "readThrough": "Léite go dtí an teachtaireacht seo",
+        "readers": "Léite go dtí an teachtaireacht seo: {{names}}",
+        "saveFailed": "Níorbh fhéidir an rogha seo a shábháil ar an ngléas seo. Tá comhroinnt múchta anseo, ach d’fhéadfadh sí tosú arís nuair a athosclaítear an aip. Seiceáil rochtain ar an stóras.",
+        "sharedChoice": "Sioncronaítear an socrú idir aipeanna nuashonraithe an chuntais seo. Seans go n-úsáidfidh aipeanna níos sine a socrú áitiúil féin.",
+        "syncFailed": "Tá comhroinnt múchta ar an ngléas seo. Níorbh fhéidir rogha an chuntais nó an t-athrú is déanaí a dheimhniú. D’fhéadfadh gléasanna eile a bheith ag comhroinnt fós."
+    },
+    "connectionMinimum": {
+        "label": "Íosleibhéal naisc",
+        "none": "Gan íosleibhéal",
+        "atLeast": "Leibhéal {{level}} nó níos airde",
+        "only": "Leibhéal 3 amháin",
+        "saveReconnect": "Sábháil agus athcheangail",
+        "description": "Baineann sé leis an gcuntas seo ar an ngléas seo.",
+        "invalid": "Tá an t-íosleibhéal sábháilte neamhbhailí nó gan tacaíocht",
+        "notSaved": "Níor sábháladh an leibhéal a roghnaigh tú, mar sin tá an ceann roimhe i bhfeidhm fós. Bain triail eile as.",
+        "accountAddress": "Ní féidir leibhéal a shábháil don seoladh cuntais seo. Cuir isteach é mar name@example.com, gan port ná cosán.",
+        "refusal": {
+            "server": {
+                "title": "Níor shásaigh an freastalaí d'íosleibhéal",
+                "body": "Níor seoladh sonraí sínithe isteach. Chun d'íosleibhéal a choinneáil, ceangail arís nó cuir seoladh an fhreastalaí in eagar. Chun an freastalaí seo a úsáid mar sin féin, roghnaigh leibhéal níos ísle."
+            },
+            "unavailable": {
+                "title": "Níl an t-íosleibhéal ar fáil ar an ngléas seo",
+                "body": "Ní féidir leis an ngléas seo an t-íosleibhéal atá sábháilte don chuntas seo a thairiscint, mar sin níor seoladh sonraí sínithe isteach. Roghnaigh leibhéal eile, ansin ceangail."
+            },
+            "endpoint": {
+                "title": "Teastaíonn nasc díreach ón íosleibhéal",
+                "body": "Ní oibríonn íosleibhéal ach thar nasc díreach TLS nó STARTTLS, ní thar sheoladh WebSocket, mar sin níor seoladh sonraí sínithe isteach. Fág seoladh an fhreastalaí folamh, cuir isteach seoladh tls:// nó tcp://, nó roghnaigh “Gan íosleibhéal”."
+            },
+            "changed": {
+                "title": "Athraíodh an t-íosleibhéal le linn síniú isteach",
+                "body": "Stopadh an síniú isteach seo sular seoladh aon sonraí sínithe isteach. Ceangail arís chun an leibhéal atá roghnaithe anois a úsáid."
+            },
+            "notSaved": {
+                "title": "Níor sábháladh an t-íosleibhéal",
+                "body": "Níorbh fhéidir an t-athrú is déanaí ar an íosleibhéal a shábháil, mar sin tá an leibhéal roimhe i bhfeidhm fós. Níor seoladh sonraí sínithe isteach. Roghnaigh an leibhéal arís, nó ceangail chun síniú isteach leis an leibhéal roimhe."
+            },
+            "invalid": {
+                "title": "Níorbh fhéidir d'íosleibhéal a léamh",
+                "body": "Níorbh fhéidir an t-íosleibhéal atá sábháilte don chuntas seo a léamh, mar sin níor seoladh sonraí sínithe isteach. Roghnaigh leibhéal, ansin ceangail."
+            },
+            "setup": {
+                "title": "Níorbh fhéidir an nasc a ullmhú",
+                "body": "Níorbh fhéidir leis an aip nasc a ullmhú ag d'íosleibhéal, mar sin níor seoladh sonraí sínithe isteach. Ceangail arís. Má leanann sé ag teip, atosaigh an aip."
+            },
+            "account": {
+                "title": "Seiceáil seoladh do chuntais",
+                "body": "Ní féidir an seoladh cuntais seo a úsáid chun síniú isteach, mar sin níor seoladh sonraí sínithe isteach. Cuir isteach é mar name@example.com, gan port ná cosán, ansin ceangail."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "Faoi leibhéil TLS",
+        "minimumTitle": "Faoi íosleibhéil",
+        "rule": "Má shocraíonn tú íosleibhéal, cuireann Fluux bac ar shíniú isteach mura gcomhlíonann an nasc é.",
+        "scope": "Déanann na leibhéil seo cur síos ar TLS idir Fluux agus do fhreastalaí, ní ar chriptiú teachtaireachtaí ó cheann ceann ná ar naisc idir freastalaithe.",
+        "requirements": "Éilíonn leibhéil 1–3 aitheantas freastalaí fíoraithe, sraith sifir cheadaithe agus modh malartaithe eochracha ceadaithe. San aip deisce, áirítear freisin deimhniú ar chuir tú muinín ann don chuntas, fiú mura ndearna tú comparáid lena mhéarlorg.",
+        "requirementsMobile": "Éilíonn leibhéil 1–3 aitheantas freastalaí fíoraithe, sraith sifir cheadaithe agus modh malartaithe eochracha ceadaithe. Áirítear deimhniú a bhfuil muinín agat as don chuntas seo mar aitheantas fíoraithe má mheaitseálann a mhéarlorg an ceann ó riarthóir an fhreastalaí. Ní mór don nasc riachtanais chriptithe an leibhéil a chomhlíonadh fós.",
+        "level": "Leibhéal {{level}}",
+        "level1": "TLS 1.2 le malartú eochracha clasaiceach.",
+        "level2": "TLS 1.3 le malartú eochracha clasaiceach.",
+        "level3": "TLS 1.3 le malartú eochracha hibrideach iar-chandamach (clasaiceach agus ML-KEM).",
+        "level0": "Tugann leibhéal 0 rabhadh faoi algartam as feidhm; ní féidir é a roghnú mar íosleibhéal.",
+        "none": "Coinníonn sé an ghnáth-idirbheartaíocht gan riachtanas leibhéil TLS a chur leis.",
+        "accept1": "Glacann sé le leibhéil 1, 2 agus 3.",
+        "accept2": "Glacann sé le leibhéil 2 agus 3.",
+        "accept3": "Ní ghlacann sé ach le leibhéal 3.",
+        "availability": "Braitheann roghanna nua ar an méid is féidir leis an leagan seo den aip a fhorfheidhmiú, ní ar leibhéal an naisc reatha."
+    },
+    "preview": {
+        "pollClosed": "Vótáil dúnta: {{title}}",
+        "photo": "Grianghraf",
+        "video": "Físeán",
+        "audio": "Fuaim",
+        "code": "Cód",
+        "text": "Téacs",
+        "pdf": "PDF",
+        "book": "Leabhar",
+        "spreadsheet": "Scarbhileog",
+        "presentation": "Cur i láthair",
+        "document": "Doiciméad",
+        "archive": "Cartlann",
+        "file": "Comhad"
     }
 }

@@ -1,7 +1,7 @@
+import { useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { X, CheckCircle2, AlertCircle, Info } from 'lucide-react'
-import { platform } from '@/platform'
 import { RoomAvatar } from '@/components/RoomAvatar'
 import { useToastStore, type ToastType } from '@/stores/toastStore'
 
@@ -17,12 +17,81 @@ const colorMap: Record<ToastType, { border: string; icon: string }> = {
   info: { border: 'border-s-fluux-brand', icon: 'text-fluux-brand' },
 }
 
+const GAP_PX = 12
+
+interface StackBox {
+  top: number | null
+  maxHeight: number | null
+}
+
+/**
+ * Where the notice stack goes: just under the main pane's header (and the
+ * find-in-conversation bar when open), and no taller than the space above the
+ * composer, so notices never cover what is being typed. The stack scrolls when
+ * its notices do not fit. Both are null when no pane header / composer is on
+ * screen (settings, empty state), which falls back to a fixed top offset.
+ */
+function measureStack(find: Element | null): StackBox {
+  const header = document.querySelector('main header')
+  if (!header) return { top: null, maxHeight: null }
+  let bottom = header.getBoundingClientRect().bottom
+  if (find) bottom = Math.max(bottom, find.getBoundingClientRect().bottom + 8)
+  // Follow the visible area when a mobile keyboard moves the visual viewport.
+  const vv = window.visualViewport
+  const top = Math.max(bottom + GAP_PX, (vv?.offsetTop ?? 0) + GAP_PX)
+  const composer = document.querySelector('main .composer-form')
+  const maxHeight = composer
+    ? Math.max(0, composer.getBoundingClientRect().top - GAP_PX - top)
+    : null
+  return { top, maxHeight }
+}
+
 export function ToastContainer() {
   const { t } = useTranslation()
   const toasts = useToastStore((s) => s.toasts)
   const removeToast = useToastStore((s) => s.removeToast)
 
-  const phone = platform().shell === 'mobile'
+  const stackRef = useRef<HTMLDivElement>(null)
+  const hasToasts = toasts.length > 0
+
+  useLayoutEffect(() => {
+    const stack = stackRef.current
+    if (!hasToasts || !stack) return
+    let frame = 0
+    let find: Element | null = null
+    let lastBox: StackBox = { top: null, maxHeight: null }
+
+    // Apply placement in the same rendering update as a Find wrap, without waiting for a React commit.
+    // The stack disables transitions because reduced motion still sets a nonzero duration.
+    const place = () => {
+      const next = measureStack(find)
+      if (next.top !== lastBox.top) stack.style.top = next.top === null ? '' : `${next.top}px`
+      if (next.maxHeight !== lastBox.maxHeight) {
+        stack.style.maxHeight = next.maxHeight === null ? '' : next.maxHeight === 0 ? '0' : `${next.maxHeight}px`
+      }
+      lastBox = next
+    }
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+
+    // The header and visual viewport can move without Find ever changing size.
+    const tick = () => {
+      const nextFind = document.querySelector('[data-find-on-page-bar]')
+      if (nextFind !== find) {
+        if (find) observer?.unobserve(find)
+        find = nextFind
+        if (find) observer?.observe(find, { box: 'border-box' })
+      }
+      place()
+      frame = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => {
+      cancelAnimationFrame(frame)
+      observer?.disconnect()
+      stack.style.top = ''
+      stack.style.maxHeight = ''
+    }
+  }, [hasToasts])
 
   // Arrival banners are announced politely; focus never moves.
   const announced = [...toasts].reverse().find((toast) => toast.onClick)?.message ?? ''
@@ -30,7 +99,11 @@ export function ToastContainer() {
   return createPortal(
     <>
     <div aria-live="polite" className="sr-only">{announced}</div>
-    {toasts.length > 0 && <div className={`fixed end-4 z-[9999] flex flex-col gap-2 pointer-events-none ${phone ? 'top-[calc(env(safe-area-inset-top)+1rem)]' : 'bottom-4'}`}>
+    {hasToasts && <div
+      ref={stackRef}
+      className="fixed top-[calc(env(safe-area-inset-top)+4.5rem)] end-4 z-[9999] flex flex-col gap-2 overflow-y-auto overscroll-contain pointer-events-none transition-none"
+      data-toast-stack
+    >
       {toasts.map((toast) => {
         const Icon = iconMap[toast.type]
         const colors = colorMap[toast.type]

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { reactCompilerOptions } from './scripts/reactCompilerOptions'
 import react from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -14,6 +15,8 @@ import { anomalyBuildAudit } from './scripts/anomalyBuildAudit'
 // under the repo root and breaks in git worktrees (apps/fluux lives under
 // .claude/worktrees/<name>/), where ../../node_modules does not exist.
 const localRequire = createRequire(resolve(__dirname, 'package.json'))
+const viteRequire = createRequire(localRequire.resolve('vite/package.json'))
+const { Features: cssFeatures } = viteRequire('lightningcss')
 
 // Get git commit hash at build time
 function getGitCommit(): string {
@@ -52,10 +55,17 @@ const isE2EBuild = process.env.FLUUX_E2E_BUILD === '1'
 
 export default defineConfig(({ mode }) => ({
   base: './',
+  css: {
+    lightningcss: {
+      // The language-based fallback cannot represent each message's dir="auto".
+      // Preserve native direction matching in both production and E2E builds.
+      exclude: cssFeatures.DirSelector,
+    },
+  },
   plugins: [
     react(),
     babel({
-      plugins: [['babel-plugin-react-compiler', {}]],
+      plugins: [['babel-plugin-react-compiler', reactCompilerOptions]],
     }),
     // Remove demo assets (public/demo/, demo.html) from production builds. The e2e
     // build exists precisely to serve the demo, so it opts out.
@@ -115,9 +125,9 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       injectManifest: {
-        // Cache app shell and assets — exclude demo files from SW precache
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-        globIgnores: ['demo/**', 'demo.html'],
+        // Dictionaries are runtime-cached on first use, even if the shell glob expands.
+        globIgnores: ['demo/**', 'demo.html', '**/emoji-search-*.json'],
       },
     }),
     // Asserts the anomaly tree is present exactly where the gate says it should be.
@@ -128,6 +138,10 @@ export default defineConfig(({ mode }) => ({
       '@': '/src',
       // Alias SDK to source for chunk splitting (allows manualChunks to split core vs react)
       '@fluux/sdk': resolve(__dirname, '../../packages/fluux-sdk/src'),
+      // Resolved from source like the SDK; no build step.
+      '@fluux/omemo-plugin/devices': resolve(__dirname, '../../packages/omemo-plugin/src/devices.ts'),
+      '@fluux/omemo': resolve(__dirname, '../../packages/omemo/src'),
+      '@fluux/openpgp-plugin': resolve(__dirname, '../../packages/openpgp-plugin/src'),
       // Override @xmpp/client's browser field which excludes SCRAM-SHA-1 from browser builds.
       // The sasl-scram-sha-1 package uses create-hash/create-hmac (browserify-era crypto)
       // which need buffer and stream polyfills. Without this, servers that only offer
@@ -158,7 +172,7 @@ export default defineConfig(({ mode }) => ({
     __FLUUX_ANOMALY__: JSON.stringify(resolveAnomalyGate(mode, process.env)),
   },
   optimizeDeps: {
-    exclude: ['@fluux/sdk'], // Don't pre-bundle local SDK so changes are picked up
+    exclude: ['@fluux/sdk', '@fluux/openpgp-plugin', '@fluux/omemo-plugin'], // Don't pre-bundle local SDK so changes are picked up
   },
   build: {
     modulePreload: false,
@@ -180,6 +194,8 @@ export default defineConfig(({ mode }) => ({
         warn(warning)
       },
       output: {
+        // The demo's render-attribution probe identifies components by name.
+        keepNames: isE2EBuild,
         codeSplitting: {
           groups: [
             // Vite's preload helper on its own: `src/boot.ts` uses it before

@@ -1,54 +1,91 @@
 import type { TFunction } from 'i18next'
-import type { Room } from '@fluux/sdk'
-import { Bell, BellOff, BellRing, Settings, Type, Image, Trash2, UserMinus, Award, Shield } from 'lucide-react'
+import { resolveNotifyLevel, savedNotifyLevel, type NotifyLevel, type Room } from '@fluux/sdk'
+import { AtSign, Bell, BellOff, BellRing, Settings, Type, Image, Trash2, UserMinus, Award, Shield } from 'lucide-react'
 import type { HeaderActionGroup } from './headerOverflow'
 
-export type NotifyMode = 'mentions' | 'all-session' | 'all-always'
+export type NotifyMode = 'mentions' | 'all-session' | 'all-always' | 'off'
 
 export function notifyModeOf(room: Room): NotifyMode {
-  if (room.notifyAllPersistent) return 'all-always'
-  if (room.notifyAll) return 'all-session'
-  return 'mentions'
+  const level = resolveNotifyLevel(room)
+  if (level === 'none') return 'off'
+  if (level === 'mentions') return 'mentions'
+  return room.notifyAllPersistent && room.notifyAll !== false ? 'all-always' : 'all-session'
+}
+
+/** Header icon for a notification mode: crossed bell is Off, @ is Mentions only. */
+export function notifyIconOf(mode: NotifyMode) {
+  switch (mode) {
+    case 'off': return BellOff
+    case 'mentions': return AtSign
+    case 'all-always': return BellRing
+    case 'all-session': return Bell
+  }
 }
 
 interface NotifyArgs {
   room: Room
   t: TFunction
-  setRoomNotifyAll: (jid: string, all: boolean, persistent?: boolean) => Promise<void>
+  setRoomNotifyLevel: (jid: string, level: NotifyLevel, persistent?: boolean) => Promise<void>
+  /** Called when a choice could not be saved to the room's bookmark. */
+  onSaveFailed: () => void
 }
 
-export function buildNotifyGroup({ room, t, setRoomNotifyAll }: NotifyArgs): HeaderActionGroup {
+export function buildNotifyGroup({ room, t, setRoomNotifyLevel, onSaveFailed }: NotifyArgs): HeaderActionGroup {
   const mode = notifyModeOf(room)
+  // Levels are saved to the bookmark, so a room without one (a quick chat, or a joined
+  // room that is not bookmarked) keeps Off for the session only and has no saved All messages.
+  const hasNoBookmark = room.isQuickChat || !room.isBookmarked
+  // A level saved in the bookmark must be cleared when a session-only choice replaces it.
+  // A saved level shows as a session choice until the bookmark stores it, so a bookmarked
+  // room showing All messages or Off may be about to save it: Mentions only is saved then
+  // too, and the bookmark ends on the latest choice.
+  const storesMentions = savedNotifyLevel(room) === 'mentions'
+  const hasSavedChoice = !storesMentions || (!hasNoBookmark && mode !== 'mentions')
+  // The menu closes on click, so a saved level the bookmark write refuses is
+  // reported through onSaveFailed instead of being dropped unhandled.
+  const setLevel = (level: NotifyLevel, persistent: boolean) => {
+    setRoomNotifyLevel(room.jid, level, persistent).catch(onSaveFailed)
+  }
   const select = (next: NotifyMode) => {
     switch (next) {
       case 'mentions':
-        void setRoomNotifyAll(room.jid, false, false)
-        if (room.notifyAllPersistent) void setRoomNotifyAll(room.jid, false, true)
+        // When the bookmark already stores Mentions only, it applies for the session first,
+        // so it stays applied if the save is refused; a stored save clears that session choice.
+        if (hasSavedChoice && storesMentions) setLevel('mentions', false)
+        setLevel('mentions', hasSavedChoice)
         break
       case 'all-session':
-        void setRoomNotifyAll(room.jid, true, false)
-        if (room.notifyAllPersistent) void setRoomNotifyAll(room.jid, false, true)
+        if (hasSavedChoice) setLevel('mentions', true)
+        setLevel('all', false)
         break
       case 'all-always':
-        void setRoomNotifyAll(room.jid, true, true)
+        setLevel('all', true)
+        break
+      case 'off':
+        setLevel('none', !hasNoBookmark)
         break
     }
   }
 
   const items = [
     {
+      key: 'off', label: t('rooms.notificationsOff'),
+      description: hasNoBookmark ? t('rooms.thisSessionOnly') : t('rooms.alwaysSavedToBookmark'),
+      icon: notifyIconOf('off'), active: mode === 'off', onSelect: () => select('off'),
+    },
+    {
       key: 'mentions', label: t('rooms.mentionsOnly'), description: t('rooms.defaultBehavior'),
-      icon: BellOff, active: mode === 'mentions', onSelect: () => select('mentions'),
+      icon: notifyIconOf('mentions'), active: mode === 'mentions', onSelect: () => select('mentions'),
     },
     {
       key: 'all-session', label: t('rooms.allMessages'), description: t('rooms.thisSessionOnly'),
-      icon: Bell, active: mode === 'all-session', onSelect: () => select('all-session'),
+      icon: notifyIconOf('all-session'), active: mode === 'all-session', onSelect: () => select('all-session'),
     },
   ]
-  if (!room.isQuickChat) {
+  if (!hasNoBookmark) {
     items.push({
       key: 'all-always', label: t('rooms.allMessages'), description: t('rooms.alwaysSavedToBookmark'),
-      icon: BellRing, active: mode === 'all-always', onSelect: () => select('all-always'),
+      icon: notifyIconOf('all-always'), active: mode === 'all-always', onSelect: () => select('all-always'),
     })
   }
   return { title: t('rooms.notificationSettings'), items }

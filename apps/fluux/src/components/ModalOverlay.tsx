@@ -1,6 +1,7 @@
 import {
   useCallback,
   useRef,
+  useState,
   type HTMLAttributes,
   type ReactNode,
   type RefObject,
@@ -9,7 +10,7 @@ import { useRestoreFocus } from '@/hooks/useRestoreFocus'
 import { useModalTransition } from '@/hooks/useModalTransition'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { useModalViewport } from '@/hooks/useModalViewport'
-import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
+import { useCloseOnEscape, useHoldEscape } from '@/hooks/useCloseOnEscape'
 
 /** A panel keyboard handler that also receives the transition-aware `close`. */
 type PanelKeyDown = (
@@ -25,6 +26,8 @@ interface ModalOverlayProps {
   /** Dismiss the modal. Backdrop click and Escape route through the exit
    *  transition, then invoke this. */
   onClose: () => void
+  /** Cancel in-flight work before the dismiss animation starts. */
+  onDismissRequest?: () => void
   /** Vertical placement: 'center' (default) or 'top' (drops in from ~15vh,
    *  used by the command palette). */
   align?: 'center' | 'top'
@@ -37,6 +40,8 @@ interface ModalOverlayProps {
   /** Focus target restored when the OS window refocuses; defaults to the panel.
    *  See useRestoreFocus for the rationale. */
   focusRef?: RefObject<HTMLElement | null>
+  /** Replaces opener restoration, including when a foreground modal loses its opener in this panel. */
+  restoreFocus?: (opener: HTMLElement | null) => void
   /** Where focus lands when the modal opens (ignored when `focusRef` is set):
    *  - `'auto'` (default): the first focusable child, so form modals focus their
    *    input. Read-only modals whose first focusable is a content control (a
@@ -91,11 +96,13 @@ const ALIGN_CLASS = {
  */
 export function ModalOverlay({
   onClose,
+  onDismissRequest,
   align = 'center',
   width = 'max-w-sm',
   panelClassName,
   panelInClass,
   focusRef,
+  restoreFocus,
   initialFocus = 'auto',
   panelProps,
   onPanelKeyDown,
@@ -111,26 +118,44 @@ export function ModalOverlay({
   const { panelClass, scrimClass, requestClose } = useModalTransition(
     panelInClass ? { panelInClass } : undefined,
   )
+  // Set in the same step that returns focus to the opener: the fading panel then no
+  // longer takes focus or screen-reader attention from the app.
+  const [released, setReleased] = useState(false)
+  // Trap Tab inside the panel; restore the opener by default, or let the custom callback decide.
+  // `focusRef` wins; otherwise `initialFocus='panel'` lands on the container so a
+  // display-only modal never rings a content control on open.
+  const returnFocus = useFocusTrap(panelRef, {
+    initialFocusRef: focusRef ?? (initialFocus === 'panel' ? panelRef : undefined),
+    restoreFocus,
+  })
   // The transition-aware dismiss. Always closes when invoked (e.g. an explicit
   // Cancel / X button via the children render-prop) — `dismissable` gates only
   // the implicit backdrop-click and Escape affordances below, not this.
-  const close = useCallback(() => requestClose(onClose), [requestClose, onClose])
-
-  // Trap Tab focus inside the panel and return focus to the opener on close.
-  // `focusRef` wins; otherwise `initialFocus='panel'` lands on the container so a
-  // display-only modal never rings a content control on open.
-  useFocusTrap(panelRef, {
-    initialFocusRef: focusRef ?? (initialFocus === 'panel' ? panelRef : undefined),
-  })
-  // Keep keyboard focus inside the modal across OS window blur/refocus.
-  useRestoreFocus(panelRef, focusRef)
+  // Focus returns now, not when the exit timer unmounts the panel: that timer can
+  // fire seconds late.
+  const close = useCallback(() => {
+    onDismissRequest?.()
+    if (returnFocus()) setReleased(true)
+    requestClose(onClose)
+  }, [requestClose, onClose, onDismissRequest, returnFocus])
+  // Keep keyboard focus inside the modal across OS window blur/refocus, until the
+  // dismissal hands focus back to the opener.
+  useRestoreFocus(panelRef, focusRef, !released)
 
   useCloseOnEscape(onEscape ?? close, closeOnEscape && (dismissable || !!onEscape), rootRef)
+
+  // Once focus is back on the opener, a repeated Escape would reach its handlers and
+  // the app's shortcuts behind the fading panel, including for a panel that handles
+  // Escape itself.
+  useHoldEscape(released, rootRef)
 
   return (
     <div
       ref={rootRef}
       data-modal="true"
+      // The overlay keeps swallowing clicks until it unmounts, or one on the opener
+      // would be lost to the close still in progress; none may take focus back.
+      onMouseDown={released ? (e) => e.preventDefault() : undefined}
       className={`fixed-below-titlebar flex ${ALIGN_CLASS[align]} justify-center z-50`}
     >
       {/* The scrim is a SIBLING of the panel, never its ancestor. An element
@@ -154,6 +179,7 @@ export function ModalOverlay({
       <div
         ref={panelRef}
         {...panelProps}
+        inert={released || undefined}
         onKeyDown={onPanelKeyDown ? (e) => onPanelKeyDown(e, { close }) : undefined}
         // `no-focus-ring` opts the panel out of the global `.user-interacted
         // *:focus` outline. The panel is a tabindex=-1 focus TARGET, not an

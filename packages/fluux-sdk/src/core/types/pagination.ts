@@ -84,6 +84,8 @@ export interface HistoryQueryOptions {
    * contiguity outside the window.
    */
   preserveGapMarker?: boolean
+  /** Save detached date navigation results without changing history sync state. */
+  dateLookup?: boolean
   /**
    * Epoch ms a forward walk starts from: the timestamp of the message named by
    * `after`, or of `start`. Its pages heal the recorded history gaps at or above
@@ -134,12 +136,16 @@ export interface RoomHistoryQueryOptions {
   after?: string
   /** Filter messages after this timestamp (ISO 8601 format) */
   start?: string
+  /** Filter messages through this timestamp (ISO 8601 format). A bounded query is not live-edge coverage. */
+  end?: string
   /**
    * When true, the resulting merge leaves the recorded history gaps untouched.
    * Used by windowed context queries, whose completion says nothing about
    * contiguity outside the window.
    */
   preserveGapMarker?: boolean
+  /** Save detached date navigation results without changing history sync state. */
+  dateLookup?: boolean
   /**
    * Epoch ms a forward walk starts from: the timestamp of the message named by
    * `after`, or of `start`. Its pages heal the recorded history gaps at or above
@@ -192,6 +198,10 @@ export interface HistorySearchOptions {
   with?: string
   /** Maximum results to return (default 20) */
   max?: number
+  /** Only messages at or after this instant (ISO 8601) */
+  start?: string
+  /** Only messages at or before this instant (ISO 8601) */
+  end?: string
   /** RSM cursor for backward pagination */
   before?: string
 }
@@ -208,6 +218,10 @@ export interface RoomHistorySearchOptions {
   roomJid: string
   /** Maximum results to return (default 20) */
   max?: number
+  /** Only messages at or after this instant (ISO 8601) */
+  start?: string
+  /** Only messages at or before this instant (ISO 8601) */
+  end?: string
   /** RSM cursor for backward pagination */
   before?: string
 }
@@ -220,13 +234,22 @@ export interface RoomHistorySearchOptions {
  * @category MAM
  */
 export interface HistoryPagingSearchOptions {
+  /** Resume the same bounded result set toward older entries. */
+  before?: string
   /** Text query to match against message bodies */
   query: string
   /** Conversation partner bare JID */
   with: string
   /** Timestamp to start searching backward from (ISO 8601), defaults to now */
   end?: string
-  /** Maximum pages to scan (default 20, each page ~100 messages) */
+  /** Oldest instant to search (ISO 8601); paging stops there */
+  start?: string
+  /**
+   * What else a message must satisfy, checked on each page (`from:`, `has:`).
+   * With a filter the query may be empty: the filter alone picks the messages.
+   */
+  filter?: (message: Message) => boolean
+  /** Maximum requests to scan (default 20, at most 100 archive entries per request). */
   maxPages?: number
   /** Maximum matching results to collect (default 50) */
   maxResults?: number
@@ -246,6 +269,13 @@ export interface HistoryPagingSearchOptions {
  * @category MAM
  */
 export interface HistoryQueryState {
+  /** Room-only session proof of an empty, complete archive query. Identity
+   *  survives resident-window changes, but not another merge or membership.
+   *  A durable live row can materialize the first coverage anchor from it. */
+  emptyArchiveProof?: object
+  /** Room membership identity for authorizing empty-archive evidence.
+   *  Independent queries share it; membership loss revokes it. */
+  emptyArchiveMembership?: object
   loadingRequestId?: string
   /** True while query is in progress */
   isLoading: boolean
@@ -358,8 +388,9 @@ export interface GapInterval {
 export interface CoverageRecord {
   /** Archive id of the OLDEST entry proven contiguous with the live edge. */
   bottomId: string
-  /** Archive id of the NEWEST entry seen by the fetch-latest walk that
-   *  established this record (page-1 page.last). */
+  /** Archive id of the newest entry in the establishing fetch-latest walk
+   *  (page-1 page.last), or the durable live room row that materialized coverage
+   *  after a confirmed empty archive. */
   topId?: string
   /** Oldest persisted message proven contiguous with live for unread counting.
    *  null means the walk has no materialized anchor; absent on legacy records,
@@ -373,6 +404,9 @@ export interface CoverageRecord {
  * @category MAM
  */
 export interface MergeArchiveExtras {
+  /** ROOM only: the whole positive-sized, unbounded fetch-latest completed
+   *  without a single raw archive result, before filtering any signals. */
+  emptyRoomArchive?: boolean
   /** The `before` cursor the query was started with ('' = fetch-latest). */
   initialBefore?: string
   /** page.last of the FIRST page of a backward walk (newest covered entry). */

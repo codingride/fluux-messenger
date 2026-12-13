@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { TextInput } from './ui/TextInput'
+import { SuggestionLimitHint } from './ui/SuggestionLimitHint'
+import { suggestionMatchRank } from '@/utils/suggestionMatchRank'
 import { useTranslation } from 'react-i18next'
 import { useRoster, matchNameOrJid, chatStore } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'
 import { X } from 'lucide-react'
-import { APP_OFFLINE_PRESENCE_COLOR, PRESENCE_COLORS } from '@/constants/ui'
+import { APP_OFFLINE_PRESENCE_COLOR, PRESENCE_COLORS, MAX_SUGGESTIONS } from '@/constants/ui'
 import { anchorMenuToTrigger } from '@/hooks/useAnchoredMenu'
 import { getFloatingViewport, limitFloatingHeight } from '@/hooks/floatingViewport'
 
@@ -31,24 +33,39 @@ export interface ContactSelectorProps {
   onSelectionChange: (jids: string[]) => void
   /** Placeholder text when no contacts selected */
   placeholder?: string
-  /** Placeholder text when contacts are already selected */
+  /** Placeholder text when contacts are already selected; an empty string shows none */
   addMorePlaceholder?: string
   /** Whether the selector is disabled */
   disabled?: boolean
   /** JIDs to exclude from the contact list */
   excludeJids?: string[]
+  /**
+   * Returns a short note for a contact who stays listed but cannot be chosen.
+   * Those contacts come after everyone else, and the note says why.
+   */
+  getUnavailableNote?: (jid: string) => string | undefined
   /** Additional JID suggestions beyond roster contacts (e.g., room occupants, affiliated members) */
   extraSuggestions?: Array<{ jid: string; name?: string }>
+  /** Merge roster/suggestion case variants for account-level room management (default false). */
+  caseInsensitiveRosterMerge?: boolean
   /** Single-pick mode: when set, selecting a contact or typing a JID + Enter calls this once and skips chip selection. */
   onPick?: (jid: string) => void
+  /** Whether a typed address outside the list can be picked (default true). */
+  allowTypedJid?: boolean
+  /** Id for the search input, so a visible label can name it. */
+  inputId?: string
 }
 
 /** Unified contact entry for the dropdown */
 interface UnifiedContact {
   jid: string
   name: string
+  matchRank: number
   isExtra?: boolean
   presence?: string
+  unavailableNote?: string
+  /** The row stands for the search text itself, so its name already is the address. */
+  isTypedAddress?: boolean
 }
 
 /**
@@ -58,8 +75,11 @@ interface UnifiedContact {
  * - Tab/Shift+Tab: cycle through matching contacts
  * - Arrow Up/Down: navigate dropdown list
  * - Enter: select highlighted contact
- * - Escape: clear search
+ * - Escape: step back one layer: clear the search, then close the list, then let the
+ *   surrounding window handle it. With the list closed, Tab moves to the next control.
  * - Backspace (empty input): remove last selected contact
+ * - Enter/Space on a remove button: remove that contact and move to the next remove
+ *   button, the previous one at the end of the row, or the input when none remain
  */
 export function ContactSelector({
   selectedContacts,
@@ -68,26 +88,42 @@ export function ContactSelector({
   addMorePlaceholder,
   disabled = false,
   excludeJids = [],
+  getUnavailableNote,
   extraSuggestions = [],
+  caseInsensitiveRosterMerge = false,
   onPick,
+  allowTypedJid = true,
+  inputId,
 }: ContactSelectorProps) {
   const { t } = useTranslation()
   const { contacts } = useRoster()
   const connectionStatus = useConnectionStore((s) => s.status)
   const forceOffline = connectionStatus !== 'online'
   const [search, setSearch] = useState('')
-  const [highlightedIndex, setHighlightedIndex] = useState(0)
+  // The highlight is kept by address, not by position: the list can gain or lose an
+  // entry while open (a first message from someone new, a room you leave), and Enter
+  // must still pick the entry that is highlighted. `null` means the first entry.
+  const [highlightedJid, setHighlightedJid] = useState<string | null>(null)
   const [isFocused, setIsFocused] = useState(false)
+  // Escape closed the list. It stays closed when focus returns, so Tab can pass through the
+  // picker, until the user asks for it again by typing, with an arrow key or with a click.
+  const [isListDismissed, setIsListDismissed] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
+  const hintRef = useRef<HTMLDivElement>(null)
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const chipRowRef = useRef<HTMLDivElement>(null)
+  // The Enter that removed a contact may still be down when focus reaches the next control.
+  const removalKeyHeldRef = useRef(false)
 
   // Recent-activity ordering is a one-shot nicety for the dropdown. Read it
   // non-reactively (getState, not a subscription) so the picker does NOT re-render
   // on every conversation change while open — the combined conversations map churns
-  // on every new message / typing / meta update.
-  const recentActivityMap = (() => {
+  // on every new message / typing / meta update. Read it once, when the picker
+  // mounts, so a parent re-render after a new message does not reshuffle the list
+  // while the user is reading or navigating it.
+  const [recentActivityMap] = useState(() => {
     const map = new Map<string, number>()
     for (const conv of chatStore.getState().conversations.values()) {
       if (conv.lastMessage?.timestamp) {
@@ -95,65 +131,119 @@ export function ContactSelector({
       }
     }
     return map
-  })()
+  })
 
-  // Build a set of roster JIDs for fast deduplication
-  const rosterJids = new Set(contacts.map(c => c.jid))
+  // Room-management pickers merge account case variants; other callers can distinguish
+  // exact destinations, such as a chat and a joined room with differently spelled addresses.
+  const rosterMergeKey = (jid: string) => caseInsensitiveRosterMerge ? jid.toLowerCase() : jid
+  const rosterJids = new Set(contacts.map(c => rosterMergeKey(c.jid)))
+  // Selection and exclusion comparisons never rewrite values passed to callers.
+  const selectedJids = new Set(selectedContacts.map(jid => jid.toLowerCase()))
+  const excludedJids = new Set(excludeJids.map(jid => jid.toLowerCase()))
+
+  // Search text naming someone who cannot be chosen gets its own marked row, so the reason
+  // shows whatever else the search matches and even if the text could not be added as typed.
+  const searchJidNormalized = search.trim().toLowerCase()
+  const typedUnavailableNote = allowTypedJid && searchJidNormalized
+    ? getUnavailableNote?.(searchJidNormalized)
+    : undefined
 
   // Filter and sort contacts, merging extra suggestions
   // - Map roster contacts to unified type
   // - Append extra suggestions not already in roster (dedupe by JID)
   // - Exclude already selected and excluded JIDs
   // - Filter by search if provided (match on name or username, not domain)
-  // - Sort: roster contacts by recent activity first, then extra suggestions alphabetically
-  const filteredContacts = (() => {
+  // - Rank exact and prefix matches first, then recent roster activity or extra suggestion names
+  // - Move contacts who cannot be chosen after everyone else, keeping that order
+  const { contacts: filteredContacts, total: matchingContactCount } = (() => {
+    const compareMatches = (a: UnifiedContact, b: UnifiedContact) =>
+      Number(!!a.unavailableNote) - Number(!!b.unavailableNote) ||
+      a.matchRank - b.matchRank
     // Map roster contacts to unified type
     const rosterEntries: UnifiedContact[] = contacts
       .filter(contact => {
-        if (selectedContacts.includes(contact.jid)) return false
-        if (excludeJids.includes(contact.jid)) return false
+        const key = contact.jid.toLowerCase()
+        if (selectedJids.has(key)) return false
+        if (excludedJids.has(key)) return false
         if (search.trim() && !matchNameOrJid(contact.name, contact.jid, search)) return false
         return true
       })
       .map(contact => ({
         jid: contact.jid,
         name: contact.name,
+        matchRank: suggestionMatchRank(search, contact.name, contact.jid),
         presence: contact.presence,
+        unavailableNote: getUnavailableNote?.(contact.jid),
       }))
 
     // Sort roster entries by recent activity
     rosterEntries.sort((a, b) => {
       const aTime = recentActivityMap.get(a.jid) || 0
       const bTime = recentActivityMap.get(b.jid) || 0
-      if (aTime !== bTime) return bTime - aTime
-      return a.name.localeCompare(b.name)
+      return compareMatches(a, b) || bTime - aTime || a.name.localeCompare(b.name)
     })
 
     // Map and filter extra suggestions (dedupe against roster)
     const extraEntries: UnifiedContact[] = extraSuggestions
       .filter(s => {
-        if (rosterJids.has(s.jid)) return false
-        if (selectedContacts.includes(s.jid)) return false
-        if (excludeJids.includes(s.jid)) return false
+        const key = s.jid.toLowerCase()
+        if (rosterJids.has(rosterMergeKey(s.jid))) return false
+        if (selectedJids.has(key)) return false
+        if (excludedJids.has(key)) return false
         if (search.trim() && !matchNameOrJid(s.name || s.jid, s.jid, search)) return false
         return true
       })
       .map(s => ({
         jid: s.jid,
         name: s.name || s.jid,
+        matchRank: suggestionMatchRank(search, s.name || s.jid, s.jid),
         isExtra: true,
+        unavailableNote: getUnavailableNote?.(s.jid),
       }))
 
-    // Sort extra entries alphabetically by name
-    extraEntries.sort((a, b) => a.name.localeCompare(b.name))
+    const typedBareJid = searchJidNormalized.split('/')[0]
+    if (typedUnavailableNote && ![...rosterEntries, ...extraEntries].some(entry => entry.jid.toLowerCase().split('/')[0] === typedBareJid)) {
+      extraEntries.push({
+        jid: searchJidNormalized,
+        name: searchJidNormalized,
+        matchRank: suggestionMatchRank(search, searchJidNormalized, searchJidNormalized),
+        isExtra: true,
+        isTypedAddress: true,
+        unavailableNote: typedUnavailableNote,
+      })
+    }
+    extraEntries.sort((a, b) => compareMatches(a, b) || a.name.localeCompare(b.name))
 
-    return [...rosterEntries, ...extraEntries]
+    // Each source gets its own space: the roster must not crowd rooms, non-roster
+    // chats or room members out of the opening suggestions.
+    const cap = (entries: UnifiedContact[]) => {
+      const visible = entries.slice(0, MAX_SUGGESTIONS)
+      const typedUnavailable = typedUnavailableNote
+        ? entries.find(entry => entry.jid.toLowerCase().split('/')[0] === typedBareJid)
+        : undefined
+      if (typedUnavailable && !visible.includes(typedUnavailable)) visible[visible.length - 1] = typedUnavailable
+      return visible
+    }
+    return {
+      contacts: [...cap(rosterEntries), ...cap(extraEntries)].sort(compareMatches),
+      total: rosterEntries.length + extraEntries.length,
+    }
   })()
 
-  // Reset highlight when filtered list changes
-  useEffect(() => {
-    setHighlightedIndex(0)
-  }, [search])
+  // A highlighted address that leaves the list highlights nothing until the user chooses again.
+  const highlightedIndex = highlightedJid === null
+    ? 0
+    : filteredContacts.findIndex(contact => contact.jid === highlightedJid)
+  const firstJid = filteredContacts[0]?.jid ?? null
+
+  // A changed search starts over at the first match. The two updates render together
+  // because a key pressed right after typing can arrive before any effect has run.
+  const changeSearch = (next: string) => {
+    if (next === search) return
+    setSearch(next)
+    setHighlightedJid(null)
+    setIsListDismissed(false)
+  }
 
   const cancelPendingBlur = () => {
     if (blurTimerRef.current === null) return
@@ -165,13 +255,23 @@ export function ContactSelector({
 
   // Whether the search text is a JID the user can add outright.
   const searchIsValidJid = isValidJid(search)
-  const searchJidNormalized = search.trim().toLowerCase()
-  const canAddAsJid = searchIsValidJid &&
-    !selectedContacts.includes(searchJidNormalized) &&
-    !excludeJids.includes(searchJidNormalized)
+  const canAddAsJid = allowTypedJid && searchIsValidJid && !typedUnavailableNote &&
+    !selectedJids.has(searchJidNormalized) &&
+    !excludedJids.has(searchJidNormalized)
 
   // The popover shows suggestions, an add-this-JID row, or a no-match notice.
-  const isPopoverOpen = isFocused && (filteredContacts.length > 0 || !!search)
+  const isPopoverOpen = isFocused && !isListDismissed && (filteredContacts.length > 0 || !!search)
+
+  // Focus stays in the input, so a screen reader hears why the highlighted person
+  // cannot be chosen only through a status message.
+  const highlightedContact = filteredContacts[highlightedIndex]
+  const unavailableAnnouncement = isPopoverOpen && highlightedContact?.unavailableNote
+    ? `${highlightedContact.name}: ${highlightedContact.unavailableNote}`
+    : ''
+
+  // Pin the default highlight to the entry shown first, so a later list change keeps it.
+  // Done while rendering: an effect's update could be overtaken by the next keystroke.
+  if (isPopoverOpen && highlightedJid === null && firstJid !== null) setHighlightedJid(firstJid)
 
   // Place the popover against the input, in viewport coordinates.
   //
@@ -263,23 +363,97 @@ export function ContactSelector({
     }
   }, [isPopoverOpen, filteredContacts.length, search, canAddAsJid, selectedContacts.length])
 
+  // Keep the highlighted row visible: the list scrolls, and keyboard users move through it
+  // from the input, so nothing else brings a row past its visible height into view.
+  useLayoutEffect(() => {
+    const list = popoverRef.current
+    const row = list?.querySelector<HTMLElement>('[data-highlighted]')
+    if (!list || !row) return
+    const listRect = list.getBoundingClientRect()
+    const rowRect = row.getBoundingClientRect()
+    // The keyboard hint stays pinned over the bottom of the list.
+    const visibleBottom = listRect.bottom - (hintRef.current?.offsetHeight ?? 0)
+    if (rowRect.top < listRect.top) list.scrollTop -= listRect.top - rowRect.top
+    else if (rowRect.bottom > visibleBottom) list.scrollTop += rowRect.bottom - visibleBottom
+  }, [isPopoverOpen, highlightedIndex])
+
   const selectContact = (jid: string) => {
+    // The row already says why; stay on it with the list open.
+    if (getUnavailableNote?.(jid)) {
+      setHighlightedJid(jid)
+      inputRef.current?.focus()
+      return
+    }
     if (onPick) {
       onPick(jid)
       setSearch('')
-      setHighlightedIndex(0)
+      setHighlightedJid(null)
       return
     }
-    if (!selectedContacts.includes(jid)) {
+    if (!selectedJids.has(jid.toLowerCase())) {
       onSelectionChange([...selectedContacts, jid])
     }
     setSearch('')
-    setHighlightedIndex(0)
+    setHighlightedJid(null)
     inputRef.current?.focus()
   }
 
   const removeContact = (jid: string) => {
     onSelectionChange(selectedContacts.filter(j => j !== jid))
+  }
+
+  // The focused button is about to leave the page, which would drop focus outside a modal
+  // and its focus trap. A key press reports a click count of 0 and moves to a neighboring
+  // control. A pointer press hands focus to the surrounding window, where WebKit already
+  // leaves it, because focusing the field would open the suggestions.
+  const removeChosenContact = (e: React.MouseEvent<HTMLButtonElement>, jid: string) => {
+    const button = e.currentTarget
+    const hadFocus = document.activeElement === button
+    const byKeyboard = e.detail === 0
+    const position = selectedContacts.indexOf(jid)
+    // Commit now, so the control that receives focus is the one left after the removal.
+    flushSync(() => removeContact(jid))
+    if (!hadFocus || button.isConnected) return
+    if (!byKeyboard) {
+      containerRef.current?.closest<HTMLElement>('[tabindex]')?.focus({ preventScroll: true })
+      return
+    }
+    const remaining = chipRowRef.current?.querySelectorAll<HTMLButtonElement>('button')
+    const next = remaining?.[Math.min(position, remaining.length - 1)] ?? inputRef.current
+    removalKeyHeldRef.current = true
+    next?.focus()
+  }
+
+  // Enter presses a button on key-down, so its auto-repeat must not press the control focus
+  // just moved to: holding it would remove every contact and then pick a suggestion. Only
+  // Enter's own release or new press ends this; a released Shift says nothing about Enter.
+  // Space presses a button on key-up, so it is never still held here.
+  const handleRemovalKeyRepeat = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!removalKeyHeldRef.current || e.key !== 'Enter') return
+    if (e.repeat) {
+      e.preventDefault()
+      e.stopPropagation()
+    } else {
+      removalKeyHeldRef.current = false
+    }
+  }
+
+  // Move the highlight, wrapping at both ends; with nothing highlighted, start at an end.
+  const moveHighlight = (step: 1 | -1) => {
+    const count = filteredContacts.length
+    const next = highlightedIndex < 0
+      ? (step > 0 ? 0 : count - 1)
+      : (highlightedIndex + step + count) % count
+    setHighlightedJid(filteredContacts[next].jid)
+  }
+
+  // A modal's focus trap listens on its panel, so it sees Tab before React's bubble handlers
+  // and would move focus out while the highlight moves too. The capture phase runs first and
+  // marks the key as used. With no list to move through, Tab stays ordinary navigation.
+  const handleKeyDownCapture = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Tab' || isListDismissed || filteredContacts.length === 0) return
+    e.preventDefault()
+    moveHighlight(e.shiftKey ? -1 : 1)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -292,20 +466,30 @@ export function ContactSelector({
     // Enter can add a JID even if no contacts match
     if (e.key === 'Enter') {
       e.preventDefault()
+      // A closed list has no visible choice for Enter to confirm.
+      if (isListDismissed) return
       if (filteredContacts[highlightedIndex]) {
         // Select highlighted contact from dropdown
         selectContact(filteredContacts[highlightedIndex].jid)
-      } else if (canAddAsJid) {
-        // Add arbitrary JID
+      } else if (canAddAsJid && filteredContacts.length === 0) {
+        // Add arbitrary JID (offered only when no contact matches)
         selectContact(searchJidNormalized)
       }
       return
     }
 
-    // Escape clears search
+    // Escape steps back one layer: the search, then the list, then the surrounding window.
+    // Stopping it here keeps it from the window's Escape-to-close listener on the document.
     if (e.key === 'Escape') {
+      if (!search && !isPopoverOpen) return
       e.preventDefault()
-      setSearch('')
+      e.stopPropagation()
+      if (search) {
+        changeSearch('')
+      } else {
+        setIsListDismissed(true)
+        setHighlightedJid(null)
+      }
       return
     }
 
@@ -314,32 +498,23 @@ export function ContactSelector({
       return
     }
 
-    switch (e.key) {
-      case 'Tab':
+    // An arrow key shows a closed list again, without moving past its first entry.
+    if (isListDismissed) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
-        if (e.shiftKey) {
-          // Shift+Tab: previous
-          setHighlightedIndex(prev =>
-            prev <= 0 ? filteredContacts.length - 1 : prev - 1
-          )
-        } else {
-          // Tab: next
-          setHighlightedIndex(prev =>
-            prev >= filteredContacts.length - 1 ? 0 : prev + 1
-          )
-        }
-        break
+        setIsListDismissed(false)
+      }
+      return
+    }
+
+    switch (e.key) {
       case 'ArrowDown':
         e.preventDefault()
-        setHighlightedIndex(prev =>
-          prev >= filteredContacts.length - 1 ? 0 : prev + 1
-        )
+        moveHighlight(1)
         break
       case 'ArrowUp':
         e.preventDefault()
-        setHighlightedIndex(prev =>
-          prev <= 0 ? filteredContacts.length - 1 : prev - 1
-        )
+        moveHighlight(-1)
         break
     }
   }
@@ -348,23 +523,28 @@ export function ContactSelector({
   const defaultAddMorePlaceholder = t('contacts.addMoreContacts')
 
   return (
-    <div>
+    <div
+      onKeyDownCapture={handleRemovalKeyRepeat}
+      onKeyUpCapture={(e) => { if (e.key === 'Enter') removalKeyHeldRef.current = false }}
+    >
       {/* Selected contacts chips */}
       {selectedContacts.length > 0 && (
-        <div className="flex flex-wrap gap-1 mb-2">
+        <div ref={chipRowRef} className="flex flex-wrap gap-1 mb-2">
           {selectedContacts.map(jid => {
-            const contact = contacts.find(c => c.jid === jid)
-            const extra = !contact ? extraSuggestions.find(s => s.jid === jid) : undefined
+            const key = rosterMergeKey(jid)
+            const contact = contacts.find(c => rosterMergeKey(c.jid) === key)
+            const extra = !contact ? extraSuggestions.find(s => rosterMergeKey(s.jid) === key) : undefined
             const displayName = contact?.name || extra?.name || jid
             return (
               <span
                 key={jid}
-                className="inline-flex items-center gap-1 px-2 py-0.5 bg-fluux-brand/20 text-fluux-brand rounded-full text-sm"
+                className="inline-flex items-center gap-1 px-2 py-0.5 bg-fluux-brand/20 text-fluux-brand-on-tint rounded-full text-sm"
               >
                 {displayName}
                 <button
                   type="button"
-                  onClick={() => removeContact(jid)}
+                  onClick={(e) => removeChosenContact(e, jid)}
+                  aria-label={t('contacts.removeFromSelection', { name: displayName })}
                   className="hover:text-fluux-text"
                   disabled={disabled}
                 >
@@ -376,13 +556,22 @@ export function ContactSelector({
         </div>
       )}
 
+      {getUnavailableNote && (
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {unavailableAnnouncement}
+        </div>
+      )}
+
       {/* Contact search with keyboard navigation */}
       <div ref={containerRef}>
         <TextInput
           ref={inputRef}
+          id={inputId}
           type="text"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => changeSearch(e.target.value)}
+          onClick={() => setIsListDismissed(false)}
+          onKeyDownCapture={handleKeyDownCapture}
           onKeyDown={handleKeyDown}
           onFocus={() => { cancelPendingBlur(); setIsFocused(true) }}
           // Closing is deferred so a click can land on the popover before it goes
@@ -397,11 +586,11 @@ export function ContactSelector({
             }, 150)
           }}
           placeholder={selectedContacts.length > 0
-            ? (addMorePlaceholder || defaultAddMorePlaceholder)
+            ? (addMorePlaceholder ?? defaultAddMorePlaceholder)
             : (placeholder || defaultPlaceholder)}
           disabled={disabled}
           className="w-full px-3 py-2 bg-fluux-bg text-fluux-text rounded
-                     border border-transparent focus:border-fluux-brand
+                     border border-transparent
                      placeholder:text-fluux-muted disabled:opacity-50"
         />
 
@@ -422,6 +611,7 @@ export function ContactSelector({
             {/* Keyboard-highlighted contacts */}
             {filteredContacts.length > 0 && (
               <>
+                <SuggestionLimitHint shown={filteredContacts.length} total={matchingContactCount} />
                 {filteredContacts.map((contact, index) => {
                   const presenceColor = contact.isExtra
                     ? 'bg-fluux-muted/50'
@@ -433,24 +623,35 @@ export function ContactSelector({
                       key={contact.jid}
                       role="button"
                       tabIndex={0}
+                      aria-disabled={contact.unavailableNote ? true : undefined}
+                      data-highlighted={index === highlightedIndex ? '' : undefined}
                       onClick={() => selectContact(contact.jid)}
                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectContact(contact.jid) } }}
-                      className={`flex items-center gap-2 px-3 py-2 cursor-pointer ${
-                        index === highlightedIndex
-                          ? 'bg-fluux-brand/20 text-fluux-text'
-                          : 'hover:bg-fluux-hover text-fluux-text'
+                      className={`focus-ring-inset flex items-center gap-2 px-3 py-2 ${
+                        contact.unavailableNote
+                          ? `cursor-not-allowed text-fluux-muted ${index === highlightedIndex ? 'bg-fluux-hover' : ''}`
+                          : `cursor-pointer text-fluux-text ${index === highlightedIndex ? 'bg-fluux-brand/20' : 'hover:bg-fluux-hover'}`
                       }`}
                     >
                       <span className={`size-2 rounded-full flex-shrink-0 ${presenceColor}`} />
                       <span className="text-sm truncate flex-1">{contact.name}</span>
-                      <span className="text-xs text-fluux-muted truncate">{contact.jid}</span>
-                      {index === highlightedIndex && (
+                      {!contact.isTypedAddress && (
+                        <span className="text-xs text-fluux-muted truncate">{contact.jid}</span>
+                      )}
+                      {contact.unavailableNote ? (
+                        <span className="flex-shrink-0 rounded border border-fluux-muted/40 px-1.5 py-0.5 text-xs text-fluux-text">
+                          {contact.unavailableNote}
+                        </span>
+                      ) : index === highlightedIndex && (
                         <span className="text-xs text-fluux-muted ms-1">↵</span>
                       )}
                     </div>
                   )
                 })}
-                <div className="px-3 py-1.5 text-xs text-fluux-muted border-t border-fluux-hover bg-fluux-sidebar">
+                <div
+                  ref={hintRef}
+                  className="sticky bottom-0 px-3 py-1.5 text-xs text-fluux-muted border-t border-fluux-hover bg-fluux-sidebar"
+                >
                   {t('contacts.keyboardHint')}
                 </div>
               </>
@@ -463,7 +664,7 @@ export function ContactSelector({
                 tabIndex={0}
                 onClick={() => selectContact(searchJidNormalized)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectContact(searchJidNormalized) } }}
-                className="flex items-center gap-2 px-3 py-2 cursor-pointer bg-fluux-brand/20 text-fluux-text"
+                className="focus-ring-inset flex items-center gap-2 px-3 py-2 cursor-pointer bg-fluux-brand/20 text-fluux-text"
               >
                 <span className="size-2 rounded-full flex-shrink-0 bg-fluux-muted" />
                 <span className="text-sm truncate flex-1">{searchJidNormalized}</span>

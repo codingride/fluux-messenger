@@ -4,9 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { type Contact } from '@fluux/sdk'
 import { useModalInput } from '@/hooks'
 import { ModalShell } from './ModalShell'
+import { DialogFormActions } from './DialogFormActions'
 
 interface RenameContactModalProps {
-  contact: Contact
+  contact: Pick<Contact, 'jid' | 'name'>
   onRename: (name: string) => Promise<void>
   onClose: () => void
 }
@@ -64,7 +65,7 @@ export function RenameContactModal({
             placeholder={t('contacts.enterName')}
             disabled={saving}
             className="w-full px-3 py-2 bg-fluux-bg text-fluux-text rounded
-                       border border-transparent focus:border-fluux-brand
+                       border border-transparent
                        placeholder:text-fluux-muted disabled:opacity-50"
           />
         </div>
@@ -77,23 +78,12 @@ export function RenameContactModal({
           <p className="text-sm text-fluux-error">{error}</p>
         )}
 
-        {/* Actions */}
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 px-4 py-2 text-fluux-text bg-fluux-bg rounded hover:bg-fluux-hover transition-colors"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="submit"
-            disabled={saving || !name.trim()}
-            className="flex-1 px-4 py-2 text-fluux-text-on-accent bg-fluux-brand rounded hover:bg-fluux-brand/80 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {saving ? t('common.saving') : t('common.save')}
-          </button>
-        </div>
+        <DialogFormActions
+          cancelLabel={t('common.cancel')}
+          submitLabel={saving ? t('common.saving') : t('common.save')}
+          submitDisabled={saving || !name.trim()}
+          onCancel={onClose}
+        />
       </form>
     </ModalShell>
   )

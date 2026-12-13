@@ -53,6 +53,12 @@ describe('public API surface', () => {
     expect(leaked).toEqual([])
   })
 
+  // Intent: "headless SDK users gain the server's ignore list", through the stores their client watches.
+  it('gives the bot/CLI entry the stores that drive the ignore-list sync', () => {
+    expect(core.roomStore).toBe(stores.roomStore)
+    expect(core.ignoreStore).toBe(stores.ignoreStore)
+  })
+
   it('keeps both off the bot/CLI entry, which most has to read as XMPP-free', () => {
     const leaked = Object.keys(core).filter(
       (key) => key.startsWith('NS_') || PROTOCOL_ONLY.includes(key),
@@ -121,6 +127,7 @@ describe('public API surface', () => {
     // Reading a node the SDK does not model means naming the node and walking
     // its payload: protocol work, and `@fluux/sdk/xmpp` is where that lives.
     expect(Object.keys(xmpp)).toContain('queryPepNode')
+    expect(Object.keys(xmpp)).toContain('publishPepNode')
   })
 
   it('does not advertise an incomplete multi-client store bundle', () => {

@@ -1,8 +1,7 @@
-import { saveBadgeDiagnostics } from '@/utils/badgeDiagnosticsExport'
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { format } from 'date-fns'
-import { X, Trash2, Send, ChevronDown, ChevronUp, Search, Download, Bug, Server, ArrowDownToLine } from 'lucide-react'
+import { X, Trash2, Send, ChevronDown, ChevronUp, Search, Download, Server, ArrowDownToLine } from 'lucide-react'
 import { useConsole, useXMPP, type XmppPacket } from '@fluux/sdk'
 import { readRecountDeferrals } from '@/utils/recountDeferralTally'
 import { useConnectionStore } from '@fluux/sdk/react'
@@ -260,7 +259,7 @@ export function XmppConsole() {
 
   // Keyboard navigation for log entries
   const handleLogKeyDown = (e: React.KeyboardEvent) => {
-    if (filteredEntries.length === 0) return
+    if (e.defaultPrevented || filteredEntries.length === 0) return
 
     const currentIndex = selectedEntryId
       ? filteredEntries.findIndex((entry) => entry.id === selectedEntryId)
@@ -327,8 +326,8 @@ export function XmppConsole() {
     }
   }, [entries, autoScroll, isOpen, filteredEntries.length, virtualizer])
 
-  // Scroll to bottom instantly when console opens and focus the log area
-  // Uses refs to avoid re-triggering on every new entry or virtualizer change.
+  // Opening scroll still runs when a newer dialog owns focus.
+  // Refs avoid re-triggering opening behavior for new entries or virtualizer changes.
   const filteredEntriesLengthRef = useRef(filteredEntries.length)
   filteredEntriesLengthRef.current = filteredEntries.length
   const virtualizerRef = useRef(virtualizer)
@@ -340,7 +339,10 @@ export function XmppConsole() {
         if (filteredEntriesLengthRef.current > 0) {
           virtualizerRef.current.scrollToIndex(filteredEntriesLengthRef.current - 1, { align: 'end' })
         }
-        packetsContainerRef.current?.focus()
+        // A dialog can take focus between console opening and this frame.
+        if (!document.activeElement?.closest('[data-modal="true"]')) {
+          packetsContainerRef.current?.focus()
+        }
       })
     }
   }, [isOpen])
@@ -493,6 +495,7 @@ export function XmppConsole() {
 
   return (
     <div
+      data-xmpp-console
       className="bg-fluux-sidebar border-t border-fluux-bg flex flex-col flex-shrink-0"
       style={{ height }}
     >
@@ -565,7 +568,7 @@ export function XmppConsole() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('console.filter')}
-              className="w-32 ps-7 pe-2 py-1 text-xs bg-fluux-sidebar text-fluux-text rounded border border-fluux-bg/50 focus:outline-none focus:border-fluux-brand placeholder:text-fluux-muted"
+              className="w-32 ps-7 pe-2 py-1 text-xs bg-fluux-sidebar text-fluux-text rounded border border-fluux-bg/50 placeholder:text-fluux-muted"
             />
             {searchQuery && (
               <button
@@ -597,16 +600,6 @@ export function XmppConsole() {
               aria-label={t('console.export')}
             >
               <Download className="size-4" />
-            </button>
-          </Tooltip>
-          <Tooltip content={t('console.exportBadgeDiagnostics')} position="bottom">
-            <button
-              type="button"
-              onClick={() => { void saveBadgeDiagnostics(t('console.exportBadgeDiagnosticsFailed')) }}
-              className="p-1.5 text-fluux-muted hover:text-fluux-text hover:bg-fluux-bg/50 rounded"
-              aria-label={t('console.exportBadgeDiagnostics')}
-            >
-              <Bug className="size-4" />
             </button>
           </Tooltip>
           <Tooltip content={t('console.clear')} position="bottom">
@@ -727,7 +720,7 @@ export function XmppConsole() {
             onKeyDown={handleKeyDown}
             placeholder={isConnected ? t('console.enterStanza', { modifier: isMac ? '⌘' : 'Ctrl' }) : t('console.connectToSend')}
             disabled={!isConnected}
-            className="flex-1 bg-fluux-bg text-fluux-text text-sm font-mono px-3 py-2 rounded resize-none focus:outline-none focus:ring-1 focus:ring-fluux-brand disabled:opacity-50 disabled:cursor-not-allowed overflow-hidden"
+            className="flex-1 bg-fluux-bg text-fluux-text text-sm font-mono px-3 py-2 rounded resize-none disabled:opacity-50 disabled:cursor-not-allowed overflow-hidden"
             rows={1}
           />
           <Tooltip content={t('console.sendStanza', { modifier: isMac ? '⌘' : 'Ctrl' })} position="top">

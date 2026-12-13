@@ -18,6 +18,7 @@ import { createBadgeMessageKey } from '../../diagnostics/badgeIdentity'
  * - stash the resulting security context on the stanza so downstream
  *   parsers can attach it to the emitted {@link Message}.
  */
+import type { BaseMessage } from '../types/message-base'
 import { publishDiagnostic, type BadgeDecisionDiagnostic } from '../../diagnostics/channel'
 import { getStorageScopeJid } from '../../utils/storageScope'
 import { xml } from '@xmpp/client'
@@ -31,6 +32,8 @@ import { getBareJid, getDomain } from '../jid'
 import { logInfo } from '../logger'
 import {
   NS_EME,
+  NS_REFERENCE,
+  NS_FORWARD,
   NS_OOB,
   NS_FILE_METADATA,
   NS_REACTIONS,
@@ -89,6 +92,9 @@ export function decryptFailureReasonFor(code: string | undefined): DecryptFailur
 // sender and conversation checks as a cleartext one, because both take the
 // sender from the stanza envelope rather than from the payload.
 const ALLOWED_PAYLOAD_CHILDREN = new Set([
+  `reference\0${NS_REFERENCE}`,
+  // A forwarded copy of one message; the parser reads only its plain body, sender and time.
+  `forwarded\0${NS_FORWARD}`,
   `x\0${NS_OOB}`,
   `file\0${NS_FILE_METADATA}`,
   `reactions\0${NS_REACTIONS}`,
@@ -106,6 +112,20 @@ const ALLOWED_PAYLOAD_CHILDREN = new Set([
   `acknowledged\0${NS_CHAT_MARKERS}`,
   ...['active', 'composing', 'paused', 'inactive', 'gone'].map((state) => `${state}\0${NS_CHATSTATES}`),
 ])
+
+/**
+ * A forwarded copy holds text the forwarder chose, so on an encrypted message only the copy
+ * inside the authenticated payload counts. Anything an intermediary appended outside it is dropped.
+ */
+export function dropOuterForwardedCopy(stanza: Element): void {
+  // The marker that hides body text for the copy is dropped with it: only the payload may say which text the copy replaces.
+  stanza.children = stanza.children.filter((child) => {
+    if (typeof child === 'string') return true
+    const el = child as Element
+    return !((el.name === 'forwarded' && el.attrs?.xmlns === NS_FORWARD)
+      || (el.name === 'fallback' && el.attrs?.xmlns === NS_FALLBACK && el.attrs?.for === NS_FORWARD))
+  })
+}
 
 function isAllowedPayloadChild(child: Element): boolean {
   if (child.name === 'body') return true
@@ -130,6 +150,7 @@ const DECRYPTED_MARKER = '__e2eeDecrypted'
 const SECURITY_CONTEXT_STASH = '__securityContext'
 const AUTHORED_AT_STASH = '__authoredAt'
 const ENCRYPTED_PAYLOAD_STASH = '__encryptedPayload'
+const CONTENT_AVAILABILITY_STASH = '__contentAvailability'
 
 /**
  * Result of {@link decryptStanzaInPlace}. `attempted` is true whenever a
@@ -139,6 +160,7 @@ const ENCRYPTED_PAYLOAD_STASH = '__encryptedPayload'
  */
 export interface DecryptInPlaceResult {
   attempted: boolean
+  contentAvailability?: BaseMessage['contentAvailability']
   securityContext?: SecurityContext
   /**
    * Sender-attested composition time recovered from inside the decrypted
@@ -204,7 +226,7 @@ export async function decryptStanzaInPlace(
   manager: E2EEManager,
   senderPeer: string,
   source: InboundSource = 'live',
-  options?: { isSelfOutgoing?: boolean; archiveTimestamp?: Date; entityKind?: 'chat' | 'room' },
+  options?: { isSelfOutgoing?: boolean; archiveTimestamp?: Date; entityKind?: 'chat' | 'room'; onDecryptStart?: () => void },
 ): Promise<DecryptInPlaceResult> {
   // Observe the existing claim/decrypt path without calling plugins again or
   // adding another asynchronous layer around their result.
@@ -220,10 +242,12 @@ export async function decryptStanzaInPlace(
     [DECRYPTED_MARKER]?: boolean
     [SECURITY_CONTEXT_STASH]?: SecurityContext
     [AUTHORED_AT_STASH]?: Date
+    [CONTENT_AVAILABILITY_STASH]?: BaseMessage['contentAvailability']
   }
   if (marked[DECRYPTED_MARKER]) {
     return {
       attempted: true,
+      contentAvailability: readStashedContentAvailability(stanza),
       ...(marked[SECURITY_CONTEXT_STASH] && {
         securityContext: marked[SECURITY_CONTEXT_STASH],
       }),
@@ -261,6 +285,7 @@ export async function decryptStanzaInPlace(
   }
 
   report('decrypt-start', 'pending')
+  options?.onDecryptStart?.()
 
   // Serialize BEFORE any mutation — the encrypted element will be stripped
   // below regardless of success/failure. The full stanza is what gets
@@ -268,6 +293,8 @@ export async function decryptStanzaInPlace(
   // cleartext context (XEP-0461 <reply>, XEP-0428 <fallback> ranges) that
   // the retry needs to re-run fallback stripping on the decrypted body.
   const originalStanzaXml = stanza.toString()
+  // Whatever the outcome, an outer copy is unauthenticated; the payload's own copy is added back on success.
+  dropOuterForwardedCopy(stanza)
 
   let plaintext: string | null = null
   let securityContext: SecurityContext | null = null
@@ -277,6 +304,7 @@ export async function decryptStanzaInPlace(
   // `failureReason` so both failure paths below can bucket it for display and
   // the diagnostic log can record it verbatim.
   let failureCode: string | undefined
+  let prerequisiteWaiting = false
   // Set when the failure is a structurally malformed payload (not valid
   // OpenPGP): it will never decrypt regardless of keys, so it is terminal —
   // do NOT stash for retry. Distinct from a signature rejection.
@@ -285,6 +313,9 @@ export async function decryptStanzaInPlace(
   // desynced and a plain retry cannot help. We trigger E2EEManager.repairSession
   // and, like a terminal failure, do NOT stash for deferred retry.
   let sessionNeedsRepair = false
+  // Set when the plugin consumed a control message (key transport, replay): it carries no
+  // content, so there is nothing to verify later and nothing to stash or archive.
+  let consumedControl = false
 
   try {
     const messageId = stanza.attrs.id
@@ -325,6 +356,14 @@ export async function decryptStanzaInPlace(
         // control message is consumed silently. Trust comes from the plugin's
         // securityContext either way (`unverifiable` reports a reduced trust).
         if (result.plaintext) plaintext = new TextDecoder().decode(result.plaintext)
+        if (status === 'control-message') {
+          // A control message carries no user content. Everything outside the encrypted
+          // element (<body>, OOB attachments, reactions, retractions, replies) is sender- or
+          // server-controlled and unauthenticated, so it must reach no feature handler under
+          // the plugin's trusted context: consume the stanza here, before dispatch.
+          stanza.children = []
+          consumedControl = true
+        }
         securityContext = result.securityContext
         if (result.authoredAt) authoredAt = result.authoredAt
       }
@@ -334,6 +373,8 @@ export async function decryptStanzaInPlace(
   } catch (err) {
     failureReason = err instanceof Error ? err.message : String(err)
     failureCode = isE2EEPluginError(err) ? err.code : undefined
+    prerequisiteWaiting = isE2EEPluginError(err) && err.kind === 'transient' &&
+      ['key-locked', 'timeout', 'server-unreachable', 'server-error', 'signature-not-yet-valid'].includes(err.code)
     if (isE2EEPluginError(err) && (err.code === 'signature-failed' || err.code === 'signature-missing')) {
       securityContext = {
         protocolId: claim.plugin.descriptor.id,
@@ -466,17 +507,20 @@ export async function decryptStanzaInPlace(
     }
   }
 
-  // Decrypt succeeded but the plugin reported untrusted trust (e.g. peer
-  // key not yet cached so the signature could not be verified). Stash
-  // the encrypted payload so retryPendingDecrypts() can re-verify the
-  // signature once the peer key arrives — same mechanism used for full
-  // decrypt failures, but here the body is already correct.
-  const needsDeferredVerification =
-    failureReason === null && securityContext?.trust === 'untrusted'
+  // An authenticated device awaiting a trust decision does not need another
+  // decrypt. In particular, OMEMO has already consumed the live message key.
+  // Untrusted results without that evidence still need signature verification.
+  const needsDeferredVerification = failureReason === null && !consumedControl &&
+    securityContext?.trust === 'untrusted' && !securityContext.authenticatedDevice
   if (needsDeferredVerification) {
     stashPayload(stanza, originalStanzaXml)
   }
 
+  const contentAvailability: BaseMessage['contentAvailability'] =
+    failureReason !== null || securityContext?.trust === 'rejected'
+      ? prerequisiteWaiting ? { state: 'waiting' } : { state: 'failed', reason: securityContext?.failureReason ?? 'unreadable' }
+      : { state: needsDeferredVerification ? 'verification' : 'ready' }
+  marked[CONTENT_AVAILABILITY_STASH] = contentAvailability
   if (securityContext) {
     marked[SECURITY_CONTEXT_STASH] = securityContext
   }
@@ -488,6 +532,7 @@ export async function decryptStanzaInPlace(
 
   return {
     attempted: true,
+    contentAvailability,
     ...(securityContext && { securityContext }),
     ...(authoredAt && { authoredAt }),
     ...((failureReason !== null && !terminalFailure && !sessionNeedsRepair && securityContext?.trust !== 'rejected' || needsDeferredVerification) && {
@@ -578,6 +623,12 @@ const KNOWN_ENCRYPTION_NAMESPACES = new Set(Object.keys(EME_PROTOCOL_NAMES))
 
 const EME_NAMESPACE_PLUGIN_IDS: Record<string, string> = {
   'urn:xmpp:openpgp:0': 'openpgp',
+  'urn:xmpp:omemo:2': 'omemo:2',
+}
+
+/** Plugin id that handles an EME namespace, if any (for supported-vs-unsupported classification). */
+export function emePluginIdFor(namespace: string): string | undefined {
+  return EME_NAMESPACE_PLUGIN_IDS[namespace]
 }
 
 /**
@@ -627,7 +678,7 @@ type UnclaimedEMEPluginState = boolean | PluginRegistry
  */
 function isUnsupportedNamespace(state: UnclaimedEMEPluginState, namespace: string): boolean {
   if (typeof state === 'boolean') return state
-  const pluginId = EME_NAMESPACE_PLUGIN_IDS[namespace]
+  const pluginId = emePluginIdFor(namespace)
   if (state.hasDeclaredPlugins?.()) {
     return !pluginId || !state.expectsPlugin?.(pluginId)
   }
@@ -740,6 +791,7 @@ export function recordUnclaimedEME(
     const name = EME_PROTOCOL_NAMES[target.namespace] ?? target.emeName ?? target.namespace
     const info: EMEIdentity = { namespace: target.namespace, name }
     ;(stanza as unknown as Record<string, EMEIdentity>)[UNSUPPORTED_ENC_STASH] = info
+    dropOuterForwardedCopy(stanza)
     logInfo(`E2EE: message uses unsupported encryption (${name} / ${target.namespace})`)
     report('unsupported')
     return { kind: 'unsupported', info }
@@ -751,6 +803,7 @@ export function recordUnclaimedEME(
   if (!target.child) return { kind: 'none' }
   const payloadXml = stanza.toString()
   stashPayload(stanza, payloadXml)
+  dropOuterForwardedCopy(stanza)
   logInfo(`E2EE: stashed encrypted payload (ns=${target.namespace}) for deferred decrypt`)
   report('unavailable')
   return { kind: 'retry', encryptedPayloadXml: payloadXml }
@@ -784,6 +837,12 @@ export function readStashedSecurityContext(
  */
 export function readStashedAuthoredAt(stanza: Element): Date | undefined {
   return (stanza as unknown as { [AUTHORED_AT_STASH]?: Date })[AUTHORED_AT_STASH]
+}
+
+/** Settled availability, with legacy deferred ciphertext classified as waiting. */
+export function readStashedContentAvailability(stanza: Element): BaseMessage['contentAvailability'] {
+  return (stanza as unknown as Record<string, BaseMessage['contentAvailability']>)[CONTENT_AVAILABILITY_STASH]
+    ?? (readStashedEncryptedPayload(stanza) ? { state: 'waiting' } : undefined)
 }
 
 /**

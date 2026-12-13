@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "{{total}}개 중 {{shown}}개 표시. 검색어를 더 입력해 범위를 좁히세요",
         "cancel": "취소",
         "save": "저장",
         "saving": "저장 중...",
@@ -22,6 +23,29 @@
         "dismiss": "닫기"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "여기에 표시된 지문이 아니라 서버 관리자에게 받은 SHA-256 지문을 입력하세요.",
+            "administratorFingerprint": "서버 관리자에게 받은 지문",
+            "review": "인증서 검토",
+            "intro": "Fluux가 이 인증서의 발급자를 확인하지 못했습니다. 서버 관리자가 SHA-256 지문을 알려 주었다면 아래에서 확인할 수 있습니다. 비밀번호는 인증서를 신뢰하고 연결이 확인된 후에만 전송됩니다.",
+            "account": "계정",
+            "domain": "서버",
+            "address": "주소",
+            "validity": "{{from}}부터 {{to}}까지 유효",
+            "fingerprint": "SHA-256 지문",
+            "paste": "서버 관리자에게 받은 지문 (선택 사항)",
+            "risk": "비워 두면 표시된 인증서를 확인하지 않고 신뢰하게 됩니다. 이 연결을 가로챌 수 있는 누구든 다른 인증서를 제시할 수 있습니다.",
+            "mismatch": "지문이 일치하지 않습니다.",
+            "trust": "신뢰하고 다시 시도",
+            "cancel": "취소",
+            "changedTitle": "인증서가 변경됨",
+            "trusted": "신뢰한 인증서",
+            "sent": "서버가 보낸 인증서",
+            "forget": "인증서 잊기",
+            "forgotten": "인증서를 잊었습니다. 다음 로그인부터는 일반적인 인증서 확인을 사용합니다.",
+            "notReviewable": "이 인증서는 만료되었거나 다른 이름으로 발급되어 신뢰할 수 없습니다.",
+            "failed": "이 단계를 완료하지 못했습니다: {{error}}"
+        },
         "title": "Fluux 메신저",
         "subtitle": "XMPP 서버에 연결",
         "jidLabel": "JID (Jabber ID)",
@@ -59,7 +83,8 @@
                 "expired": "서버의 인증서가 만료되었습니다. 서버 관리자에게 문의하세요. 주소가 잘못된 경우 아래 서버 필드를 수정하세요.",
                 "nameMismatch": "서버의 인증서가 다른 호스트 이름으로 발급되었습니다. 아래 서버 주소를 확인하거나 서버 관리자에게 문의하세요.",
                 "untrusted": "서버의 인증서가 자체 서명되었거나 알 수 없는 기관에서 발급되어 신뢰할 수 없습니다. 서버 주소를 확인하거나 서버 관리자에게 문의하세요.",
-                "generic": "서버의 보안 인증서를 확인할 수 없습니다. 아래 서버 주소를 확인하거나 서버 관리자에게 문의하세요."
+                "generic": "서버의 보안 인증서를 확인할 수 없습니다. 아래 서버 주소를 확인하거나 서버 관리자에게 문의하세요.",
+                "changed": "서버가 이 계정에 대해 신뢰한 인증서와 다른 인증서를 보내 로그인이 중단되었습니다. 새 인증서를 신뢰하기 전에 서버 관리자에게 확인하세요."
             }
         }
     },
@@ -77,7 +102,8 @@
         "viewProfile": "프로필 보기",
         "resizeHint": "드래그하여 크기 조정, 더블클릭하여 초기화",
         "dismiss": "닫기",
-        "search": "검색"
+        "search": "검색",
+        "saved": "저장됨"
     },
     "newMessage": {
         "title": "새 메시지",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "무슨 일이 있나요?",
         "active": "활동 중",
         "activeNow": "지금 활동 중",
-        "idle": "유휴",
+        "idleMinutes": "유휴 {{count}}분",
+        "idleHours": "유휴 {{count}}시간",
+        "idleDays": "유휴 {{count}}일",
         "lastSeen": "마지막 접속 {{time}}",
         "justNow": "방금",
         "minutesAgo": "{{count}}분 전",
@@ -131,7 +159,8 @@
         "deleteConfirmMessage": "메시지 기록이 영구적으로 삭제됩니다.",
         "draft": "임시저장",
         "messageRequestsHeading": "메시지 요청",
-        "messageRequestPreview": "메시지 요청"
+        "messageRequestPreview": "메시지 요청",
+        "messageRequestCapNotice": "최신 메시지 {{limit}}개를 표시하고 있습니다. 나머지는 수락하면 채팅으로 이동합니다."
     },
     "contacts": {
         "noContacts": "아직 연락처가 없습니다",
@@ -143,6 +172,7 @@
         "rename": "이름 변경",
         "removeContact": "연락처 제거",
         "removeFromRoster": "내 연락처에서 제거",
+        "removeFromSelection": "선택에서 {{name}} 제거",
         "addContact": "연락처 추가",
         "renameContact": "연락처 이름 변경",
         "displayName": "표시 이름",
@@ -161,6 +191,7 @@
         "contact": "연락처",
         "startConversation": "대화 시작",
         "addToContacts": "연락처에 추가",
+        "copyAddress": "주소 복사",
         "connectedDevices": "연결된 기기",
         "about": "정보",
         "groups": "그룹",
@@ -177,7 +208,7 @@
         "manage": "관리",
         "searchContacts": "연락처 검색...",
         "addMoreContacts": "연락처 더 추가...",
-        "keyboardHint": "Tab/↑↓ 탐색, Enter 선택",
+        "keyboardHint": "Tab/↑↓ 탐색, Enter 선택, Esc 닫기",
         "noContactsFound": "연락처를 찾을 수 없습니다",
         "pressEnterToAdd": "Enter를 눌러 추가",
         "encryption": {
@@ -202,7 +233,38 @@
             "glanceEncrypted": "암호화됨, 미확인",
             "glanceNotEncrypted": "암호화되지 않음",
             "glanceDisabled": "암호화 꺼짐",
-            "glanceLocked": "암호화됨, 잠김"
+            "glanceLocked": "암호화됨, 잠김",
+            "methodInUse": "사용 중",
+            "receivesMessages": "내 메시지를 받음",
+            "receivesNoMessages": "내 메시지를 받지 않음",
+            "wouldReceiveMessages": "이 방식이면 받음",
+            "listErrorTitle": "키를 불러오지 못했습니다",
+            "listErrorDescription": "이 연락처의 키를 읽을 수 없습니다. 다시 시도하세요.",
+            "tryAgain": "다시 시도",
+            "needsDecisionTitle": "결정을 기다리는 중",
+            "needsDecisionDescription": "키에 대해 결정하기 전까지는 이 연락처에 보내는 메시지를 암호화할 수 없습니다.",
+            "trustPendingTitle": "이전 신뢰 결정을 기다리는 중",
+            "trustPendingDescription": "이 기기가 이전 버전이나 다른 기기의 신뢰 결정을 받을 때까지 이 연락처에 보내는 메시지를 암호화할 수 없습니다. 자동으로 다시 시도합니다.",
+            "distrustedTitle": "신뢰하는 키 없음",
+            "distrustedDescription": "이 연락처의 키 중 하나를 신뢰하기 전까지는 메시지를 보낼 수 없습니다.",
+            "receivesWhenUnlocked": "잠금을 해제하면 내 메시지를 받음",
+            "keyTrust": {
+                "verified": "확인됨",
+                "introduced": "소개됨",
+                "tofu": "신뢰함, 확인되지 않음",
+                "unknown": "결정을 기다리는 중",
+                "untrusted": "신뢰하지 않음"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "결정을 기다리는 중",
+                "distrusted": "신뢰하지 않음",
+                "no-key": "상대가 더 이상 게시하지 않음",
+                "invalid-key": "유효하지 않은 인증서",
+                "over-limit": "기기가 너무 많아 이 기기는 건너뜀",
+                "trust-pending": "이전 버전이나 다른 기기의 신뢰 결정을 기다리는 중"
+            },
+            "trustButton": "이 키 신뢰",
+            "distrustButton": "이 키 신뢰하지 않음"
         },
         "actionsMenu": "작업 더 보기"
     },
@@ -247,6 +309,7 @@
         "nicknamePlaceholder": "대화방에서의 표시 이름",
         "pleaseEnterNickname": "닉네임을 입력하세요",
         "failedToSaveBookmark": "북마크 저장 실패",
+        "failedToRemoveBookmark": "북마크 제거 실패",
         "autoJoinLabel": "자동 참여",
         "autoJoinDescription": "연결 시 자동으로 이 대화방에 참여",
         "joinRoomTitle": "대화방 참여",
@@ -282,6 +345,7 @@
         "allMessages": "모든 메시지",
         "thisSessionOnly": "이 세션만",
         "alwaysSavedToBookmark": "항상 (북마크에 저장됨)",
+        "notificationsOff": "끔",
         "showMembers": "멤버 표시",
         "hideMembers": "멤버 숨기기",
         "members": "멤버",
@@ -385,6 +449,7 @@
         "invitingTo": "{{room}}에 연락처 초대",
         "selectContacts": "연락처 선택",
         "searchContactsToInvite": "초대할 연락처 검색...",
+        "alreadyInRoom": "이미 대화방에 있음",
         "inviteReason": "사유 (선택사항)",
         "inviteReasonPlaceholder": "초대하는 이유는?",
         "inviteError": "초대 전송 실패",
@@ -415,6 +480,95 @@
         "destroyRoomConfirm": "대화방을 영구적으로 제거하고 모든 멤버를 내보냅니다. 이 작업은 취소할 수 없습니다.",
         "destroyRoomError": "대화방 제거 실패.",
         "dangerZone": "위험 영역",
+        "settings": {
+            "sectionsLabel": "대화방 설정 섹션",
+            "unsaved": "저장되지 않은 변경 사항",
+            "footer": "대화방 설정은 저장하면 모든 사람에게 적용됩니다. 알림 설정은 나에게만 바로 적용됩니다.",
+            "currentTopic": "현재 주제",
+            "noTopic": "설정된 주제 없음",
+            "topicHint": "헤더의 대화방 이름 아래에 표시됩니다. 변경하면 대화방에 알림이 게시됩니다.",
+            "membersDesc": "멤버십을 부여하거나 취소하고, 관리자를 지정하고, 주소를 차단합니다.",
+            "bulkModerationDesc": "여러 메시지를 한 번에 삭제합니다.",
+            "destroyTitle": "이 대화방 제거",
+            "sections": {
+                "general": {
+                    "label": "일반",
+                    "description": "모든 사람에게 표시되는 이름, 설명, 주제입니다."
+                },
+                "notifications": {
+                    "label": "알림",
+                    "description": "나에게만 적용되며 바로 반영됩니다."
+                },
+                "access": {
+                    "label": "접근 및 개인정보",
+                    "description": "대화방을 찾고 참여할 수 있는 사람과 볼 수 있는 내용입니다."
+                },
+                "permissions": {
+                    "label": "권한",
+                    "description": "참여자가 할 수 있는 작업입니다."
+                },
+                "moderation": {
+                    "label": "중재",
+                    "description": "발언권, 방문자, 대화방 운영자를 관리합니다."
+                },
+                "advanced": {
+                    "label": "기록 및 고급",
+                    "description": "메시지 보관 및 서버별 옵션입니다."
+                },
+                "danger": {
+                    "label": "위험 영역",
+                    "description": "되돌릴 수 없는 작업입니다."
+                }
+            },
+            "groups": {
+                "identity": "기본 정보",
+                "notifyMe": "알림 받을 항목",
+                "visibility": "공개 범위",
+                "joining": "참여",
+                "participantsCan": "참여자가 할 수 있는 작업",
+                "privateMessages": "개인 메시지",
+                "memberList": "멤버 목록",
+                "voice": "발언권",
+                "visitors": "방문자",
+                "people": "사람",
+                "history": "기록",
+                "features": "기능",
+                "other": "기타 서버 옵션"
+            },
+            "fields": {
+                "roomName": "대화방 이름",
+                "roomDesc": "설명",
+                "lang": "언어",
+                "publicRoom": "공개 목록에 표시",
+                "persistentRoom": "비어 있어도 대화방 유지",
+                "publicList": "누구나 참여자 목록을 볼 수 있음",
+                "whois": "실제 주소 공개 대상",
+                "membersOnly": "멤버 전용",
+                "passwordProtected": "비밀번호 필요",
+                "roomSecret": "비밀번호",
+                "captchaProtected": "CAPTCHA 필요",
+                "captchaWhitelist": "다음 주소는 CAPTCHA 건너뛰기",
+                "maxUsers": "최대 참여자 수",
+                "allowSubscription": "참여하지 않고 구독 허용",
+                "changeSubject": "주제 변경",
+                "allowInvites": "다른 사람 초대",
+                "allowQueryUsers": "다른 참여자 정보 조회",
+                "allowPm": "개인 메시지를 보낼 수 있는 사람",
+                "allowPmFromVisitors": "방문자가 메시지를 보낼 수 있는 대상",
+                "getMemberList": "멤버 목록을 조회할 수 있는 사람",
+                "presenceBroadcast": "입장 및 퇴장 알림 대상",
+                "moderatedRoom": "중재되는 대화방",
+                "membersByDefault": "새 사용자에게 발언권 부여",
+                "allowVoiceRequests": "방문자의 발언권 요청 허용",
+                "voiceRequestMinInterval": "발언권 요청 간격(초)",
+                "allowVisitorStatus": "방문자의 상태 메시지 설정 허용",
+                "allowVisitorNickChange": "방문자의 닉네임 변경 허용",
+                "mam": "메시지 보관 (MAM)",
+                "enableLogging": "공개 로그 기록",
+                "enableHats": "배지 (역할 표시)",
+                "pubsub": "연결된 PubSub 노드"
+            }
+        },
         "createRoom": "대화방 만들기",
         "roomName": "대화방 이름",
         "roomNamePlaceholder": "예: 팀 채팅",
@@ -514,6 +668,26 @@
         "reply": "답장",
         "copyMessage": "텍스트 복사",
         "replyQuoteHiddenEncrypted": "인용 숨김: 원본이 암호화됨",
+        "forwardMessageLink": "메시지 전달",
+        "forwardLinkOnly": "댓글, 메시지의 인용 사본, 원본 링크를 보냅니다. 받는 곳의 모든 사람이 인용문을 읽을 수 있습니다.",
+        "forwardQuotedCopy": "전달된 메시지의 인용 사본",
+        "forwardedCopyUnknownAuthor": "알 수 없는 발신자",
+        "forwardedFromLabel": "전달한 사람",
+        "forwardedCopyDirectChat": "1:1 대화",
+        "forwardedCopyOpen": "원본 메시지 열기",
+        "forwardedCopyUnknownSource": "알 수 없는 대화방",
+        "forwardedCopyDiffers": "전달된 사본이 원본 메시지와 다릅니다",
+        "forwardedCopyClaimed": "전달과 함께 보낸 사본:",
+        "forwardedOriginNotFound": "원본 메시지가 대화 기록에 없습니다",
+        "forwardQuoteOnly": "댓글과 메시지의 인용 사본을 보냅니다. 받는 곳의 모든 사람이 인용문을 읽을 수 있습니다.",
+        "forwardEncryptedOnly": "이 메시지는 암호화된 대화에서 온 것이므로 암호화된 대화로만 전달할 수 있습니다.",
+        "forwardDestination": "대화 또는 대화방",
+        "forwardChoose": "대화 또는 대화방 선택",
+        "forwardUnavailable": "대상을 사용할 수 없음",
+        "forwardComment": "댓글(선택 사항)",
+        "forwardSend": "보내기",
+        "forwardSending": "보내는 중…",
+        "forwardFailed": "메시지를 보내지 못했습니다. 선택 항목과 댓글은 유지됩니다.",
         "forwardMessage": "메시지 전달 (곧 출시)",
         "moreReactions": "더 많은 반응",
         "reactions": "반응",
@@ -536,14 +710,18 @@
         "scrollToBottom": "맨 아래로 스크롤",
         "edited": "(수정됨)",
         "originalMessage": "원본: {{body}}",
+        "originalMessageNotFound": "원본 메시지를 찾을 수 없습니다",
         "messageWasEdited": "메시지가 수정되었습니다",
         "audioFile": "오디오 파일",
         "audio": "오디오",
         "file": "파일",
+        "fileTypeText": "텍스트 파일",
         "loadingPreview": "미리보기 불러오는 중...",
         "previewUnavailable": "미리보기 사용 불가",
         "truncated": "잘림",
         "messageDeleted": "메시지가 삭제되었습니다",
+        "joinRoomToSeeMessage": "메시지를 보려면 채팅방에 참여하세요",
+        "linkedMessagePreview": "채팅방에서 메시지 열기",
         "messageModerated": "{{moderator}}이(가) 제거한 메시지",
         "deleteMessage": "메시지 삭제",
         "deleteMessageConfirm": "이 메시지를 삭제합니다. 이 작업은 취소할 수 없습니다.",
@@ -558,6 +736,22 @@
         "copyMessageLink": "메시지 링크 복사",
         "linkedMessageUnavailable": "이 메시지는 더 이상 사용할 수 없습니다",
         "linkedMessageLoadFailed": "이 메시지를 불러올 수 없습니다",
+        "jumpToDate": {
+            "title": "날짜로 이동",
+            "date": "날짜",
+            "go": "이동",
+            "searching": "검색 중...",
+            "today": "오늘",
+            "weekAgo": "1주 전",
+            "monthAgo": "1개월 전",
+            "yearAgo": "1년 전",
+            "none": "{{date}} 이후로 메시지가 없습니다",
+            "failed": "메시지 보관함에 연결할 수 없습니다. 온라인 상태에서 다시 시도하세요.",
+            "showingLater": "{{date}}에는 메시지가 없습니다. {{shown}}의 메시지를 표시합니다.",
+            "invalid": "미래가 아닌 날짜를 선택하세요.",
+            "fromPill": "{{date}}. 날짜로 이동",
+            "showingLatest": "{{date}} 이후로 메시지가 없습니다. 최신 메시지를 표시합니다."
+        },
         "copyLinkChoose": "어떤 링크를 복사하시겠습니까?",
         "openInBrowser": "브라우저에서 열기",
         "saveImage": "이미지 저장",
@@ -595,6 +789,11 @@
             "keyLockedTooltip": "암호화가 잠겼습니다. 클릭하여 잠금 해제",
             "encryptedClickToUnlock": "암호화된 메시지입니다. 클릭하여 잠금 해제",
             "encryptedCouldNotDecrypt": "이 메시지를 복호화할 수 없습니다",
+            "previewDecrypting": "복호화 중…",
+            "previewWaiting": "암호화된 메시지 · 대기 중",
+            "previewLocked": "암호화된 메시지 · 잠김",
+            "previewDisabled": "암호화된 메시지 · 비활성화됨",
+            "previewVerification": "암호화된 메시지 · 검증 대기 중",
             "encryptedDecrypting": "암호화된 메시지, 복호화 중...",
             "encryptedDisabled": "암호화가 비활성화되었습니다. 설정에서 활성화하세요",
             "unsupportedMethodTooltip": "{{method}}(으)로 암호화됨, 이 기기에서 아직 지원하지 않는 방법",
@@ -615,6 +814,16 @@
             "sendBlockedKeyLocked": "메시지가 전송되지 않았습니다. 이 메시지를 보내려면 암호화 키의 잠금을 해제하세요.",
             "sendBlockedKeyConflict": "메시지가 전송되지 않았습니다. 전송하기 전에 암호화 키 충돌을 해결하세요.",
             "sendBlockedGeneric": "메시지가 전송되지 않았습니다. 암호화 실패.",
+            "sendBlockedKeysDistrusted": "메시지가 전송되지 않았습니다. 이 연락처의 키를 하나도 신뢰하지 않습니다. 전송하기 전에 키 하나를 신뢰하세요.",
+            "sendBlockedTrustPending": "메시지가 전송되지 않았습니다. 이 연락처의 키는 이전 버전이나 다른 기기의 신뢰 결정을 기다리고 있습니다. 잠시 후 다시 시도하세요.",
+            "heldKeys": {
+                "partial": "{{name}} 님을 확인한 뒤 새 키가 추가되었습니다. 이 키는 신뢰하거나 확인하기 전까지 메시지를 받지 않습니다.",
+                "all": "{{name}} 님을 확인한 뒤 새 키가 추가되었습니다. 이 키는 신뢰하거나 확인하기 전까지 메시지를 받지 않습니다. 그때까지는 메시지를 보낼 수 없습니다.",
+                "distrusted": "{{name}} 님의 키를 하나도 신뢰하지 않습니다. 키 하나를 신뢰하기 전까지는 메시지를 보낼 수 없습니다.",
+                "pendingPartial": "이 기기가 이전 버전이나 다른 기기의 신뢰 결정을 받을 때까지 {{name}} 님의 일부 키는 메시지를 받지 않습니다. 자동으로 다시 시도합니다.",
+                "pendingAll": "이 기기가 이전 버전이나 다른 기기의 신뢰 결정을 받을 때까지 {{name}} 님의 키는 메시지를 받지 않습니다. 그때까지는 메시지를 보낼 수 없습니다. 자동으로 다시 시도합니다.",
+                "review": "키 검토"
+            },
             "tooltip": {
                 "header": "암호화됨",
                 "protocol": {
@@ -656,22 +865,15 @@
             "confirmSuccess": "지문이 확인되었습니다",
             "revokeAction": "확인 제거"
         },
-        "keyChangeBanner": {
-            "title": "{{name}}의 암호화 키가 변경되었습니다",
-            "body": "이 연락처가 암호화 키를 교체한 것으로 보입니다. 완전한 신뢰를 복원하기 위해 새 지문을 확인하거나 확인하지 않고 수락하여 기본 신뢰로 계속할 수 있습니다.",
-            "encryptionBlocked": "변경 사항을 해결할 때까지 이 대화에 대한 암호화가 일시 중지됩니다.",
-            "reVerify": "확인 후 수락",
-            "acceptWithoutVerifying": "확인하지 않고 수락",
-            "acceptedWithoutVerifying": "새 키가 수락되었습니다. 상대방은 미확인입니다",
-            "acceptFailed": "새 키를 수락할 수 없습니다. 다시 시도하세요"
-        },
         "offlinePlaceholder": "오프라인입니다. 다시 연결되면 바로 보낼 수 있습니다.",
         "loadImage": "이미지 불러오기",
         "loadVideo": "비디오 불러오기",
         "loadAudio": "오디오 불러오기",
         "loadFilePreview": "미리보기 불러오기",
         "showLinkImage": "이미지 표시",
-        "emojiSuggestions": "이모지 제안"
+        "emojiSuggestions": "이모지 제안",
+        "saveMessage": "메시지 저장",
+        "removeFromSaved": "저장 목록에서 제거"
     },
     "dates": {
         "today": "오늘",
@@ -692,6 +894,9 @@
     "oxNotificationPreviewNeedsPassword": "알림 확장 프로그램이 암호화된 메시지를 가져올 수 있도록 비밀번호를 입력하세요.",
     "oxNotificationPreviewKeyUnavailable": "OpenPGP 키를 미리보기에 사용할 수 없습니다. OpenPGP가 잠금 해제되어 있고 키에 만료되지 않은 암호화 하위 키가 있는지 확인하세요.",
     "oxNotificationPreviewServerUnreachable": "미리보기를 설정하기 위해 서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
+    "oxNotificationPreviewPolicyRefused": "서버가 설정한 최소 연결 수준을 충족하지 못해 미리보기를 설정하지 못했습니다. 알림은 일반 알림으로 유지됩니다.",
+    "oxNotificationPreviewPolicyUnsupported": "이 기기는 설정한 최소 연결 수준을 제공할 수 없어 미리보기가 설정되지 않았습니다. 알림은 일반 형태로 유지됩니다.",
+    "oxNotificationPreviewCertificateUntrusted": "서버 인증서가 거부되어 미리보기가 설정되지 않았습니다. 알림은 일반 형태로 유지됩니다.",
     "oxNotificationPreviewPasswordRefused": "서버가 이 비밀번호를 거부했습니다.",
     "oxNotificationPreviewPasswordSubmit": "미리 보기 켜기",
         "title": "설정",
@@ -708,6 +913,20 @@
             "privacy": "개인정보",
             "mcp": "Claude 통합",
             "advanced": "고급"
+        },
+        "categoryDescriptions": {
+            "profile": "내 프로필, 계정 및 연결된 기기.",
+            "appearance": "테마, 모드, 표시 밀도 및 강조 색상.",
+            "accessibility": "글자 크기, 읽기 너비, 움직임 및 투명도.",
+            "language": "인터페이스 언어 및 지역 형식.",
+            "notifications": "Fluux가 언제 어떻게 알릴지 선택하세요.",
+            "encryption": "대화를 위한 종단 간 암호화 키.",
+            "privacy": "서버 메시지 보관 및 미디어 자동 다운로드.",
+            "blocked": "나에게 메시지를 보내거나 내 상태를 볼 수 없는 사람들.",
+            "storage": "이 기기에 캐시된 미디어와 사용 중인 공간.",
+            "updates": "Fluux를 최신 상태로 유지하세요.",
+            "mcp": "로컬 Claude 브리지 설정.",
+            "advanced": "개발자 도구 및 진단."
         },
         "groups": {
             "general": "일반",
@@ -738,6 +957,7 @@
             "toolLocations": "도구를 찾을 수 있는 곳",
             "consoleLocation": "이 모드를 활성화한 후 명령 팔레트에서 콘솔을 여세요.",
             "serverLocation": "사용자 지정 서버 입력란은 로그인 화면에 표시됩니다.",
+            "minimumLocation": "최소 연결 수준은 로그인 화면에 표시되며, 로그인 후에는 프로필 › 계정의 연결 아래에 표시됩니다.",
             "title": "고급",
             "warning": "이러한 옵션은 고급 사용자를 위한 것입니다. 변경하면 연결이 끊어지거나 보안이 약화될 수 있습니다.",
             "empty": "고급 옵션이 여기에 표시됩니다.",
@@ -747,7 +967,48 @@
             "disable": "고급 모드 비활성화"
         },
         "encryption": {
-            "experimental": "실험적",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "각 대화는 하나의 암호화 방식을 사용합니다. 둘 다 사용할 수 있으면 대화에 특정 방식을 지정하지 않는 한 OMEMO가 OpenPGP보다 우선합니다.",
+                "stateOff": "꺼짐",
+                "stateOn": "켜짐",
+                "stateLocked": "잠김",
+                "stateOnBackedUp": "켜짐, 백업됨",
+                "stateOnNoBackup": "켜짐, 아직 백업 없음",
+                "stateOnBackupUnconfirmed": "켜짐, 백업 확인되지 않음",
+                "stateOnBackupChanged": "켜짐, 백업이 변경됨",
+                "stateOnBackupOutOfDate": "켜짐, 백업이 오래됨",
+                "stateWaiting": "켜짐, 연결 대기 중",
+                "stateNeedsAttention": "확인 필요",
+                "omemoNotUsed": "아직 사용 안 함",
+                "omemoNotUsedDevices": "아직 사용 안 함 · 계정의 기기: {{devices}}",
+                "omemoDescription": "계정에 등록된 OMEMO 기기를 확인하고 제거합니다."
+            },
+            "omemoDevices": {
+                "title": "내 OMEMO 기기",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP 종단간 암호화",
             "openpgpDescription": "서버에 공개 키를 게시하고 공개 키를 가진 연락처에게 1:1 메시지를 암호화합니다.",
             "statusLabel": "상태",
@@ -787,6 +1048,11 @@
             "backupLabel": "키 백업",
             "backupDescription": "키의 암호화된 사본을 XMPP 서버에 게시합니다. 사용자만 알고 있는 암호문으로 보호되며 계정만 읽을 수 있습니다(액세스 모델: 화이트리스트). 로그인하고 암호문을 입력한 후 새 기기에서 암호화된 기록을 읽을 수 있습니다.",
             "backupAction": "서버에 백업",
+            "backupCheckAction": "코드로 확인",
+            "backupCheckDialogTitle": "서버 백업 확인",
+            "backupCheckDialogBody": "백업 코드를 입력하세요. 백업은 확인할 때만 열리며 복원, 교체, 게시되는 것은 없습니다.",
+            "backupCheckConfirm": "확인",
+            "backupCheckSuccess": "백업 확인됨",
             "backupDialogTitle": "OpenPGP 키 백업",
             "backupDialogBody": "키를 보호하기 위해 암호문이 생성되었습니다. 안전한 곳에 적어두거나 비밀번호 관리자에 저장하세요. 다른 기기에서 복원할 때 필요합니다.",
             "backupDialogWarning": "이 암호문을 잃어버리면 백업을 복구할 수 없으며 새 기기에서 암호화된 기록을 읽을 수 없게 됩니다. 지금 저장하세요.",
@@ -808,6 +1074,8 @@
             "backupStatusInSync": "이 키가 서버에 백업되었습니다.",
             "backupStatusMismatch": "서버에 백업이 있지만 이 기기의 키와 일치하지 않습니다.",
             "backupStatusUnconfirmed": "이 서버에 백업이 있지만 이 키가 포함되어 있는지는 확인되지 않았습니다.",
+            "backupStatusChanged": "백업이 변경되었습니다. 코드를 입력해 확인하세요.",
+            "backupStatusOutOfDate": "백업이 오래되었습니다. 이 키의 일부가 빠져 있습니다. 다시 백업하여 업데이트하세요.",
             "backupStatusUnknown": "이 서버에 백업이 있는지 확인할 수 없습니다.",
             "backupStatusRetry": "다시 확인",
             "statusRecoveryNeeded": "로컬 키의 잠금을 해제할 수 없습니다. 백업을 복원하여 이 계정의 암호화 신원을 복구하세요.",
@@ -875,7 +1143,7 @@
             "rotatePluginUnavailable": "OpenPGP 플러그인을 사용할 수 없습니다",
             "trustStateCompromised": {
                 "title": "신뢰 상태 무결성 확인 실패",
-                "description": "로컬 신뢰 데이터가 조작되었을 수 있습니다. 키 대체를 방지하기 위해 자동 키 재고정이 차단되었습니다.",
+                "description": "로컬 신뢰 데이터가 조작되었을 수 있습니다. 계속하기 전에 연락처의 키를 확인하세요.",
                 "reestablishButton": "재확인 후 계속"
             },
             "ownKeyConflict": {
@@ -1052,6 +1320,17 @@
         "notificationStatus": "데스크톱 알림",
         "notificationStatusWeb": "알림",
         "notificationEnabled": "활성화됨. 알림을 받습니다",
+        "notificationDeniedMac": "macOS에서 알림이 차단되었습니다. 시스템 설정에서 활성화하세요.",
+        "notificationUnknownMac": "macOS 알림 권한을 읽을 수 없습니다. 이 페이지로 돌아와 다시 확인하세요.",
+        "notificationUnsupportedMac": "이 환경에서는 알림 권한이 지원되지 않습니다.",
+        "badgesEnabled": "앱 아이콘 배지 활성화됨",
+        "badgesDisabledMac": "macOS에서 앱 아이콘 배지가 비활성화되었습니다. 시스템 설정에서 활성화하세요.",
+        "badgesUnsupported": "앱 아이콘 배지가 지원되지 않습니다.",
+        "badgesUnknown": "앱 아이콘 배지 권한을 알 수 없습니다.",
+        "alertsEnabledMac": "macOS에서 알림 표시 활성화됨",
+        "alertsDisabledMac": "macOS에서 알림 표시 비활성화됨",
+        "alertsUnsupported": "알림 표시가 지원되지 않습니다",
+        "alertsUnknown": "macOS 알림 표시 설정을 알 수 없습니다",
         "notificationDenied": "비활성화됨. 시스템 설정에서 활성화하세요",
         "notificationDefault": "구성되지 않음. 클릭하여 활성화",
         "notificationUnavailable": "이 브라우저에서 사용할 수 없습니다",
@@ -1117,7 +1396,11 @@
             "indexRebuilt": "{{count}}개의 메시지가 인덱싱되었습니다",
             "logs": "로그",
             "logsDescription": "Fluux 진단 로그가 포함된 폴더를 엽니다.",
-            "openLogs": "로그 폴더 열기"
+            "openLogs": "로그 폴더 열기",
+            "saveDiagnostics": "진단 정보 저장…",
+            "saveDiagnosticsDescription": "시스템 세부 정보와 최근 7일간의 로그를 담은 텍스트 파일 하나를 저장합니다. 채팅 주소는 대체되며 아무것도 업로드되지 않습니다. 대화방 이름과 별명은 남아 있을 수 있습니다. 공유하기 전에 내용을 확인하세요.",
+            "diagnosticsSaved": "진단 정보를 저장했습니다",
+            "diagnosticsSaveFailed": "진단 정보를 저장할 수 없습니다"
         },
         "systemTray": {
             "title": "시스템 트레이",
@@ -1151,6 +1434,7 @@
         "whatsNew": "새로운 기능",
         "keyboardShortcuts": "키보드 단축키",
         "about": "정보",
+        "helpAndInfo": "도움말 및 정보",
         "reportIssue": "문제 보고",
         "logOut": "로그아웃",
         "logoutConfirm": "연결을 끊으시겠습니까?",
@@ -1162,7 +1446,8 @@
         "added": "추가됨",
         "changed": "변경됨",
         "fixed": "수정됨",
-        "removed": "제거됨"
+        "removed": "제거됨",
+        "viewFull": "전체 변경 내역 보기"
     },
     "about": {
         "title": "정보",
@@ -1176,6 +1461,8 @@
         "copyVersionInfo": "버전 정보 복사"
     },
     "profile": {
+        "trustedCertificate": "신뢰한 인증서",
+        "trustedCertificateDescription": "{{domain}}에 대한 이 서버 인증서를 신뢰했습니다. SHA-256: {{fingerprint}}",
         "authentication": "인증",
         "deviceDetails": "기기 세부 정보",
         "sessionId": "세션 ID",
@@ -1205,6 +1492,38 @@
         "priority": "우선순위",
         "offlineNotice": "오프라인 상태에서는 프로필 편집을 사용할 수 없습니다",
         "connection": "연결",
+        "tls": {
+            "level0": "수준 0 · 구식 알고리즘으로 암호화됨",
+            "level1": "수준 1 · 기존 TLS 1.2",
+            "level2": "수준 2 · 기존 TLS 1.3",
+            "level3": "수준 3 · 하이브리드 양자 내성 TLS 1.3",
+            "unknown": "암호화됨 · 수준 알 수 없음",
+            "outside-defined-levels": "암호화됨 · 정의된 수준에 해당하지 않음",
+            "plaintext": "암호화되지 않음",
+            "encrypted": "암호화됨",
+            "identity-unverified": "서버 신원이 확인되지 않음",
+            "checking": "연결 확인 중",
+            "disconnected": "연결되지 않음",
+            "details": "연결 보안",
+            "unavailable": "확인할 수 없음",
+            "route": "전송 방식",
+            "route_websocket": "브라우저가 관리하는 WebSocket",
+            "route_direct-tls": "네이티브 TCP · 직접 TLS",
+            "route_starttls": "네이티브 TCP · STARTTLS",
+            "version": "TLS 버전",
+            "suite": "암호 스위트",
+            "group": "키 교환 그룹",
+            "identity": "서버 신원",
+            "identity_pinned": "신뢰한 인증서",
+            "identity_verified": "확인됨",
+            "identity_bypassed": "우회됨",
+            "identity_unknown": "확인할 수 없음",
+            "identity_browser": "브라우저에서 관리",
+            "retired-draft": "폐기된 키 교환 초안이며 반드시 해독되었다는 뜻은 아닙니다",
+            "prohibited-rc4": "RFC 7465에서 금지한 RC4 암호 스위트",
+            "hybridNote": "수준 3은 키 교환에 관한 것이며 서버의 양자 내성 인증을 의미하지 않습니다.",
+            "reportingOnly": "현재 연결 수준은 선택한 최소 수준과 별개입니다."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "웹 푸시",
@@ -1251,6 +1570,10 @@
             "description": "사이드바에서 대화를 선택하거나 연락처 목록에서 대화를 만드세요.",
             "action": "대화 시작"
         },
+        "welcome": {
+            "title": "Fluux에 오신 것을 환영합니다",
+            "description": "연락처 중 한 명과 대화를 시작하거나 참여할 그룹 채팅을 찾아보세요."
+        },
         "rooms": {
             "title": "채팅방",
             "description": "북마크에서 대화방에 참여하거나 새 그룹 채팅을 만들어 채팅을 시작하세요.",
@@ -1267,7 +1590,7 @@
         },
         "search": {
             "title": "검색 결과",
-            "description": "사이드바에서 결과를 선택하여 대화를 봅니다."
+            "description": "메시지 미리보기가 여기에 표시됩니다."
         }
     },
     "avatar": {
@@ -1289,6 +1612,18 @@
         "chooseDifferentSource": "다른 소스 선택",
         "takePhoto": "사진 찍기"
     },
+    "pins": {
+        "group": "고정된 대화",
+        "pinChat": "채팅 고정",
+        "unpinChat": "채팅 고정 해제",
+        "pinRoom": "대화방 고정",
+        "unpinRoom": "대화방 고정 해제",
+        "pinned": "고정됨",
+        "unpin": "고정 해제",
+        "moveLeft": "왼쪽으로 이동",
+        "moveRight": "오른쪽으로 이동",
+        "more": "고정된 대화 더 보기"
+    },
     "shortcuts": {
         "title": "키보드 단축키",
         "navigation": "탐색",
@@ -1300,12 +1635,15 @@
         "toggleLightDarkMode": "라이트/다크 모드 토글",
         "javascriptConsole": "JavaScript 콘솔 (활성화된 경우)",
         "nextUnread": "다음 읽지 않은 대화",
+        "openPinned": "고정된 대화 열기",
+        "togglePin": "대화 고정 또는 고정 해제",
         "messagesView": "메시지 보기",
         "roomsView": "대화방 보기",
         "connectionsView": "연결 보기",
         "archiveView": "보관 보기",
         "eventsView": "이벤트 보기",
         "adminView": "관리자 보기",
+        "closeConversation": "대화 닫기",
         "findInConversation": "대화에서 찾기",
         "nextMatch": "다음 일치",
         "previousMatch": "이전 일치",
@@ -1326,6 +1664,9 @@
         "notSupported": "이 서버에서는 파일 업로드가 지원되지 않습니다",
         "fileTooLarge": "파일이 너무 큽니다 (최대 {{max}}MB)",
         "failed": "업로드 실패",
+        "uploadingFile": "{{name}} 업로드 중",
+        "cancelUpload": "업로드 취소",
+        "timedOut": "업로드 시간이 초과되었습니다",
         "dropToUpload": "업로드할 파일 드롭"
     },
     "admin": {
@@ -1441,6 +1782,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "임시 메시지",
+        "searchDrafts": "임시 메시지 찾기…",
+        "confirmResumeTitle": "초안을 열까요?",
+        "confirmResumeEdit": "초안을 열면 이 메시지의 저장하지 않은 수정 내용이 삭제됩니다.",
+        "confirmResumeWhisper": "대화방 초안을 열면 보내지 않은 비공개 텍스트가 삭제됩니다.",
+        "confirmResumeWhisperFile": "대화방 초안을 열면 보내지 않은 비공개 텍스트와 첨부 파일이 삭제됩니다.",
+        "confirmResumeAction": "버리고 초안 열기",
+        "moreMatches": "추가 결과",
         "open": "명령 팔레트 열기",
         "placeholder": "이동...",
         "noResults": "결과를 찾을 수 없습니다",
@@ -1484,11 +1833,11 @@
         "members_by_default": "대화방에 참여하는 새 사용자는 자동으로 참가자 역할을 받아 중재 대화방에서 말할 수 있습니다.",
         "allow_private_messages_from_visitors": "방문자(발언권이 없는 사용자)가 비공개 메시지를 보낼 수 있는지 제어합니다.",
         "allow_query_users": "사용자가 다른 참가자에게 정보 쿼리(서비스 검색)를 보낼 수 있도록 허용합니다.",
-        "allow_visitor_status": "방문자가 상태 메시지를 상태에 포함할 수 있도록 허용합니다.",
-        "allow_visitor_nickchange": "방문자가 대화방에서 닉네임을 변경할 수 있도록 허용합니다.",
-        "allow_voice_requests": "중재 대화방의 방문자가 말할 수 있는 권한을 요청할 수 있도록 허용합니다.",
+        "muc#roomconfig_allowvisitorstatus": "방문자가 상태 메시지를 상태에 포함할 수 있도록 허용합니다.",
+        "muc#roomconfig_allowvisitornickchange": "방문자가 대화방에서 닉네임을 변경할 수 있도록 허용합니다.",
+        "muc#roomconfig_allowvoicerequests": "중재 대화방의 방문자가 말할 수 있는 권한을 요청할 수 있도록 허용합니다.",
         "allow_subscription": "사용자가 참석하지 않고 대화방 메시지를 구독할 수 있도록 허용합니다. 구독자는 대화방에 참여하지 않고도 메시지를 받습니다. 모바일 클라이언트 또는 알림에 유용합니다.",
-        "voice_request_min_interval": "같은 방문자의 발언권 요청 사이의 최소 대기 시간(초)입니다.",
+        "muc#roomconfig_voicerequestmininterval": "같은 방문자의 발언권 요청 사이의 최소 대기 시간(초)입니다.",
         "enable_hats": "참가자 이름 옆에 배지 표시를 활성화하여 특수 역할 또는 소속을 표시합니다.",
         "mam": "메시지 아카이브(MAM)를 활성화하여 클라이언트가 참여하거나 다시 연결할 때 과거 메시지를 가져올 수 있도록 합니다. 참가자가 채팅 앱에서 보는 기록입니다."
     },
@@ -1536,7 +1885,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}}이(가) '{{preview}}'에 반응했습니다",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}}이(가) 내 메시지에 반응했습니다",
         "see": "보기"
     },
     "commands": {
@@ -1621,6 +1970,65 @@
         "sent": "메시지를 보냈습니다. 가져온 항목을 삭제할 수 있습니다."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "보낸 사람 검색…",
+            "noSenders": "일치하는 보낸 사람이 없습니다",
+            "title": "필터",
+            "from": "보낸 사람",
+            "anyone": "모든 사람",
+            "me": "나",
+            "date": "날짜",
+            "anyTime": "전체 기간",
+            "custom": "직접 지정",
+            "start": "첫날",
+            "end": "마지막 날",
+            "contains": "포함 내용",
+            "image": "이미지",
+            "link": "링크",
+            "file": "파일",
+            "poll": "투표",
+            "clear": "필터 지우기",
+            "apply": "적용",
+            "localEmpty": "이 기기의 기록에서 일치하는 메시지가 없습니다.",
+            "archiveEmpty": "서버 보관함에 추가로 일치하는 메시지가 없습니다.",
+            "pageEmpty": "이 페이지에 추가로 일치하는 메시지가 없습니다. 이전 메시지를 확인하려면 더 불러오세요.",
+            "invalidRange": "첫날은 마지막 날보다 늦을 수 없습니다.",
+            "invalidFilters": "검색하기 전에 필터를 완성하거나 수정하세요.",
+            "incomplete": "이 기기에서 콘텐츠 세부 정보를 사용할 수 없어 일부 이전 메시지가 검색 결과에서 빠질 수 있습니다.",
+            "unavailable": "Fluux가 이 기기에서 검색 필터를 준비하지 못했습니다."
+        },
+        "filtersBuilding": "Fluux가 이 기기의 기록에 사용할 보낸 사람 및 콘텐츠 필터를 준비하고 있습니다. 준비가 끝나면 결과가 표시됩니다.",
+        "needsWords": "이 기간을 검색하려면 단어를 추가하거나 필터에서 보낸 사람 또는 콘텐츠를 선택하세요",
+        "values": {
+            "mine": "내 메시지",
+            "link": "링크가 있는 메시지",
+            "image": "이미지가 있는 메시지",
+            "file": "파일이 있는 메시지",
+            "poll": "투표가 있는 메시지"
+        },
+        "chip": {
+            "from": "보낸 사람: {{name}}",
+            "mine": "내가 보냄",
+            "link": "링크 포함",
+            "image": "이미지 포함",
+            "file": "파일 포함",
+            "poll": "투표 포함",
+            "list": "검색 필터",
+            "after": "{{date}} 이후",
+            "before": "{{date}} 이전",
+            "on": "날짜: {{date}}",
+            "invalid": "Fluux가 {{filter}}을(를) 이해하지 못합니다",
+            "remove": "{{label}} 제거"
+        },
+        "dates": {
+            "today": "오늘",
+            "yesterday": "어제",
+            "thisMonth": "이번 달",
+            "thisYear": "올해"
+        },
+        "operators": {
+            "label": "필터"
+        },
         "filter": {
             "all": "전체",
             "conversations": "채팅",
@@ -1640,7 +2048,9 @@
         "previewBanner": "검색 결과 미리보기를 보고 있습니다",
         "goToMessage": "메시지로 이동",
         "loadingContext": "메시지 불러오는 중…",
+        "previewCapNotice": "미리보기는 메시지 {{limit}}개로 제한됩니다. 이전 메시지는 대화에 있습니다.",
         "errors": {
+            "serverNeedsWords": "일대일 대화가 아니면 서버 보관함 검색에는 검색어가 필요합니다",
             "failed": "검색에 실패했습니다",
             "archiveRooms": "서버가 대화방 보관함 검색을 지원하지 않습니다",
             "archiveUnsupported": "서버가 보관함 검색을 지원하지 않습니다. 대화 안에서 검색해 보세요.",
@@ -1653,5 +2063,149 @@
         "edit": "{{nickname}} (수정): {{text}}",
         "retraction": "{{nickname}}님이 메시지를 삭제했습니다",
         "messages": "{{nickname}}: 새 메시지 {{count}}개"
+    },
+    "saved": {
+        "title": "저장된 메시지",
+        "marker": "저장됨",
+        "empty": "저장된 메시지가 없습니다",
+        "emptyHint": "메시지의 더 보기 메뉴를 열고 메시지 저장을 선택하면 여기에 보관됩니다.",
+        "remove": "저장 목록에서 제거",
+        "encrypted": "암호화된 메시지",
+        "deleted": "삭제된 메시지",
+        "tryAgain": "다시 시도",
+        "full": "저장된 메시지 목록이 가득 찼습니다({{count}}개). 하나를 제거해야 다른 메시지를 저장할 수 있습니다.",
+        "refused": "서버가 이 메시지의 저장을 거부했습니다.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "이 대화에 저장됨 ({{count}}). 나만 볼 수 있습니다.",
+        "scopeLabel": "{{name}}에서",
+        "clearScope": "저장한 메시지 모두 보기",
+        "onlyYou": "저장한 메시지는 나만 볼 수 있습니다",
+        "zeroTitle": "중요한 메시지를 보관하세요",
+        "factPrivate": "나만 볼 수 있으며, 대화방에서도 마찬가지입니다",
+        "factDevices": "모든 기기에서 사용할 수 있습니다",
+        "factOriginal": "한 번의 클릭으로 원본으로 돌아갑니다",
+        "paneSavedOn": "{{date}}에 저장됨",
+        "panePosition": "{{index}} / {{total}}",
+        "copyOnly": "이 기기에 대화 기록이 없어 저장한 사본을 표시합니다."
+    },
+    "errorBoundary": {
+        "title": "문제가 발생했습니다",
+        "description": "Fluux의 이 부분을 표시할 수 없습니다. 앱의 나머지 부분은 계속 작동합니다.",
+        "panel": "이 패널을 표시할 수 없습니다.",
+        "message": "이 메시지를 표시할 수 없습니다.",
+        "retry": "다시 시도",
+        "appDescription": "Fluux에서 예기치 않은 오류가 발생했습니다. 대부분 새로고침하면 해결됩니다.",
+        "renderLoopTitle": "Fluux가 렌더링 루프를 중단했습니다",
+        "renderLoopDescription": "Fluux가 렌더링 루프를 감지하여 앱이 멈추기 전에 중단했습니다. 이는 버그입니다. 진단 정보를 복사해 주시면 수정에 도움이 됩니다.",
+        "recentStateChanges": "최근 상태 변경 ({{count}})",
+        "technicalDetails": "기술 세부 정보",
+        "copyDiagnostic": "진단 정보 복사",
+        "copyFailed": "복사하지 못했습니다",
+        "reloadApp": "Fluux 새로고침",
+        "forceReloadHint": "이 문제가 계속되면 Cmd+Shift+R(Windows 및 Linux에서는 Ctrl+Shift+R)을 눌러 강제로 새로고침하세요."
+    },
+    "storageOutdated": {
+        "title": "다른 탭에서 Fluux가 업데이트되었습니다",
+        "description": "새 버전을 사용하려면 이 탭을 새로고침하세요. 그전까지는 기록과 검색이 느릴 수 있습니다.",
+        "reload": "새로고침"
+    },
+    "readMarkers": {
+        "sharingRequirements": "공유 조건",
+        "shareInRoom": "내 읽은 위치 공유",
+        "roomDescription": "검증된 회원 전용 비익명 방 중 목록에 공개되지 않고, 안정적인 방 식별자를 가진 참여자가 20명 미만인 방에서만 전송합니다. 암호화된 메시지는 제외됩니다.",
+        "offHidesReaders": "공유를 끄면 다른 사람의 읽은 위치가 숨겨지고 새 업데이트가 중단되지만, 보관된 위치는 삭제되지 않습니다.",
+        "metadata": "대화방은 내 읽은 위치를 받아 기록에 보관할 수 있습니다. 대화방에 있는 사람들도 볼 수 있습니다.",
+        "readThroughHere": "여기까지 읽음:",
+        "others_one": "+{{count}}명 더",
+        "others_other": "+{{count}}명 더",
+        "readerCount_one": "읽은 사람 {{count}}명",
+        "readerCount_other": "읽은 사람 {{count}}명",
+        "exactPosition": "이 목록에는 더 뒤까지 읽은 사람이 포함되지 않습니다.",
+        "readThrough": "이 메시지까지 읽음",
+        "readers": "이 메시지까지 읽음: {{names}}",
+        "saveFailed": "이 기기에 선택을 저장하지 못했습니다. 여기서는 공유가 꺼져 있지만 앱을 다시 열면 공유가 재개될 수 있습니다. 저장소 접근 권한을 확인하세요.",
+        "sharedChoice": "이 계정의 업데이트된 앱 간에 설정이 동기화됩니다. 이전 버전 앱은 자체 설정을 사용할 수 있습니다.",
+        "syncFailed": "이 기기에서는 공유가 꺼져 있습니다. 계정의 선택 또는 최근 변경 사항을 확인하지 못했습니다. 다른 기기에서는 계속 공유할 수 있습니다."
+    },
+    "connectionMinimum": {
+        "label": "최소 연결 수준",
+        "none": "최솟값 없음",
+        "atLeast": "수준 {{level}} 이상",
+        "only": "수준 3만",
+        "saveReconnect": "저장 후 다시 연결",
+        "description": "이 기기의 이 계정에 적용됩니다.",
+        "invalid": "저장된 최솟값이 잘못되었거나 지원되지 않습니다",
+        "notSaved": "선택한 수준이 저장되지 않아 이전 수준이 계속 적용됩니다. 다시 시도하세요.",
+        "accountAddress": "이 계정 주소에는 수준을 저장할 수 없습니다. 포트나 경로 없이 name@example.com 형식으로 입력하세요.",
+        "refusal": {
+            "server": {
+                "title": "서버가 최소 수준을 충족하지 않습니다",
+                "body": "로그인 데이터가 전송되지 않았습니다. 최솟값을 유지하려면 다시 연결하거나 서버 주소를 수정하세요. 그래도 이 서버를 사용하려면 더 낮은 수준을 선택하세요."
+            },
+            "unavailable": {
+                "title": "이 기기에서 최소 수준을 사용할 수 없습니다",
+                "body": "이 기기는 이 계정에 저장된 최소 수준을 제공할 수 없어 로그인 데이터가 전송되지 않았습니다. 다른 수준을 선택한 후 연결하세요."
+            },
+            "endpoint": {
+                "title": "최소 수준에는 직접 연결이 필요합니다",
+                "body": "최소 수준은 WebSocket 주소가 아닌 직접 TLS 또는 STARTTLS 연결에서만 작동하므로 로그인 데이터가 전송되지 않았습니다. 서버 주소를 비워 두거나, tls:// 또는 tcp:// 주소를 입력하거나, '최솟값 없음'을 선택하세요."
+            },
+            "changed": {
+                "title": "로그인 중에 최소 수준이 변경되었습니다",
+                "body": "로그인 데이터가 전송되기 전에 이 로그인이 중단되었습니다. 지금 선택한 수준을 사용하려면 다시 연결하세요."
+            },
+            "notSaved": {
+                "title": "최소 수준이 저장되지 않았습니다",
+                "body": "최소 수준에 대한 마지막 변경 사항을 저장할 수 없어 이전 수준이 계속 적용됩니다. 로그인 데이터가 전송되지 않았습니다. 수준을 다시 선택하거나, 연결하여 이전 수준으로 로그인하세요."
+            },
+            "invalid": {
+                "title": "최소 수준을 읽을 수 없습니다",
+                "body": "이 계정에 저장된 최소 수준을 읽을 수 없어 로그인 데이터가 전송되지 않았습니다. 수준을 선택한 후 연결하세요."
+            },
+            "setup": {
+                "title": "연결을 준비할 수 없습니다",
+                "body": "앱이 최소 수준으로 연결을 준비할 수 없어 로그인 데이터가 전송되지 않았습니다. 다시 연결하세요. 계속 실패하면 앱을 다시 시작하세요."
+            },
+            "account": {
+                "title": "계정 주소를 확인하세요",
+                "body": "이 계정 주소로는 로그인할 수 없어 로그인 데이터가 전송되지 않았습니다. 포트나 경로 없이 name@example.com 형식으로 입력한 후 연결하세요."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "TLS 수준 안내",
+        "minimumTitle": "최소 수준 안내",
+        "rule": "최소 수준을 설정하면 연결이 해당 수준을 충족하지 못할 때 Fluux가 로그인을 차단합니다.",
+        "scope": "이 수준은 Fluux와 서버 사이의 TLS를 설명하며, 메시지의 종단 간 암호화나 서버 간 연결을 설명하는 것이 아닙니다.",
+        "requirements": "수준 1–3은 검증된 서버 신원, 승인된 암호 스위트 및 승인된 키 교환 방식을 요구합니다. 데스크톱 앱에서는 이 계정에 대해 신뢰한 인증서도 지문을 비교하지 않았더라도 인정됩니다.",
+        "requirementsMobile": "수준 1–3은 검증된 서버 신원, 승인된 암호 스위트 및 승인된 키 교환 방식을 요구합니다. 서버 관리자가 알려 준 지문과 일치하는지 확인하고 이 계정에서 신뢰한 인증서는 서버 신원을 검증한 것으로 인정됩니다. 연결은 여전히 해당 수준의 암호화 요건을 충족해야 합니다.",
+        "level": "수준 {{level}}",
+        "level1": "고전적 키 교환을 사용하는 TLS 1.2.",
+        "level2": "고전적 키 교환을 사용하는 TLS 1.3.",
+        "level3": "하이브리드 양자 내성 키 교환(고전적 방식 및 ML-KEM)을 사용하는 TLS 1.3.",
+        "level0": "수준 0은 오래된 알고리즘을 경고하며, 최소 수준으로 선택할 수 없습니다.",
+        "none": "TLS 수준 요구 사항을 추가하지 않고 일반적인 협상을 유지합니다.",
+        "accept1": "수준 1, 2, 3을 허용합니다.",
+        "accept2": "수준 2, 3을 허용합니다.",
+        "accept3": "수준 3만 허용합니다.",
+        "availability": "새 선택 항목은 현재 연결 수준이 아니라 이 앱 빌드가 강제할 수 있는 수준에 따라 달라집니다."
+    },
+    "preview": {
+        "pollClosed": "투표 종료됨: {{title}}",
+        "photo": "사진",
+        "video": "동영상",
+        "audio": "오디오",
+        "code": "코드",
+        "text": "텍스트",
+        "pdf": "PDF",
+        "book": "도서",
+        "spreadsheet": "스프레드시트",
+        "presentation": "프레젠테이션",
+        "document": "문서",
+        "archive": "아카이브 파일",
+        "file": "파일"
     }
 }

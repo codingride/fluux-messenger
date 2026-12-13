@@ -54,13 +54,3 @@ export function isMobileWeb(): boolean {
   if (platform().shell === 'desktop') return false
   return window.innerWidth < MOBILE_BREAKPOINT
 }
-
-/**
- * Non-reactive check for small screen (regardless of platform).
- * Returns true when viewport width is below the mobile breakpoint.
- * Use this for layout decisions that depend on screen size, not platform.
- */
-export function isSmallScreen(): boolean {
-  if (typeof window === 'undefined') return false
-  return window.innerWidth < MOBILE_BREAKPOINT
-}

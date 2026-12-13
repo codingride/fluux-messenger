@@ -10,8 +10,15 @@ export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const app = 'apps/fluux'
 const sdk = 'packages/fluux-sdk'
 const native = `${app}/src-tauri`
+const openpgpPlugin = 'packages/openpgp-plugin'
+const omemo = 'packages/omemo'
+const omemoPlugin = 'packages/omemo-plugin'
+const omemoLibrarySuite = 'test:run --workspace=@fluux/omemo'
+const omemoPluginSuite = 'test:run --workspace=@fluux/omemo-plugin'
+const openpgpPluginSuite = 'test:run --workspace=@fluux/openpgp-plugin'
 const mainManifest = `${native}/Cargo.toml`
 const nseManifest = `${native}/nse-openpgp/Cargo.toml`
+const tlsPolicyManifest = `${native}/tls-trust-policy/Cargo.toml`
 const workspaces = { app: '@xmpp/fluux', sdk: '@fluux/sdk' }
 
 function git(cwd, args) {
@@ -106,11 +113,19 @@ export function createPlan(changes, cwd = root) {
     npm('build', reason)
     notes.add('Unknown or cross-cutting scope: review native/browser qualification in docs/PLATFORM_REGRESSIONS.md; npm test does not cover every native suite.')
   }
-  const cargo = (manifest, reason, pkg, production = false) => add(`cargo:${manifest}:${pkg ?? ''}:${production}`, 'cargo',
-    ['test', '--locked', '--manifest-path', manifest, ...(pkg ? ['-p', pkg] : []), ...(production ? ['--features', 'production-tls'] : [])], reason)
+  const cargo = (manifest, reason, pkg, feature = '') => add(`cargo:${manifest}:${pkg ?? ''}:${feature}`, 'cargo',
+    ['test', '--locked', '--manifest-path', manifest, ...(pkg ? ['-p', pkg] : []), ...(feature ? ['--features', feature] : [])], reason)
+  const mobileHybrid = reason => {
+    cargo(tlsPolicyManifest, reason, undefined, 'mobile-hybrid')
+    cargo(nseManifest, reason, undefined, 'level3-qualified')
+    nodeTest('scripts/mobile-hybrid-config.test.mjs', reason)
+  }
+  const hybridFixture = reason => add('cargo:mobile-hybrid-xmpp-fixture', 'cargo',
+    ['test', '--locked', '--manifest-path', nseManifest, '--features', 'level3-qualified',
+      'openssl_mobile_hybrid_xmpp', '--', '--ignored', '--nocapture'], reason, { requires: 'openssl-xmpp-fixture' })
   const platform = reason => {
     npm('test:platform', reason)
-    notes.add('Platform contracts use mocks. Native changes still require the relevant unsigned build and isolated application/device scenario; this command never signs or installs an app.')
+    notes.add('Platform contracts use mocks. Native changes still require the relevant unsigned build and isolated application/device scenario; this command never signs or installs an app on a physical device.')
   }
   const iosGeneration = reason => {
     npm('test:ios-project', reason)
@@ -126,10 +141,12 @@ export function createPlan(changes, cwd = root) {
       '--features', 'macos-communication'], reason, { requires: 'mac' })
   }
   const nativeConfig = reason => {
+    cargo(tlsPolicyManifest, reason)
+    mobileHybrid(reason)
     communication(reason)
     fullJs(reason); platform(reason)
     cargo(mainManifest, reason)
-    cargo(mainManifest, reason, undefined, true)
+    cargo(mainManifest, reason, undefined, 'production-tls')
     npm('test:tauri-features', reason)
     npm('check:tls-build', reason)
     iosGeneration(reason)
@@ -149,8 +166,20 @@ export function createPlan(changes, cwd = root) {
     npm('test:package --workspace=@fluux/sdk', reason)
   }
 
+  const sidebarLab = reason => {
+    add('ios-sidebar', 'bash', ['scripts/native-tests/ios-sidebar/matrix.sh'], reason, { requires: 'sidebar' })
+    platform(reason)
+  }
+
   for (const { path, status } of changes) {
     const reason = `${status} ${path}`
+    // Before every rule that can end a path's routing early, such as the unanchored native
+    // filename rule below. The OMEMO packages add their own suites and still reach the rules
+    // their paths selected before, including the broad gate. The plugin consumes the library,
+    // so a library change runs both suites.
+    if (path.startsWith(`${omemo}/`)) npm(omemoLibrarySuite, reason)
+    if (path.startsWith(`${omemo}/`) || path.startsWith(`${omemoPlugin}/`)) npm(omemoPluginSuite, reason)
+    if (path === 'scripts/test-tls-policy-selection.test.mjs') { gate(reason); continue }
     if (/macos\/CommunicationNotification\.[mh]$|scripts\/(macos-communication\.test\.mjs|native-tests\/MacCommunicationTests\.m)$/.test(path)) {
       communication(reason)
       platform(reason)
@@ -176,7 +205,25 @@ export function createPlan(changes, cwd = root) {
     if (path.startsWith('scripts/native-tests/ios-widgets/')) {
       widgetLab(reason); platform(reason); continue
     }
+    if (path.startsWith('scripts/native-tests/ios-sidebar/')) {
+      sidebarLab(reason)
+      continue
+    }
+    if (/\/sidebar-components\/useIosSidebarTouchRelease\.ts$/.test(path)
+        || path === `${app}/scripts/ios-simulator-archive.mjs` || path === `${app}/scripts/tauri-ios-simulator.mjs`) sidebarLab(reason)
     const removed = status === 'D' || status === 'R'
+    // The OpenPGP package has its own suite and the app consumes it from source, so its files
+    // select the package tests plus the app family; its golden key files are also read by Rust.
+    if (path.startsWith(`${openpgpPlugin}/`)) {
+      npm(openpgpPluginSuite, reason)
+      if (removed || !/\.test\.ts$/.test(path)) full.add('app')
+      if (path.startsWith(`${openpgpPlugin}/src/fixtures/`)) {
+        cargo(mainManifest, reason)
+        npm('test:e2e', reason)
+      }
+      if (!/\.(ts|tsx)$/.test(path) || /\/(vitest|tsup|eslint)\.config\.|\/tsconfig/.test(path)) npm('typecheck', reason)
+      continue
+    }
     // Only known documentation roots are exempt, never generated permission references.
     if (/^(docs\/.*\.(md|png|jpg|svg)|README\.md|CONTRIBUTING\.md|CHANGELOG\.md|RELEASE_NOTES\.md|LICENSE)$/.test(path)) {
       notes.add(`Documentation only: ${path}`)
@@ -188,11 +235,25 @@ export function createPlan(changes, cwd = root) {
       else gate(`Deletion/rename: ${path}`)
     }
     if (/^(package(-lock)?\.json|patches\/|\.github\/|tsconfig|\.cargo\/|scripts\/test-(local(?:-related)?(?:\.test)?\.mjs|affected\.sh))/.test(path)) {
+      // The root lockfile pins the versions the packages' own dependencies resolve to, such as
+      // @noble/curves and openpgp, so a lockfile-only update can change what their suites test.
+      if (path === 'package-lock.json') {
+        npm(omemoLibrarySuite, reason); npm(omemoPluginSuite, reason); npm(openpgpPluginSuite, reason)
+      }
       gate(reason)
       nodeTest('scripts/test-local-related.test.mjs', reason)
       if (/^(package|patches\/)/.test(path)) { packageContract(reason); nativeConfig(reason) }
       if (path.startsWith('.cargo/')) nativeConfig(reason)
       continue
+    }
+    if (path === 'scripts/mobile-hybrid-config.test.mjs') {
+      nodeTest(path, reason)
+      continue
+    }
+    if (path === 'scripts/native-tests/linux-gui/cancel/xmpp-fixture.c' ||
+        path === `${native}/nse-openpgp/src/xmpp/openssl_fixture.rs`) {
+      hybridFixture(reason)
+      if (!path.startsWith(`${native}/`)) continue
     }
     if (path === 'scripts/macos-signature-read.test.mjs' || path === 'scripts/verify-macos-release.mjs') {
       nodeTest('scripts/macos-signature-read.test.mjs', reason, [], { requires: 'macos-reference' })
@@ -230,6 +291,8 @@ export function createPlan(changes, cwd = root) {
       : path.startsWith(`${app}/src/`) || path.startsWith(`${app}/scripts/`) ? 'app' : undefined
     if (workspace && /\.(ts|tsx)$/.test(path)) {
       if (workspace === 'sdk') {
+        // build.rs generates Rust timeout constants from this SDK source.
+        if (path === `${sdk}/src/core/modules/connectionTimeouts.ts`) cargo(mainManifest, reason)
         related.sdk.add(path); related.app.add(path)
         if (/(\/src\/(index|[^/]+\/index)\.ts$|\/src\/(core|stores|cache|crypto)\/|sasl|auth|connection|persist|openpgp|omemo)/i.test(path)) {
           fullJs(reason)
@@ -245,10 +308,15 @@ export function createPlan(changes, cwd = root) {
       }
       continue
     }
+    if (path.startsWith(`${native}/tls-trust-policy/`)) {
+      nativeConfig(reason)
+      continue
+    }
     if (path.startsWith(`${native}/nse-openpgp/`)) {
       cargo(nseManifest, reason)
       cargo(mainManifest, reason)
       notification(reason); platform(reason)
+      mobileHybrid(reason)
       if (/Cargo\.(toml|lock)$|build\.rs$|\/\.cargo\//.test(path)) nativeConfig(reason)
       continue
     }
@@ -261,7 +329,10 @@ export function createPlan(changes, cwd = root) {
       if (['macos.rs', 'mod.rs', 'backend.rs'].some(name => path === `${native}/src/notifications/${name}`)) communication(reason)
       platform(reason)
       if (/build\.rs$/.test(path)) nativeConfig(reason)
-      if (/tls|xmpp_proxy/.test(path)) { cargo(mainManifest, reason, undefined, true); npm('check:tls-build', reason) }
+      if (/tls|xmpp_proxy/.test(path)) { cargo(tlsPolicyManifest, reason); cargo(mainManifest, reason, undefined, 'production-tls'); npm('check:tls-build', reason) }
+      if (path.startsWith(`${native}/src/xmpp_proxy/`) || path === `${native}/src/tls.rs` ||
+          path === `${native}/src/ios/notification_previews.rs`) mobileHybrid(reason)
+      if (path === `${native}/src/ios/notification_previews.rs`) hybridFixture(reason)
       if (/openpgp|crypto|keychain|identity|session|auth/i.test(path)) fullJs(reason)
       continue
     }
@@ -275,6 +346,12 @@ export function createPlan(changes, cwd = root) {
     }
     if (/HingeLayout\.swift$|scripts\/ios-hinge-layout\.test\.mjs$|scripts\/native-tests\/HingeLayoutTests\.swift$/.test(path)) {
       npm('test:ios-hinge', reason, { requires: 'mac' }); platform(reason); continue
+    }
+    if (/KeyboardLayout\.swift$|KeyboardReporter\.swift$|IOSFeedbackPlugin\.swift$|scripts\/ios-keyboard-layout\.test\.mjs$|scripts\/native-tests\/KeyboardLayoutTests\.swift$/.test(path)) {
+      nodeTest('scripts/ios-keyboard-layout.test.mjs', reason, [], { requires: 'mac' })
+      platform(reason)
+      // Reporter and plugin wiring still need the existing native generation/build fallback.
+      if (!/KeyboardReporter\.swift$|IOSFeedbackPlugin\.swift$/.test(path)) continue
     }
     if (/ShareViewController\.swift$|scripts\/native-tests\/(ios-share\/|SharedURLTests\.swift$)|scripts\/(macos-share|ios-extension-identifiers|ios-share-schemes)\.test\.mjs$/.test(path)) {
       share(reason); platform(reason); continue
@@ -293,6 +370,8 @@ export function createPlan(changes, cwd = root) {
       continue
     }
     if (/ios|IOS/.test(path) && (path.startsWith(`${native}/`) || path.startsWith(`${app}/scripts/`) || path.startsWith('scripts/'))) {
+      if (/\/(?:build|check)-notification-preview(?:-tls)?\.sh$/.test(path) ||
+          path === `${native}/mobile/ios/project.yml`) mobileHybrid(reason)
       iosGeneration(reason)
       gate(reason)
       notes.add(`Review additional native behavior tests (including privacy/device steps if applicable): ${path}`)
@@ -309,18 +388,32 @@ export function createPlan(changes, cwd = root) {
       npm('test:e2e', reason)
       continue
     }
+    if (path === 'scripts/native-tests/windows-gui/job.test.mjs' || path === 'scripts/native-tests/windows-gui/OwnedJob.cs') {
+      nodeTest('scripts/native-tests/windows-gui/job.test.mjs', reason, [], { requires: 'windows' })
+      gate(reason)
+      continue
+    }
     if (path.startsWith('scripts/') && /\.test\.mjs$/.test(path)) nodeTest(path, reason)
     gate(reason)
     if (path.startsWith(`${native}/`) || path.startsWith('.cargo/')) nativeConfig(reason)
   }
 
   // SDK examples consume dist, including during graph discovery. Rebuild before selecting.
-  const needsSdk = full.has('sdk') || related.sdk.size || steps.has('test:platform') || [...steps.keys()].some(key => key.startsWith('test:package') || key.startsWith('test:node'))
+  // The plugin and app type checks resolve @fluux/sdk, and the OMEMO plugin's type check and
+  // suite resolve @fluux/sdk and @fluux/omemo, through compiled output a fresh install lacks.
+  const typecheck = steps.has('typecheck')
+  const omemoSuite = steps.has(omemoPluginSuite)
+  const needsSdk = typecheck || omemoSuite || full.has('sdk') || related.sdk.size || steps.has('test:platform') || [...steps.keys()].some(key => key.startsWith('test:package') || key.startsWith('test:node'))
   const result = []
   if (steps.size || full.size || related.app.size || related.sdk.size || direct.app.size || direct.sdk.size) {
     result.push({ id: 'test:local:policy', command: 'npm', args: ['run', 'test:local:policy'], reasons: ['Validate the routing policy before selecting tests'] })
   }
   if (needsSdk) result.push({ id: 'build:sdk', command: 'npm', args: ['run', 'build:sdk'], reasons: ['SDK examples and package consumers require fresh dist'] })
+  if (typecheck || omemoSuite || steps.has('ios-sidebar')) result.push({ id: 'build:omemo', command: 'npm', args: ['run', 'build', '--workspace=@fluux/omemo'], reasons: [
+    ...(typecheck ? ['The OMEMO plugin type check resolves @fluux/omemo through its compiled declarations'] : []),
+    ...(omemoSuite ? ['The OMEMO plugin suite resolves @fluux/omemo through its compiled output'] : []),
+    ...(steps.has('ios-sidebar') ? ['The simulator app build resolves compiled OMEMO declarations'] : []),
+  ] })
   for (const name of ['sdk', 'app']) {
     const sources = [...related[name]].filter(path => !/\.test\.tsx?$/.test(path)).map(path => resolve(cwd, path))
     const directPaths = [...direct[name]].map(path => resolve(cwd, path))
@@ -366,6 +459,17 @@ function run(command, args, cwd, capture = false) {
 
 export function checkRequirement(requirement, cwd, env = process.env, host = process.platform) {
   if (!requirement) return
+  if (requirement === 'windows') {
+    if (host !== 'win32') throw new Error('Missing native evidence: this check requires Windows Node and Windows PowerShell; run it in a Windows-local checkout, not under WSL or macOS Node')
+    return
+  }
+  if (requirement === 'openssl-xmpp-fixture') {
+    const executable = env.FLUUX_XMPP_FIXTURE
+    if (!executable || !isAbsolute(executable) || !existsSync(executable) || !statSync(executable).isFile()) {
+      throw new Error('Set FLUUX_XMPP_FIXTURE to the compiled OpenSSL XMPP fixture; see docs/MOBILE_HYBRID_QUALIFICATION.md')
+    }
+    return
+  }
   if (host !== 'darwin') throw new Error(`Missing native evidence: ${requirement} requires macOS/Xcode; do not count a skipped native test as passing`)
   if (requirement === 'macos-reference') {
     const app = env.FLUUX_MACOS_REFERENCE_APP
@@ -377,8 +481,8 @@ export function checkRequirement(requirement, cwd, env = process.env, host = pro
   if (requirement === 'photos' && (!env.FLUUX_PHOTO_FIXTURES || !existsSync(env.FLUUX_PHOTO_FIXTURES) || !statSync(env.FLUUX_PHOTO_FIXTURES).isDirectory())) {
     throw new Error('Missing photo evidence: set FLUUX_PHOTO_FIXTURES to real JPEG/HEIC fixtures; a skipped test is not validation')
   }
-  if (requirement === 'share' || requirement === 'diagnostic' || requirement === 'widgets') {
-    const variable = { share: 'FLUUX_SHARE_RESULTS', diagnostic: 'FLUUX_DIAGNOSTIC_RESULTS', widgets: 'FLUUX_WIDGETS_RESULTS' }[requirement]
+  if (['share', 'diagnostic', 'widgets', 'sidebar'].includes(requirement)) {
+    const variable = { share: 'FLUUX_SHARE_RESULTS', diagnostic: 'FLUUX_DIAGNOSTIC_RESULTS', widgets: 'FLUUX_WIDGETS_RESULTS', sidebar: 'FLUUX_SIDEBAR_RESULTS' }[requirement]
     const destination = env[variable]
     if (!destination || !isAbsolute(destination)) throw new Error(`Set ${variable} to an absolute output directory outside the project`)
     // Resolve existing ancestors, so a symlink cannot redirect evidence into the project.
@@ -387,6 +491,11 @@ export function checkRequirement(requirement, cwd, env = process.env, host = pro
     const output = resolve(realpathSync(ancestor), relative(ancestor, resolve(destination)))
     const local = relative(realpathSync(cwd), output)
     if (!local || (!local.startsWith(`..${sep}`) && local !== '..' && !isAbsolute(local))) throw new Error(`${variable} must be outside the project`)
+    if (requirement === 'sidebar') {
+      if (!existsSync(output) || !statSync(output).isDirectory()) throw new Error(`${variable} must be an existing directory`)
+      const check = spawnSync('bash', ['scripts/native-tests/ios-sidebar/matrix.sh', '--check'], { cwd, env, encoding: 'utf8' })
+      if (check.status !== 0) throw new Error(`Missing native sidebar prerequisites: ${check.stderr?.trim() || check.error?.message || check.signal}`)
+    }
   }
 }
 

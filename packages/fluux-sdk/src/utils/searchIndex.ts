@@ -9,6 +9,7 @@
  */
 
 import { openDB, type IDBPDatabase, type IDBPTransaction, type DBSchema } from 'idb'
+import { openGuarded } from './idbConnection'
 import type { Message, RoomMessage } from '../core/types'
 import { isNoLocalStore } from '../core/types/message-internal'
 import { captureStorageScope, getStorageScopeJid } from './storageScope'
@@ -23,12 +24,14 @@ import * as messageCache from './messageCache'
 import { setChatIdentityObserver } from './chatIdentityObserver'
 import { roomRetractionRecordApplies } from './moderation'
 import { getRoomModerationId, roomStanzaIdsMergeable } from './roomStanzaId'
+import { messageFilterTokens } from './searchFilters'
 
 import {
   archiveIdentityConflict,
   canonicalKey,
   CHAT_SCOPE,
-  chatMessageAuthor,
+  chatArchivePair,
+  chatArchiveConflict,
   firstDeliveryConflict,
   identityKeys,
   isFirstDelivery,
@@ -41,10 +44,40 @@ import {
 } from './messageIdentity'
 
 const DB_NAME = 'fluux-search-index'
-const DB_VERSION = 3
+const DB_VERSION = 6
+// Older version-6 tabs still need these lists; retire them only with a schema upgrade that fences those tabs.
 const TOKENS_STORE = 'search-tokens'
 const DOCS_STORE = 'search-docs'
 const META_STORE = 'search-meta'
+/** Time-sorted rows keyed `[token, -timestamp, docNo]`: negative time makes ascending keys newest first. */
+const POSTINGS_STORE = 'search-postings'
+/** Meta keys of the time-sorted index. */
+const NEXT_DOC_NO_KEY = 'next-doc-no'
+const POSTINGS_READY_KEY = 'postings-ready'
+const POSTINGS_CURSOR_KEY = 'postings-cursor'
+/** Meta keys of the filter tokens copy (version 6): every document carries `filterTokens` once ready. */
+const FILTERS_READY_KEY = 'filters-ready'
+const FILTERS_CURSOR_KEY = 'filters-cursor'
+const FILTERS_BUILD_KEY = 'filters-build'
+const FILTERS_BUILD = '2'
+const FILTERS_UNKNOWN_KEY = 'filters-unknown'
+const filterErrors = new Map<string | null, string>()
+const filterListeners = new Set<() => void>()
+const filterChannel = typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function'
+  ? new window.BroadcastChannel('fluux-search-filters') : null
+if (filterChannel) filterChannel.onmessage = event => {
+  if (event.data === getStorageScopeJid()) notifyFilterIndex(false)
+}
+
+export function subscribeFilterIndex(listener: () => void): () => void {
+  filterListeners.add(listener)
+  return () => { filterListeners.delete(listener) }
+}
+
+function notifyFilterIndex(broadcast = true): void {
+  for (const listener of filterListeners) listener()
+  if (broadcast) filterChannel?.postMessage(getStorageScopeJid())
+}
 const pendingMutations = new Map<string | null, Promise<void>>()
 const pendingMaintenance = new Map<string | null, Promise<unknown>>()
 
@@ -99,6 +132,8 @@ interface DocEntry {
    */
   stanzaId?: string
   originId?: string
+  ownArchiveId?: string
+  ownArchiveBy?: string
   occupantId?: string
   /** Delivery evidence the room `from+id` rung reads; absent on older documents. */
   isDelayed?: boolean
@@ -106,6 +141,19 @@ interface DocEntry {
   receivedAt?: number
   /** Derived room-scoped lookup keys; older room documents receive them on upgrade. */
   identityKeys?: string[]
+  /**
+   * Reserved tokens for `from:`, `is:mine` and `has:` ({@link messageFilterTokens}).
+   * They get time-sorted rows like words but stay out of the old token lists.
+   * Absent on a document the version 6 copy has not reached yet.
+   */
+  filterTokens?: string[]
+  filterBuild?: string
+  filterContentUnknown?: boolean
+  /**
+   * Short unique number naming this document in {@link POSTINGS_STORE} rows.
+   * Absent until the background copy or a write numbers the document.
+   */
+  docNo?: number
 }
 
 interface MetaEntry {
@@ -122,10 +170,14 @@ interface SearchIndexSchema extends DBSchema {
     key: string
     value: DocEntry
     indexes: {
-      timestamp: number
       conversationId: string
       identityKeys: string
+      docNo: number
     }
+  }
+  [POSTINGS_STORE]: {
+    key: [string, number, number]
+    value: 1
   }
   [META_STORE]: {
     key: string
@@ -156,6 +208,8 @@ export interface SearchIndexResult {
   stanzaId: string | undefined
   originId: string | undefined
   occupantId: string | undefined
+  ownArchiveId?: string
+  ownArchiveBy?: string
   /** Delivery evidence the room `from+id` rung reads (`firstDeliveryConflict`). */
   isDelayed?: boolean
   isOutgoing?: boolean
@@ -222,21 +276,45 @@ function getDB(
   }
 
   dbNameForPromise = targetDbName
-  dbPromise = openDB<SearchIndexSchema>(targetDbName, DB_VERSION, {
+  const forget = () => {
+    if (dbPromise !== opening) return
+    dbPromise = null
+    dbNameForPromise = null
+  }
+  const opening = openGuarded((hooks) => openDB<SearchIndexSchema>(targetDbName, DB_VERSION, {
     upgrade(db, oldVersion, _newVersion, tx) {
       void tx.done.catch(() => {})
+      if (!hooks.proceed()) {
+        tx.abort()
+        return
+      }
       if (!db.objectStoreNames.contains(TOKENS_STORE)) {
         db.createObjectStore(TOKENS_STORE, { keyPath: 'token' })
       }
       if (!db.objectStoreNames.contains(DOCS_STORE)) {
         const docsStore = db.createObjectStore(DOCS_STORE, { keyPath: 'indexId' })
-        docsStore.createIndex('timestamp', 'timestamp', { unique: false })
         docsStore.createIndex('conversationId', 'conversationId', { unique: false })
       }
       if (!db.objectStoreNames.contains(META_STORE)) {
         db.createObjectStore(META_STORE, { keyPath: 'key' })
       }
+      // Created before the early return below, or an upgrading database skips them.
+      if (!db.objectStoreNames.contains(POSTINGS_STORE)) db.createObjectStore(POSTINGS_STORE)
+      const numberedDocs = tx.objectStore(DOCS_STORE)
+      if (!numberedDocs.indexNames.contains('docNo')) numberedDocs.createIndex('docNo', 'docNo', { unique: true })
+      // A brand-new database has nothing to copy, so it starts ready.
+      if (oldVersion === 0) {
+        void tx.objectStore(META_STORE).put({ key: POSTINGS_READY_KEY, value: '1' })
+        void tx.objectStore(META_STORE).put({ key: FILTERS_READY_KEY, value: '1' })
+        void tx.objectStore(META_STORE).put({ key: FILTERS_BUILD_KEY, value: FILTERS_BUILD })
+      }
+      // Guarded: a later version bump re-runs this callback on a store that
+      // already has the index, and re-creating it throws ConstraintError,
+      // which aborts the upgrade and leaves search unable to open.
       const docsStore = tx.objectStore(DOCS_STORE)
+      // Results are sorted in memory, so nothing reads a timestamp index.
+      if ((docsStore.indexNames as DOMStringList).contains('timestamp')) docsStore.deleteIndex('timestamp')
+      if (docsStore.indexNames.contains('identityKeys')) return
       docsStore.createIndex('identityKeys', 'identityKeys', { multiEntry: true })
       if (oldVersion > 0) {
         // The version-change transaction makes the backfill atomic with the
@@ -246,9 +324,13 @@ function getDB(
         })
       }
     },
-  })
-
-  return dbPromise
+    blocked: hooks.blocked,
+    blocking: (_currentVersion, blockedVersion, event) => hooks.release(event.target as IDBDatabase, blockedVersion),
+    terminated: hooks.lost,
+  }), { database: targetDbName, onClosed: forget })
+  dbPromise = opening
+  void opening.catch(forget)
+  return opening
 }
 
 // =============================================================================
@@ -367,8 +449,9 @@ function getIndexId(message: Message | RoomMessage): string {
 function getChatFallbackIndexIds(message: Message): string[] {
   const own = getIndexId(message)
   const lower = (stanzaId?: string, originId?: string) =>
-    `chat:${messageCache.chatCacheKey({ ...message, stanzaId, originId })}`
+    chatIndexIdForKey(message.conversationId, canonicalKey(CHAT_SCOPE, { ...message, stanzaId, originId }))
   return [
+    ...(chatArchivePair(message) ? [lower(message.stanzaId, message.originId)] : []),
     ...(message.stanzaId ? [lower(undefined, message.originId)] : []),
     ...(message.stanzaId || message.originId ? [lower(undefined, undefined)] : []),
   ].filter((id, i, all) => id !== own && all.indexOf(id) === i)
@@ -384,7 +467,8 @@ function getChatRemovalIds(message: Message, closure?: ChatIdentityClosure, sour
     getIndexId(message),
     ...getChatFallbackIndexIds(message),
     ...(closure?.identityKeys ?? []).map(key => chatIndexIdForKey(message.conversationId, key)),
-    ...(closure?.ids ?? []).map(id => getIndexId({ ...message, id, stanzaId: undefined, originId: undefined })),
+    ...(closure?.ids ?? []).map(id => chatIndexIdForKey(message.conversationId,
+      canonicalKey(CHAT_SCOPE, { ...message, id, stanzaId: undefined, originId: undefined }))),
     ...(source ? [getIndexId(source)] : []),
   ])]
 }
@@ -507,7 +591,9 @@ function docBelongsToRoomIdentityClosure(
 }
 
 function docBelongsToChat(doc: DocEntry, message: Message): boolean {
-  return docSharesChatOwner(doc, message) && !archiveIdentityConflict(doc, message) && (
+  if (!docSharesChatOwner(doc, message)) return false
+  if (chatArchivePair(doc) && chatArchivePair(message)) return !chatArchiveConflict(doc, message)
+  return !archiveIdentityConflict(doc, message) && (
     !!doc.stanzaId && doc.stanzaId === message.stanzaId ||
     !!doc.originId && doc.originId === message.originId ||
     !doc.stanzaId && !doc.originId && !message.stanzaId && !message.originId && doc.messageId === message.id
@@ -546,6 +632,10 @@ function createDocEntry(
   }
   if (message.stanzaId) doc.stanzaId = message.stanzaId
   if (message.originId) doc.originId = message.originId
+  if (message.type === 'chat') {
+    const archive = chatArchivePair(message)
+    if (archive) { doc.ownArchiveId = archive.id; doc.ownArchiveBy = archive.by }
+  }
   if (message.isDelayed) doc.isDelayed = true
   if (message.isOutgoing) doc.isOutgoing = true
   if (message.type === 'groupchat') {
@@ -554,18 +644,100 @@ function createDocEntry(
     if (message.receivedAt) doc.receivedAt = message.receivedAt.getTime()
     doc.identityKeys = roomDocumentIdentityKeys(doc)
   }
+  doc.filterTokens = messageFilterTokens(message)
+  doc.filterBuild = FILTERS_BUILD
   return doc
 }
 
 function sameIndexDocument(a: DocEntry, b: DocEntry): boolean {
   return (Object.keys({ ...a, ...b }) as Array<keyof DocEntry>).every(key => {
-    if (key === 'tokens' || key === 'identityKeys') {
+    if (key === 'docNo') return true
+    if (key === 'tokens' || key === 'identityKeys' || key === 'filterTokens') {
       const left = a[key] ?? []
       const right = b[key] ?? []
       return left.length === right.length && left.every((value, i) => value === right[i])
     }
     return a[key] === b[key]
   })
+}
+
+type SearchWriteTx = IDBPTransaction<
+  SearchIndexSchema,
+  ['search-tokens', 'search-docs', 'search-postings', 'search-meta'],
+  'readwrite'
+>
+
+type PostingKey = [string, number, number]
+
+function postingKeys(doc: DocEntry): PostingKey[] {
+  // A malformed delay stamp can persist as NaN, which no key can hold: such a
+  // document sorts as the oldest instead of failing every write and every copy.
+  const time = Number.isFinite(doc.timestamp) ? doc.timestamp : 0
+  if (doc.docNo === undefined) return []
+  return [...doc.tokens, ...doc.filterTokens ?? []].map(token => [token, -time, doc.docNo as number])
+}
+
+const postingKeyId = (key: PostingKey) => `${key[0]}\u0000${key[1]}\u0000${key[2]}`
+
+/**
+ * The one place that changes a document inside a write transaction. It keeps the
+ * time-sorted rows (`search-postings`) and the document in step, so no caller can
+ * change one without the other. Legacy lists stay current until a schema upgrade
+ * prevents older tabs from reopening their legacy reader.
+ */
+function createDocumentWriter(tx: SearchWriteTx) {
+  const docs = tx.objectStore(DOCS_STORE)
+  const rows = tx.objectStore(POSTINGS_STORE)
+  const meta = tx.objectStore(META_STORE)
+  let next: number | undefined
+  let repaired = false
+  const changeUnknown = async (previous: boolean | undefined, current: boolean | undefined) => {
+    const delta = Number(!!current) - Number(!!previous)
+    if (previous && !current) repaired = true
+    if (!delta) return
+    const count = Number((await meta.get(FILTERS_UNKNOWN_KEY))?.value ?? 0)
+    await meta.put({ key: FILTERS_UNKNOWN_KEY, value: String(Math.max(0, count + delta)) })
+  }
+  const allocate = async (): Promise<number> => {
+    if (next === undefined) next = Number((await meta.get(NEXT_DOC_NO_KEY))?.value ?? 1)
+    return next++
+  }
+  return {
+    get repaired() { return repaired },
+    /** Store a document, numbering it if needed and replacing the rows of the one it overwrites. */
+    async put(doc: DocEntry): Promise<void> {
+      const previous = await docs.get(doc.indexId)
+      const numbered: DocEntry = { ...doc, docNo: doc.docNo ?? previous?.docNo ?? await allocate() }
+      const keys = postingKeys(numbered)
+      if (previous) {
+        const kept = new Set(keys.map(postingKeyId))
+        for (const key of postingKeys(previous)) if (!kept.has(postingKeyId(key))) await rows.delete(key)
+      }
+      await changeUnknown(previous?.filterContentUnknown, numbered.filterContentUnknown)
+      await docs.put(numbered)
+      for (const key of keys) await rows.put(1, key)
+    },
+    /** Delete a stored document and its rows. */
+    async delete(doc: DocEntry): Promise<void> {
+      await changeUnknown(doc.filterContentUnknown, false)
+      await docs.delete(doc.indexId)
+      for (const key of postingKeys(doc)) await rows.delete(key)
+    },
+    /**
+     * Change a document's id only: a numbered document keeps its docNo, so its
+     * rows stay. An unnumbered one is numbered now, because the copy cursor may
+     * already be past its new id.
+     */
+    async relocate(doc: DocEntry, indexId: string): Promise<void> {
+      await docs.delete(doc.indexId)
+      if (doc.docNo === undefined) await this.put({ ...doc, indexId })
+      else await docs.put({ ...doc, indexId })
+    },
+    /** Persist the next free number; call once before the transaction completes. */
+    async flush(): Promise<void> {
+      if (next !== undefined) await meta.put({ key: NEXT_DOC_NO_KEY, value: String(next) })
+    },
+  }
 }
 
 /** The retraction scope a message belongs to. */
@@ -611,7 +783,7 @@ function isKnownRetracted(
           !!message.stanzaId && message.stanzaId === record.stanzaId ||
           !!message.originId && message.originId === record.originId ||
           !!message.occupantId && message.occupantId === record.actorOccupantId)
-        : chatMessageAuthor(message, record) && !archiveIdentityConflict(message, record)
+        : messageCache.chatRetractionRecordApplies(message, record)
   ) !== undefined
 }
 
@@ -746,19 +918,16 @@ async function writeIndexBatch(
     }
     const chatDocs = (await Promise.all([...chatIds].map(id => db.get(DOCS_STORE, id))))
       .filter((doc): doc is DocEntry => !!doc && !doc.isRoom)
-    const chatOwners = chatDocs.length ? await messageCache.resolveMessagesForIndex(chatDocs.map(doc => ({
-      type: 'chat', conversationId: doc.conversationId, id: doc.messageId, from: doc.from,
-      stanzaId: doc.stanzaId, originId: doc.originId, body: doc.body,
-      timestamp: new Date(doc.timestamp), isOutgoing: doc.isOutgoing ?? false,
-    })), scopeJid) : []
+    const chatOwners = chatDocs.length ? await messageCache.resolveMessagesForIndex(chatDocs.map(docToMessage), scopeJid) : []
     const ownedChatDocs = new Map(chatDocs.flatMap((doc, i) => {
       const owner = chatOwners[i]
       return owner ? [[doc.indexId, createDocEntry(owner.message, doc.indexId, doc.tokens)] as const] : []
     }))
-    const tx = db.transaction([TOKENS_STORE, DOCS_STORE], 'readwrite')
+    const tx = db.transaction([TOKENS_STORE, DOCS_STORE, POSTINGS_STORE, META_STORE], 'readwrite')
     void tx.done.catch(() => {})
     const tokensStore = tx.objectStore(TOKENS_STORE)
     const docsStore = tx.objectStore(DOCS_STORE)
+    const writer = createDocumentWriter(tx)
     const postings = new Map<string, { before: string[]; after: Set<string> }>()
     const getPostings = async (token: string): Promise<Set<string>> => {
       let entry = postings.get(token)
@@ -770,21 +939,24 @@ async function writeIndexBatch(
       return entry.after
     }
     const remove = (message: Message | RoomMessage, closure?: RoomIdentityClosure | ChatIdentityClosure, source?: Message | RoomMessage, keep?: DocEntry) =>
-      removeMessageEntries(tx, message, getPostings, ownedChatDocs, closure, source, keep)
+      removeMessageEntries(tx, writer, message, getPostings, ownedChatDocs, closure, source, keep)
     try {
       if (transition) {
         const { previous, current } = transition
         const nextId = getIndexId(current)
         for (const before of previous) {
-          const oldId = getIndexId(before)
-          const doc = await docsStore.get(oldId)
-          if (!doc || !docBelongsToChat(doc, before)) continue
-          await docsStore.delete(oldId)
-          for (const token of doc.tokens) (await getPostings(token)).delete(oldId)
-          if (current.isRetracted || isNoLocalStore(current) || await docsStore.get(nextId)) continue
-          await docsStore.put({ ...doc, indexId: nextId, messageId: current.id,
-            stanzaId: current.stanzaId, originId: current.originId, timestamp: current.timestamp.getTime() })
-          for (const token of doc.tokens) (await getPostings(token)).add(nextId)
+          const ids = new Set([getIndexId(before), chatIndexIdForKey(before.conversationId, canonicalKey(CHAT_SCOPE, before))])
+          for (const oldId of ids) {
+            const doc = await docsStore.get(oldId)
+            if (!doc || !docBelongsToChat(doc, before)) continue
+            await writer.delete(doc)
+            for (const token of doc.tokens) (await getPostings(token)).delete(oldId)
+            if (current.isRetracted || isNoLocalStore(current) || await docsStore.get(nextId)) continue
+            await writer.put({ ...doc, indexId: nextId, messageId: current.id,
+              stanzaId: current.stanzaId, originId: current.originId, timestamp: current.timestamp.getTime(),
+              ownArchiveId: current.ownArchiveId, ownArchiveBy: current.ownArchiveBy })
+            for (const token of doc.tokens) (await getPostings(token)).add(nextId)
+          }
         }
       }
       if (removal && !messages.length) await remove(removal.message, removal.identityClosure)
@@ -797,8 +969,7 @@ async function writeIndexBatch(
         if (message.type === 'groupchat' && collision && !docBelongsToRoom(collision, message)) {
           if (getRoomModerationId(message) && !getRoomModerationId(roomDocumentIdentity(collision))) {
             const relocatedId = roomCollisionIndexId(roomDocumentIdentity(collision))
-            await docsStore.put({ ...collision, indexId: relocatedId })
-            await docsStore.delete(indexId)
+            await writer.relocate(collision, relocatedId)
             for (const token of collision.tokens) {
               const posting = await getPostings(token)
               posting.delete(indexId)
@@ -813,8 +984,15 @@ async function writeIndexBatch(
         if (cached || removal) await remove(message, removal?.identityClosure, messages[i], doc)
         if (!doc) continue
         const existing = await docsStore.get(indexId)
-        if (existing) continue
-        await docsStore.put(doc)
+        if (existing) {
+          const sameOwner = message.type === 'groupchat' ? docBelongsToRoom(existing, message) : docBelongsToChat(existing, message)
+          if (sameOwner && existing.body === doc.body &&
+            (existing.filterContentUnknown || existing.filterBuild !== FILTERS_BUILD)) {
+            await writer.put({ ...existing, filterTokens: doc.filterTokens, filterBuild: FILTERS_BUILD, filterContentUnknown: false })
+          }
+          continue
+        }
+        await writer.put(doc)
         for (const token of doc.tokens) (await getPostings(token)).add(indexId)
       }
       for (const [token, { before, after }] of postings) {
@@ -822,7 +1000,9 @@ async function writeIndexBatch(
         if (after.size) await tokensStore.put({ token, postings: [...after] })
         else await tokensStore.delete(token)
       }
+      await writer.flush()
       await tx.done
+      if (writer.repaired && getStorageScopeJid() === scopeJid) notifyFilterIndex()
     } catch (error) {
       try { tx.abort() } catch {
         // An already completed or aborted transaction cannot be aborted again.
@@ -854,8 +1034,59 @@ export async function removeMessage(
   await writeIndexBatch([], scopeJid, { message, identityClosure })
 }
 
+/**
+ * Remove every indexed document of one conversation or room, with its token
+ * postings. Called when the conversation itself is deleted: the message cache
+ * drops its rows, and without this the search results would keep serving the
+ * deleted text. `kind` keeps a 1:1 chat and a room that share a JID apart.
+ */
+export async function removeConversation(
+  kind: 'chat' | 'room',
+  conversationId: string,
+  scopeJid: string | null = getStorageScopeJid()
+): Promise<void> {
+  if (!isIndexedDBAvailable()) return
+  const isRoom = kind === 'room'
+  await mutateIndex(scopeJid, async () => {
+    const db = await getDB(scopeJid)
+    const tx = db.transaction([TOKENS_STORE, DOCS_STORE, POSTINGS_STORE, META_STORE], 'readwrite')
+    void tx.done.catch(() => {})
+    const tokensStore = tx.objectStore(TOKENS_STORE)
+    const docsStore = tx.objectStore(DOCS_STORE)
+    const writer = createDocumentWriter(tx)
+    try {
+      const docs = (await docsStore.index('conversationId').getAll(conversationId))
+        .filter(doc => doc.isRoom === isRoom)
+      const dropped = new Map<string, Set<string>>()
+      for (const doc of docs) {
+        await writer.delete(doc)
+        for (const token of doc.tokens) {
+          let ids = dropped.get(token)
+          if (!ids) dropped.set(token, ids = new Set())
+          ids.add(doc.indexId)
+        }
+      }
+      for (const [token, ids] of dropped) {
+        const entry = await tokensStore.get(token)
+        if (!entry) continue
+        const postings = entry.postings.filter(id => !ids.has(id))
+        if (postings.length) await tokensStore.put({ token, postings })
+        else await tokensStore.delete(token)
+      }
+      await tx.done
+    } catch (error) {
+      try { tx.abort() } catch {
+        // An already completed or aborted transaction cannot be aborted again.
+      }
+      await tx.done.catch(() => {})
+      throw error
+    }
+  })
+}
+
 async function removeMessageEntries(
-  tx: IDBPTransaction<SearchIndexSchema, ['search-tokens', 'search-docs'], 'readwrite'>,
+  tx: SearchWriteTx,
+  writer: ReturnType<typeof createDocumentWriter>,
   message: Message | RoomMessage,
   getPostings: (token: string) => Promise<Set<string>>,
   ownedChatDocs: ReadonlyMap<string, DocEntry>,
@@ -883,8 +1114,11 @@ async function removeMessageEntries(
       const absorbed = (doc.stanzaId || doc.originId) && identityClosure?.identityKeys?.includes(
         canonicalKey(CHAT_SCOPE, { ...doc, id: doc.messageId }),
       )
-      if (message.type !== 'chat' || !docSharesChatOwner(doc, message) ||
-        !absorbed && (!owner || archiveIdentityConflict(doc, message) || !docBelongsToChat(owner, message))) return
+      if (message.type !== 'chat' || !docSharesChatOwner(doc, message)) return
+      const qualified = chatArchivePair(doc) && chatArchivePair(message)
+      if (qualified ? chatArchiveConflict(doc, message)
+        : !absorbed && archiveIdentityConflict(doc, message)) return
+      if (!absorbed && (!owner || !docBelongsToChat(owner, message))) return
     }
     if (verification === 'room' && (message.type !== 'groupchat' || !docBelongsToRoom(doc, message))) return
     if (verification === 'room-source' && (!source || !fallbackDocNamesMessage(
@@ -899,8 +1133,8 @@ async function removeMessageEntries(
     if (keep && sameIndexDocument(doc, keep)) return
     for (const token of doc.tokens) (await getPostings(token)).delete(indexId)
 
-    // Remove the document
-    await docsStore.delete(indexId)
+    // Remove the document and its rows
+    await writer.delete(doc)
   }
 
   if (message.type === 'chat') {
@@ -941,11 +1175,35 @@ export async function updateMessage(
   await writeIndexBatch(indexable ? [message] : [], scopeJid, { message })
 }
 
+/** Where {@link search} looks. */
+export interface SearchOptions {
+  limit?: number
+  conversationId?: string
+  isRoom?: boolean
+  /** Only messages at or after this instant (epoch ms). */
+  after?: number
+  /** Only messages strictly before this instant (epoch ms). */
+  before?: number
+  /**
+   * Filter tokens a message must carry: one token of each group (`from:alice`
+   * may name several). Answered only once {@link isFilterIndexReady}.
+   */
+  filterGroups?: string[][]
+}
+
+/** Whether a document's time falls in the asked span; a malformed time counts as the oldest. */
+function inSpan(doc: DocEntry, options: SearchOptions | undefined): boolean {
+  const time = Number.isFinite(doc.timestamp) ? doc.timestamp : 0
+  return (options?.after === undefined || time >= options.after) &&
+    (options?.before === undefined || time < options.before)
+}
+
 /**
  * Search for messages matching the query.
  *
- * Tokenizes the query, looks up posting lists for each term, intersects them,
- * and returns matching documents sorted by timestamp (newest first).
+ * Tokenizes the query and returns matching documents sorted by timestamp (newest
+ * first). Once the time-sorted index is ready it walks that index newest first and
+ * stops at the limit; until then it intersects the old posting lists.
  *
  * Supports quoted phrases: `"exact phrase"` requires the phrase to appear
  * contiguously in the message body. Unquoted terms use AND matching with
@@ -953,10 +1211,11 @@ export async function updateMessage(
  */
 export async function search(
   query: string,
-  options?: { limit?: number; conversationId?: string; isRoom?: boolean }
+  options?: SearchOptions
 ): Promise<SearchIndexResult[]> {
   if (!isIndexedDBAvailable()) return []
   const limit = options?.limit ?? DEFAULT_SEARCH_LIMIT
+  if (options?.after !== undefined && options.before !== undefined && options.after >= options.before) return []
   const parsed = parseSearchQuery(query)
 
   // Collect all tokens needed for index lookup:
@@ -966,12 +1225,27 @@ export async function search(
 
   // Deduplicate tokens for index lookup
   const uniqueAllTokens = [...new Set(allTokens)]
-  if (uniqueAllTokens.length === 0) return []
+  const filterGroups = (options?.filterGroups ?? []).filter((group) => group.length > 0)
+  if (uniqueAllTokens.length === 0 && filterGroups.length === 0) return []
 
   const scopeJid = getStorageScopeJid()
   await ensureRetractionLedger(scopeJid)
   const db = await getDB(scopeJid)
-  const tx = db.transaction([TOKENS_STORE, DOCS_STORE], 'readonly')
+  if (filterGroups.length > 0) {
+    // A half-copied filter index would hide messages without saying so
+    if (!await isFilterIndexReady(scopeJid)) return []
+    return searchTimeSorted(db, parsed, uniqueAllTokens, limit, { ...options, filterGroups }, scopeJid)
+  }
+  // The time-sorted index answers only once it holds every document; until then
+  // the old lists do, so a half-copied index can never hide a message.
+  if ((await db.get(META_STORE, POSTINGS_READY_KEY)) !== undefined) {
+    return searchTimeSorted(db, parsed, uniqueAllTokens, limit, options, scopeJid)
+  }
+  const tx = db.transaction([TOKENS_STORE, DOCS_STORE, META_STORE], 'readonly')
+  if (await tx.objectStore(META_STORE).get(POSTINGS_READY_KEY)) {
+    await tx.done
+    return searchTimeSorted(db, parsed, uniqueAllTokens, limit, options, scopeJid)
+  }
   const tokensStore = tx.objectStore(TOKENS_STORE)
   const docsStore = tx.objectStore(DOCS_STORE)
 
@@ -1025,59 +1299,94 @@ export async function search(
     if (result.size === 0) return []
   }
 
-  // Fetch matching documents
-  const candidates: DocEntry[] = []
-  for (const indexId of result) {
-    const doc = await docsStore.get(indexId)
-    if (doc) candidates.push(doc)
+  // Narrow by the scope filters on the ids alone, before any document is read.
+  // A document id starts with its kind, and the conversation index lists the
+  // ids of one conversation without reading the documents.
+  let ids = [...result]
+  if (options?.isRoom !== undefined) {
+    const prefix = options.isRoom ? 'room:' : 'chat:'
+    ids = ids.filter((id) => id.startsWith(prefix))
   }
-  await tx.done
+  if (options?.conversationId) {
+    // Probe only the candidate ids: one key-only cursor over the conversation's
+    // index entries, jumping to each candidate in primary-key order, never
+    // collecting the whole conversation.
+    const kept: string[] = []
+    let cursor = await docsStore.index('conversationId')
+      .openKeyCursor(IDBKeyRange.only(options.conversationId))
+    for (const id of [...ids].sort()) {
+      if (!cursor) break
+      // The cursor may only move forward; a candidate it already passed is absent.
+      if (id > cursor.primaryKey) {
+        cursor = await cursor.continuePrimaryKey(options.conversationId, id)
+      }
+      if (cursor && cursor.primaryKey === id) kept.push(id)
+    }
+    const keptSet = new Set(kept)
+    ids = ids.filter((id) => keptSet.has(id))
+  }
 
-  const messages = candidates.map((doc): Message | RoomMessage => {
-    const fields = {
-      id: doc.messageId ?? doc.indexId.replace(/^(chat:|room:)/, ''),
-      from: doc.from,
-      body: doc.body,
-      timestamp: new Date(doc.timestamp),
-      stanzaId: doc.stanzaId,
-      originId: doc.originId,
-      isOutgoing: doc.isOutgoing ?? false,
-      isDelayed: doc.isDelayed,
-      ...(doc.receivedAt !== undefined ? { receivedAt: new Date(doc.receivedAt) } : {}),
-    }
-    return doc.isRoom
-      ? { ...fields, type: 'groupchat', roomJid: doc.conversationId,
-        nick: doc.nick ?? doc.from.split('/')[1], occupantId: doc.occupantId }
-      : { ...fields, type: 'chat', conversationId: doc.conversationId }
-  })
-  const cachedRetractions = await messageCache.areRetractedInCache(messages, scopeJid)
-  const docs: DocEntry[] = []
-  const retracted: (Message | RoomMessage)[] = []
-  for (const [index, doc] of candidates.entries()) {
-    const message = messages[index]
-    if (isKnownRetracted(message, scopeJid, true) || cachedRetractions[index]) {
-      retracted.push(message)
-      continue
-    }
-    // Apply conversation filter if specified
-    if (options?.conversationId && doc.conversationId !== options.conversationId) {
-      continue
-    }
-    // Apply isRoom filter if specified
-    if (options?.isRoom !== undefined && doc.isRoom !== options.isRoom) {
-      continue
-    }
+  // Fetch only the documents that passed the scope filters, applying the exact
+  // filters that need the stored fields.
+  const scoped: DocEntry[] = []
+  for (const indexId of ids) {
+    const doc = await docsStore.get(indexId)
+    if (!doc) continue
+    if (options?.conversationId && doc.conversationId !== options.conversationId) continue
+    if (options?.isRoom !== undefined && doc.isRoom !== options.isRoom) continue
+    if (!inSpan(doc, options)) continue
     // Post-filter: verify exact phrases appear contiguously in the body
     if (parsed.phrases.length > 0) {
       const bodyLower = doc.body.toLowerCase()
-      const allPhrasesMatch = parsed.phrases.every((phrase) =>
-        bodyLower.includes(phrase)
-      )
-      if (!allPhrasesMatch) continue
+      if (!parsed.phrases.every((phrase) => bodyLower.includes(phrase))) continue
     }
-    docs.push(doc)
+    scoped.push(doc)
   }
+  await tx.done
 
+  // Newest first. The sort is stable, so equal timestamps keep their lookup order.
+  scoped.sort((a, b) => b.timestamp - a.timestamp)
+
+  // Judge retractions newest first and stop once the limit is filled: the cache
+  // is read for the documents that can appear, not for every match.
+  const limited: DocEntry[] = []
+  const retracted: (Message | RoomMessage)[] = []
+  await takeUnretracted(scoped, limited, retracted, limit, scopeJid)
+  await removeRetracted(retracted, scopeJid)
+  return limited.map(docToResult)
+}
+
+/**
+ * Take documents newest first until the limit is filled, setting aside the ones a
+ * retraction says are gone. The cache is read for the documents that can appear,
+ * not for every match. Shared by both search paths, so both keep the same check.
+ */
+async function takeUnretracted(
+  candidates: DocEntry[],
+  limited: DocEntry[],
+  retracted: (Message | RoomMessage)[],
+  limit: number,
+  scopeJid: string | null,
+): Promise<void> {
+  const CHUNK_MIN = 25
+  for (let start = 0; start < candidates.length && limited.length < limit;) {
+    const chunk = candidates.slice(start, start + Math.max(limit - limited.length, CHUNK_MIN))
+    start += chunk.length
+    const messages = chunk.map(docToMessage)
+    const cachedRetractions = await messageCache.areRetractedInCache(messages, scopeJid)
+    for (const [index, doc] of chunk.entries()) {
+      const message = messages[index]
+      if (isKnownRetracted(message, scopeJid, true) || cachedRetractions[index]) {
+        retracted.push(message)
+      } else if (limited.length < limit) {
+        limited.push(doc)
+      }
+    }
+  }
+}
+
+/** Drop the documents of retracted messages that a search turned up. */
+async function removeRetracted(retracted: (Message | RoomMessage)[], scopeJid: string | null): Promise<void> {
   for (const message of retracted) {
     try {
       await removeMessage(message, scopeJid, message.type === 'groupchat'
@@ -1086,35 +1395,220 @@ export async function search(
       console.warn('Failed to remove a retracted search document:', error)
     }
   }
+}
 
-  // Sort by timestamp descending (newest first)
-  docs.sort((a, b) => b.timestamp - a.timestamp)
+// =============================================================================
+// Search on the time-sorted index
+// =============================================================================
 
-  // Limit results
-  const limited = docs.slice(0, limit)
+/** A conversation this small is read whole and matched in memory. */
+const SMALL_CONVERSATION_DOCS = 5000
+/** Candidates read per page, and the most a page grows to when few survive. */
+const SEARCH_PAGE_START = 128
+const SEARCH_PAGE_MAX = 1024
+/** Other exact words checked by key lookups, this many at a time. */
+const LOOKUP_BATCH = 128
 
-  return limited.map((doc) => {
-    // Derive nick: prefer stored nick, fall back to resource part of occupant JID
-    const nick = doc.nick ?? (doc.isRoom ? doc.from.split('/')[1] : undefined)
-    return {
-      indexId: doc.indexId,
-      messageId: doc.messageId ?? doc.indexId.replace(/^(chat:|room:)/, ''),
-      conversationId: doc.conversationId,
-      from: doc.from,
-      ...(nick ? { nick } : {}),
-      timestamp: doc.timestamp,
-      isRoom: doc.isRoom,
-      body: doc.body,
-      // Stated unconditionally, not spread conditionally: the result type requires
-      // them so a future edit cannot drop a tier and leave the document ownerless.
-      stanzaId: doc.stanzaId,
-      originId: doc.originId,
-      occupantId: doc.occupantId,
-      ...(doc.isDelayed ? { isDelayed: true } : {}),
-      ...(doc.isOutgoing ? { isOutgoing: true } : {}),
-      ...(doc.receivedAt !== undefined ? { receivedAt: doc.receivedAt } : {}),
+/** Position in key order: negative time, then document number. */
+/** One word of the query: its tokens (several for a prefix) and how many rows they hold. */
+interface SearchSide { tokens: string[]; prefix: boolean; count: number }
+
+interface SearchPosition { negTime: number; docNo: number }
+
+/**
+ * A token's rows in the asked span, after a position when one is given. Keys hold
+ * the negative time, so `before` bounds the low end and `after` the high end; no
+ * row has an infinite docNo, so `[token, -t, Infinity]` falls between instants.
+ */
+function postingRange(token: string, after?: SearchPosition, span: SearchOptions = {}): IDBKeyRange {
+  const top: PostingKey = [token, span.after === undefined ? Infinity : -span.after, Infinity]
+  if (after) return IDBKeyRange.bound([token, after.negTime, after.docNo], top, true, false)
+  return IDBKeyRange.bound([token, span.before === undefined ? -Infinity : -span.before, Infinity], top)
+}
+
+async function searchTimeSorted(
+  db: IDBPDatabase<SearchIndexSchema>,
+  parsed: ParsedQuery,
+  uniqueAllTokens: string[],
+  limit: number,
+  options: SearchOptions | undefined,
+  scopeJid: string | null,
+): Promise<SearchIndexResult[]> {
+  const prefixToken = parsed.lastTermPrefix ? parsed.terms[parsed.terms.length - 1] : null
+  const exactTokens = prefixToken ? uniqueAllTokens.filter((t) => t !== prefixToken) : uniqueAllTokens
+  const phrases = parsed.phrases.map((phrase) => phrase.toLowerCase())
+  const filterGroups = (options?.filterGroups ?? []).map(group => [...new Set(group)])
+  const keeps = (doc: DocEntry): boolean => {
+    if (options?.conversationId && doc.conversationId !== options.conversationId) return false
+    if (options?.isRoom !== undefined && doc.isRoom !== options.isRoom) return false
+    if (!inSpan(doc, options)) return false
+    if (phrases.length === 0) return true
+    const bodyLower = doc.body.toLowerCase()
+    return phrases.every((phrase) => bodyLower.includes(phrase))
+  }
+
+  const limited: DocEntry[] = []
+  const retracted: (Message | RoomMessage)[] = []
+  const judge = (docs: DocEntry[]) => takeUnretracted(docs, limited, retracted, limit, scopeJid)
+
+  // A small conversation is cheaper to read whole than to walk word by word.
+  let small: DocEntry[] | undefined
+  if (options?.conversationId) {
+    const range = IDBKeyRange.only(options.conversationId)
+    const tx = db.transaction([DOCS_STORE], 'readonly')
+    const index = tx.objectStore(DOCS_STORE).index('conversationId')
+    if (await index.count(range) <= SMALL_CONVERSATION_DOCS) small = await index.getAll(range)
+    await tx.done
+  }
+
+  if (small) {
+    const matches = small.filter((doc) =>
+      keeps(doc) &&
+      filterGroups.every((group) => group.some((token) => doc.filterTokens?.includes(token))) &&
+      exactTokens.every((token) => doc.tokens.includes(token)) &&
+      (prefixToken === null || doc.tokens.some((token) => token.startsWith(prefixToken))))
+    const time = (doc: DocEntry) => (Number.isFinite(doc.timestamp) ? doc.timestamp : 0)
+    matches.sort((a, b) => time(b) - time(a) || (a.docNo ?? 0) - (b.docNo ?? 0))
+    await judge(matches)
+  } else {
+    let after: SearchPosition | undefined
+    let pageSize = SEARCH_PAGE_START
+    let plan: SearchSide[] | undefined
+    // Documents already taken, so a correction that moves one past the cursor cannot repeat it.
+    const seen = new Set<string>()
+    while (limited.length < limit) {
+      const tx = db.transaction([DOCS_STORE, POSTINGS_STORE], 'readonly')
+      void tx.done.catch(() => {})
+      const rows = tx.objectStore(POSTINGS_STORE)
+      const docs = tx.objectStore(DOCS_STORE)
+
+      // The driving side is the one with the fewest rows; the rest are lookups.
+      // Worked out once: later pages reuse it.
+      if (!plan) {
+        const prefixTokens: string[] = []
+        if (prefixToken) {
+          let cursor = await rows.openKeyCursor(IDBKeyRange.bound([prefixToken], [prefixToken + '\uffff']))
+          while (cursor) {
+            const token = cursor.key[0]
+            prefixTokens.push(token)
+            cursor = await cursor.continue([token + '\u0000', -Infinity, -Infinity])
+          }
+        }
+        const sides: SearchSide[] = []
+        for (const token of exactTokens) sides.push({ tokens: [token], prefix: false, count: await rows.count(postingRange(token, undefined, options)) })
+        if (prefixToken) {
+          let count = 0
+          for (const token of prefixTokens) count += await rows.count(postingRange(token, undefined, options))
+          sides.push({ tokens: prefixTokens, prefix: true, count })
+        }
+        // A filter is one more side: `has:image` with few rows drives a search, words or none
+        for (const group of filterGroups) {
+          let count = 0
+          for (const token of group) count += await rows.count(postingRange(token, undefined, options))
+          sides.push({ tokens: group, prefix: false, count })
+        }
+        sides.sort((a, b) => a.count - b.count)
+        plan = sides
+      }
+      if (plan.some((side) => side.count === 0)) { await tx.done; break }
+      const [driver, ...others] = plan
+
+      // The next page of the driving side, merged newest first.
+      const positions: PostingKey[] = []
+      for (const token of driver.tokens) {
+        positions.push(...await rows.getAllKeys(postingRange(token, after, options), pageSize))
+      }
+      positions.sort((a, b) => a[1] - b[1] || a[2] - b[2])
+      const page = positions.filter((key, i) => i === 0 || key[1] !== positions[i - 1][1] || key[2] !== positions[i - 1][2])
+        .slice(0, pageSize)
+      if (page.length === 0) { await tx.done; break }
+
+      let survivors = page
+      // A prefix that does not drive is matched on the documents' own tokens below:
+      // probing every expansion for every candidate would cost candidates x expansions.
+      const prefixChecked = others.some((side) => side.prefix)
+      for (const side of others.filter((other) => !other.prefix)) {
+        const kept: PostingKey[] = []
+        for (let i = 0; i < survivors.length; i += LOOKUP_BATCH) {
+          const batch = survivors.slice(i, i + LOOKUP_BATCH)
+          const found = await Promise.all(batch.map(async (key) => {
+            for (const token of side.tokens) {
+              if (await rows.getKey([token, key[1], key[2]]) !== undefined) return true
+            }
+            return false
+          }))
+          kept.push(...batch.filter((_, j) => found[j]))
+        }
+        survivors = kept
+        if (survivors.length === 0) break
+      }
+
+      const matches: DocEntry[] = []
+      const numbers = docs.index('docNo')
+      for (const key of survivors) {
+        const doc = await numbers.get(key[2])
+        if (!doc || seen.has(doc.indexId) || !keeps(doc)) continue
+        if (prefixChecked && !doc.tokens.some((token) => token.startsWith(prefixToken as string))) continue
+        seen.add(doc.indexId)
+        matches.push(doc)
+      }
+      await tx.done
+
+      const last = page[page.length - 1]
+      after = { negTime: last[1], docNo: last[2] }
+      const exhausted = page.length < pageSize
+      // The retraction check leaves this transaction; the next page opens its own.
+      await judge(matches)
+      if (exhausted) break
+      if (matches.length < limit) pageSize = Math.min(pageSize * 2, SEARCH_PAGE_MAX)
     }
-  })
+  }
+
+  await removeRetracted(retracted, scopeJid)
+  return limited.map(docToResult)
+}
+
+function docToMessage(doc: DocEntry): Message | RoomMessage {
+  const fields = {
+    id: doc.messageId ?? doc.indexId.replace(/^(chat:|room:)/, ''),
+    from: doc.from,
+    body: doc.body,
+    timestamp: new Date(doc.timestamp),
+    stanzaId: doc.stanzaId,
+    originId: doc.originId,
+    isOutgoing: doc.isOutgoing ?? false,
+    isDelayed: doc.isDelayed,
+    ...(doc.receivedAt !== undefined ? { receivedAt: new Date(doc.receivedAt) } : {}),
+  }
+  return doc.isRoom
+    ? { ...fields, type: 'groupchat', roomJid: doc.conversationId,
+      nick: doc.nick ?? doc.from.split('/')[1], occupantId: doc.occupantId }
+    : { ...fields, type: 'chat', conversationId: doc.conversationId, ownArchiveId: doc.ownArchiveId, ownArchiveBy: doc.ownArchiveBy }
+}
+
+function docToResult(doc: DocEntry): SearchIndexResult {
+  // Derive nick: prefer stored nick, fall back to resource part of occupant JID
+  const nick = doc.nick ?? (doc.isRoom ? doc.from.split('/')[1] : undefined)
+  return {
+    indexId: doc.indexId,
+    messageId: doc.messageId ?? doc.indexId.replace(/^(chat:|room:)/, ''),
+    conversationId: doc.conversationId,
+    from: doc.from,
+    ...(nick ? { nick } : {}),
+    timestamp: doc.timestamp,
+    isRoom: doc.isRoom,
+    body: doc.body,
+    // Stated unconditionally, not spread conditionally: the result type requires
+    // them so a future edit cannot drop a tier and leave the document ownerless.
+    stanzaId: doc.stanzaId,
+    originId: doc.originId,
+    ownArchiveId: doc.ownArchiveId,
+    ownArchiveBy: doc.ownArchiveBy,
+    occupantId: doc.occupantId,
+    ...(doc.isDelayed ? { isDelayed: true } : {}),
+    ...(doc.isOutgoing ? { isOutgoing: true } : {}),
+    ...(doc.receivedAt !== undefined ? { receivedAt: doc.receivedAt } : {}),
+  }
 }
 
 // =============================================================================
@@ -1164,7 +1658,7 @@ export async function backfillFromMessageCache(): Promise<void> {
     let chatCount = 0
     let roomCount = 0
 
-    await messageCache.iterateAllMessages(BACKFILL_BATCH_SIZE, async (batch) => {
+    await messageCache.iterateAllMessages('chat', BACKFILL_BATCH_SIZE, async (batch) => {
       scope.assertCurrent()
       await indexMessages(batch, { fromCache: true }, scope.jid)
       scope.assertCurrent()
@@ -1172,7 +1666,7 @@ export async function backfillFromMessageCache(): Promise<void> {
     })
 
     scope.assertCurrent()
-    await messageCache.iterateAllRoomMessages(BACKFILL_BATCH_SIZE, async (batch) => {
+    await messageCache.iterateAllMessages('room', BACKFILL_BATCH_SIZE, async (batch) => {
       scope.assertCurrent()
       await indexMessages(batch, { fromCache: true }, scope.jid)
       scope.assertCurrent()
@@ -1186,6 +1680,225 @@ export async function backfillFromMessageCache(): Promise<void> {
       console.log(`[searchIndex] Backfill complete: indexed ${chatCount} chat + ${roomCount} room messages`)
     }
   })
+}
+
+// =============================================================================
+// Time-sorted index copy
+// =============================================================================
+
+/** Documents numbered and given rows per transaction. */
+const POSTINGS_COPY_BATCH_SIZE = 200
+/** Pause between batches so the interface keeps its frames. */
+const POSTINGS_COPY_PAUSE_MS = 16
+
+function isStorageFull(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'QuotaExceededError'
+}
+
+/**
+ * One copy transaction: read the cursor, number the unnumbered documents after
+ * it, write their rows, then advance the cursor. A document and its rows change
+ * in the same transaction, so a document retracted or deleted meanwhile cannot
+ * come back through its rows. Resolves to how many documents it read.
+ */
+async function copyPostingsBatch(scopeJid: string | null): Promise<number> {
+  const db = await getDB(scopeJid)
+  const tx = db.transaction([TOKENS_STORE, DOCS_STORE, POSTINGS_STORE, META_STORE], 'readwrite')
+  void tx.done.catch(() => {})
+  try {
+    const meta = tx.objectStore(META_STORE)
+    if (await meta.get(POSTINGS_READY_KEY)) { await tx.done; return 0 }
+    const cursor = (await meta.get(POSTINGS_CURSOR_KEY))?.value
+    const batch = await tx.objectStore(DOCS_STORE).getAll(
+      cursor === undefined ? undefined : IDBKeyRange.lowerBound(cursor, true),
+      POSTINGS_COPY_BATCH_SIZE,
+    )
+    if (batch.length === 0) { await tx.done; return 0 }
+    const writer = createDocumentWriter(tx)
+    for (const doc of batch) if (doc.docNo === undefined) await writer.put(doc)
+    await writer.flush()
+    await meta.put({ key: POSTINGS_CURSOR_KEY, value: batch[batch.length - 1].indexId })
+    await tx.done
+    return batch.length
+  } catch (error) {
+    try { tx.abort() } catch { /* Already finished. */ }
+    await tx.done.catch(() => {})
+    throw error
+  }
+}
+
+/** Set the ready marker once no document is left after the cursor. */
+async function markPostingsReady(scopeJid: string | null): Promise<void> {
+  const db = await getDB(scopeJid)
+  const tx = db.transaction([DOCS_STORE, META_STORE], 'readwrite')
+  void tx.done.catch(() => {})
+  const meta = tx.objectStore(META_STORE)
+  const cursor = (await meta.get(POSTINGS_CURSOR_KEY))?.value
+  const rest = await tx.objectStore(DOCS_STORE).getAll(
+    cursor === undefined ? undefined : IDBKeyRange.lowerBound(cursor, true), 1)
+  if (rest.length === 0) await meta.put({ key: POSTINGS_READY_KEY, value: '1' })
+  await tx.done
+}
+
+/**
+ * Copy the stored search documents into the time-sorted index, in the background.
+ *
+ * Reads the stored documents only, never the message cache: a document known only
+ * from server search exists nowhere else. Resumable: the cursor lives in the
+ * database, so a quit continues where it stopped, and two windows serialize on
+ * the transaction. The loop checks the account between batches, so an account
+ * switch ends it. A full disk ends it quietly and the next login retries. Search
+ * keeps using the old lists until the ready marker is written; nothing here changes what it returns.
+ */
+export async function migrateSearchPostings(): Promise<void> {
+  if (!isIndexedDBAvailable()) return
+  const scope = captureStorageScope()
+  await maintainIndex(scope.jid, async () => {
+    try {
+      for (;;) {
+        scope.assertCurrent()
+        if (await copyPostingsBatch(scope.jid) > 0) {
+          await new Promise(resolve => setTimeout(resolve, POSTINGS_COPY_PAUSE_MS))
+          continue
+        }
+        scope.assertCurrent()
+        await markPostingsReady(scope.jid)
+        if (await isPostingsReady(scope.jid)) return
+      }
+    } catch (error) {
+      if (!isStorageFull(error)) throw error
+      console.warn('[searchIndex] Not enough storage to build the time-sorted index; retrying at next login')
+    }
+  })
+}
+
+/** Whether the time-sorted index holds every document. */
+export async function isPostingsReady(scopeJid: string | null = getStorageScopeJid()): Promise<boolean> {
+  const db = await getDB(scopeJid)
+  return (await db.get(META_STORE, POSTINGS_READY_KEY)) !== undefined
+}
+
+// =============================================================================
+// Filter tokens copy (version 6)
+// =============================================================================
+
+/** Documents given filter tokens per transaction: each batch also reads the message cache. */
+const FILTERS_COPY_BATCH_SIZE = 100
+
+/**
+ * One copy batch: read the documents after the cursor, look their messages up in
+ * the cache (a stored document has no attachment or poll), then give each one
+ * its filter tokens and rows in one write transaction with the cursor. A
+ * document written meanwhile already carries its tokens and is left alone, as
+ * is one deleted meanwhile. Resolves to how many documents it read.
+ */
+async function copyFiltersBatch(scopeJid: string | null, assertCurrent: () => void): Promise<number> {
+  const db = await getDB(scopeJid)
+  const build = (await db.get(META_STORE, FILTERS_BUILD_KEY))?.value
+  if (build === FILTERS_BUILD && await db.get(META_STORE, FILTERS_READY_KEY)) return 0
+  const cursor = build === FILTERS_BUILD ? (await db.get(META_STORE, FILTERS_CURSOR_KEY))?.value : undefined
+  const batch = await db.getAll(DOCS_STORE,
+    cursor === undefined ? undefined : IDBKeyRange.lowerBound(cursor, true), FILTERS_COPY_BATCH_SIZE)
+  const pending = batch.filter(doc => doc.filterBuild !== FILTERS_BUILD)
+  const cached = pending.length ? await messageCache.resolveMessagesForIndex(pending.map(docToMessage), scopeJid) : []
+  const sources = new Map(pending.map((doc, i) => [doc.indexId, cached[i]?.cached ? cached[i]?.message : undefined]))
+  assertCurrent()
+  const tx = db.transaction([TOKENS_STORE, DOCS_STORE, POSTINGS_STORE, META_STORE], 'readwrite')
+  void tx.done.catch(() => {})
+  try {
+    const meta = tx.objectStore(META_STORE)
+    const currentBuild = (await meta.get(FILTERS_BUILD_KEY))?.value
+    const currentCursor = currentBuild === FILTERS_BUILD ? (await meta.get(FILTERS_CURSOR_KEY))?.value : undefined
+    // Another tab may have committed this batch while the cache was being read.
+    if (currentCursor !== cursor || (currentBuild === FILTERS_BUILD && await meta.get(FILTERS_READY_KEY))) {
+      await tx.done
+      return 1
+    }
+    if (currentBuild !== FILTERS_BUILD) {
+      await meta.put({ key: FILTERS_BUILD_KEY, value: FILTERS_BUILD })
+      await meta.delete(FILTERS_READY_KEY)
+      await meta.delete(FILTERS_CURSOR_KEY)
+    }
+    const docs = tx.objectStore(DOCS_STORE)
+    const writer = createDocumentWriter(tx)
+    for (const snapshot of pending) {
+      assertCurrent()
+      const current = await docs.get(snapshot.indexId)
+      if (!current || current.filterBuild === FILTERS_BUILD) continue
+      const source = sameIndexDocument(current, snapshot) ? sources.get(current.indexId) : undefined
+      if (source && (source.isRetracted || isNoLocalStore(source))) {
+        await writer.delete(current)
+        for (const token of current.tokens) {
+          const entry = await tx.objectStore(TOKENS_STORE).get(token)
+          const postings = entry?.postings.filter(id => id !== current.indexId) ?? []
+          if (postings.length) await tx.objectStore(TOKENS_STORE).put({ token, postings })
+          else await tx.objectStore(TOKENS_STORE).delete(token)
+        }
+        continue
+      }
+      const filterTokens = source ? messageFilterTokens(source)
+        : messageFilterTokens({ ...docToMessage(current), body: '' })
+      await writer.put({ ...current, filterTokens, filterBuild: FILTERS_BUILD, filterContentUnknown: !source })
+    }
+    await writer.flush()
+    if (batch.length) await meta.put({ key: FILTERS_CURSOR_KEY, value: batch[batch.length - 1].indexId })
+    else await meta.put({ key: FILTERS_READY_KEY, value: '1' })
+    await tx.done
+    return batch.length
+  } catch (error) {
+    try { tx.abort() } catch { /* A failed request may already have aborted the transaction. */ }
+    await tx.done.catch(() => {})
+    throw error
+  }
+}
+
+export type FilterIndexState = { status: 'preparing' | 'usable' | 'incomplete' | 'unavailable'; reason?: string }
+
+export async function getFilterIndexState(scopeJid: string | null = getStorageScopeJid()): Promise<FilterIndexState> {
+  const reason = filterErrors.get(scopeJid)
+  if (reason) return { status: 'unavailable', reason }
+  if (!isIndexedDBAvailable()) return { status: 'unavailable', reason: 'IndexedDB not available' }
+  try {
+    const db = await getDB(scopeJid)
+    const tx = db.transaction(META_STORE)
+    const [build, ready, unknown] = await Promise.all([
+      tx.store.get(FILTERS_BUILD_KEY), tx.store.get(FILTERS_READY_KEY), tx.store.get(FILTERS_UNKNOWN_KEY),
+    ])
+    await tx.done
+    if (build?.value !== FILTERS_BUILD || !ready) return { status: 'preparing' }
+    return { status: Number(unknown?.value ?? 0) > 0 ? 'incomplete' : 'usable' }
+  } catch (error) {
+    return { status: 'unavailable', reason: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export async function migrateSearchFilters(): Promise<void> {
+  if (!isIndexedDBAvailable()) return
+  const scope = captureStorageScope()
+  filterErrors.delete(scope.jid)
+  notifyFilterIndex()
+  await maintainIndex(scope.jid, async () => {
+    try {
+      for (;;) {
+        scope.assertCurrent()
+        const copied = await copyFiltersBatch(scope.jid, scope.assertCurrent)
+        scope.assertCurrent()
+        if (!copied) break
+        await new Promise(resolve => setTimeout(resolve, POSTINGS_COPY_PAUSE_MS))
+      }
+    } catch (error) {
+      if (scope.isCurrent()) {
+        filterErrors.set(scope.jid, error instanceof Error ? error.message : String(error))
+      }
+    } finally {
+      if (scope.isCurrent()) notifyFilterIndex()
+    }
+  })
+}
+
+export async function isFilterIndexReady(scopeJid: string | null = getStorageScopeJid()): Promise<boolean> {
+  const state = await getFilterIndexState(scopeJid)
+  return state.status === 'usable' || state.status === 'incomplete'
 }
 
 /**
@@ -1220,13 +1933,13 @@ export async function rebuildSearchIndex(
 
     // Count total messages for progress reporting
     const totalMessages =
-      (await messageCache.getTotalMessageCount()) +
-      (await messageCache.getTotalRoomMessageCount())
+      (await messageCache.getTotalMessageCount('chat')) +
+      (await messageCache.getTotalMessageCount('room'))
 
     let indexed = 0
     scope.assertCurrent()
 
-    await messageCache.iterateAllMessages(BACKFILL_BATCH_SIZE, async (batch) => {
+    await messageCache.iterateAllMessages('chat', BACKFILL_BATCH_SIZE, async (batch) => {
       scope.assertCurrent()
       await indexMessages(batch, { fromCache: true }, scope.jid)
       scope.assertCurrent()
@@ -1235,7 +1948,7 @@ export async function rebuildSearchIndex(
     })
 
     scope.assertCurrent()
-    await messageCache.iterateAllRoomMessages(BACKFILL_BATCH_SIZE, async (batch) => {
+    await messageCache.iterateAllMessages('room', BACKFILL_BATCH_SIZE, async (batch) => {
       scope.assertCurrent()
       await indexMessages(batch, { fromCache: true }, scope.jid)
       scope.assertCurrent()
@@ -1268,10 +1981,15 @@ export async function clearSearchIndex(): Promise<void> {
 async function clearIndexData(scopeJid: string | null): Promise<void> {
   await mutateIndex(scopeJid, async () => {
     const db = await getDB(scopeJid)
-    const tx = db.transaction([TOKENS_STORE, DOCS_STORE, META_STORE], 'readwrite')
+    const tx = db.transaction([TOKENS_STORE, DOCS_STORE, POSTINGS_STORE, META_STORE], 'readwrite')
     await tx.objectStore(TOKENS_STORE).clear()
     await tx.objectStore(DOCS_STORE).clear()
+    await tx.objectStore(POSTINGS_STORE).clear()
     await tx.objectStore(META_STORE).clear()
+    // An empty index has nothing to copy: whatever is written next numbers itself.
+    await tx.objectStore(META_STORE).put({ key: POSTINGS_READY_KEY, value: '1' })
+    await tx.objectStore(META_STORE).put({ key: FILTERS_READY_KEY, value: '1' })
+    await tx.objectStore(META_STORE).put({ key: FILTERS_BUILD_KEY, value: FILTERS_BUILD })
     await tx.done
   })
 }
@@ -1298,6 +2016,7 @@ export async function closeSearchIndex(): Promise<void> {
  * @internal
  */
 export function _resetDBForTesting(): void {
+  filterErrors.clear()
   dbPromise = null
   dbNameForPromise = null
 }

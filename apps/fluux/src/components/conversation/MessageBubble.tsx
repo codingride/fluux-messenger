@@ -5,19 +5,24 @@ import { iosHaptic } from '@/platform/ios/haptics'
  * Uses composition to handle view-specific rendering while sharing
  * the common bubble structure.
  */
-import { useState, useMemo, useRef, useEffect, useContext, memo, type CSSProperties, type ReactNode } from 'react'
+import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect, useContext, memo, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CornerUpRight, AlertCircle, RefreshCw, Shield, ShieldCheck, ShieldX, ShieldAlert, Ear, UserX } from 'lucide-react'
-import { formatMessagePreview, formatXMPPError, getBareJid, type BaseMessage, type MentionReference, type Contact, type ContactIdentity, type RoomRole, type RoomAffiliation } from '@fluux/sdk'
-import { useVerifiedPeerKeysStore } from '@/stores/verifiedPeerKeysStore'
+import { format } from 'date-fns'
+import { Bookmark, CornerUpRight, AlertCircle, RefreshCw, Shield, ShieldCheck, ShieldX, ShieldAlert, Ear, UserX } from 'lucide-react'
+import { formatXMPPError, forwardFallbackRange, forwardQuoteText, forwardedCopyQuoteRange, isReadableSource, withoutForwardFallback, getBareJid, type BaseMessage, type Message, type RoomMessage, type MentionReference, type Contact, type ContactIdentity, type RoomRole, type RoomAffiliation } from '@fluux/sdk'
+import { useKeyDecisions } from '@/e2ee/openpgpTrustView'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { Avatar } from '../Avatar'
 import { NickText, NickSentence } from '../NickText'
 import { AvatarLightbox } from '../AvatarLightbox'
 import { MessageToolbar } from './MessageToolbar'
+import { useForwardMessage } from './forwardMessageContext'
+import { ForwardedCopyCard } from './ForwardedCopyCard'
+import { RoomMessageLinkPreview } from './RoomMessageLinkPreview'
 import { MessageBody } from './MessageBody'
 import { renderQuotePreview } from '@/utils/messageStyles'
 import { deriveCopyBody } from '@/utils/copyMessageBody'
+import { wordMessagePreview } from '@/utils/messagePreviewText'
 import { isSpamModerated } from '@/utils/spamModeration'
 import { EncryptedPlaceholder } from './EncryptedPlaceholder'
 import { UnsupportedEncryptionNotice } from './UnsupportedEncryptionNotice'
@@ -28,7 +33,6 @@ import { messageRowId, messageWrapIdentity } from './messageRowIdentity'
 import { useWrappedCodeBlocksStore } from '@/stores/wrappedCodeBlocksStore'
 import { messageRowRef, type MessageRowRef } from '@fluux/sdk'
 import { useRequestMessageTarget } from './messageTargetContext'
-import { useOwnGroupWidth } from './messageGroupWidth'
 import { resolveDisplayTrust } from './messageTrust'
 import { trustVisual } from '@/e2ee/trustVisual'
 import { MessageAttachments } from '../MessageAttachments'
@@ -39,11 +43,17 @@ import { PollCard } from './PollCard'
 import { PollClosedCard } from './PollClosedCard'
 import { Tooltip } from '../Tooltip'
 import { MessageActionSheet } from './MessageActionSheet'
+import { MessageContextMenu, type MessageContextTarget } from './MessageContextMenu'
+import { useContextMenu } from '@/hooks/useContextMenu'
+import { selectionAtButtonDown, selectionForMenu } from '@/utils/menuSelection'
+import { isRenderableImageMime } from '@/utils/thumbnail'
 import { computeMessageActions } from './messageActionCapabilities'
 import { MessageInteractionContext, useMessageInteractionHeld } from './useMessageInteractionHold'
 import { downloadAttachment } from '@/utils/download'
 import { roomMessageLinkFor } from '@/utils/roomMessageLink'
 import { copyToClipboard } from '@/utils/clipboard'
+import { useSavedMessageAction } from './useSavedMessageAction'
+import { RoomReplyQuoteLayout } from './RoomReplyQuoteLayout'
 
 type ReplyQuoteCardStyle = CSSProperties & {
   '--fluux-quote-frame-color': string
@@ -57,8 +67,8 @@ function replyQuoteCardStyle(senderColor: string): ReplyQuoteCardStyle {
 }
 
 export interface MessageBubbleProps {
-  // Core message data (using BaseMessage interface)
-  message: BaseMessage
+  // Core message data, a chat or a room row
+  message: Message | RoomMessage
 
   // Display state
   showAvatar: boolean
@@ -67,7 +77,7 @@ export interface MessageBubbleProps {
   showToolbarForSelection?: boolean
   hideToolbar?: boolean
   isLastOutgoing: boolean
-  isLastMessage: boolean
+  replyDisabled?: boolean
   /**
    * Whether this row is the LAST in its avatar-group (the next message starts a
    * new group, or this is the last message). Combined with `showAvatar` (group
@@ -115,6 +125,8 @@ export interface MessageBubbleProps {
 
   // Nick header extras (for room moderator badge, hats)
   nickExtras?: ReactNode
+  /** Read position stays inside the measured item, after content and reactions. */
+  readMarkerBadge?: ReactNode
 
   // Reactions
   myReactions: string[]
@@ -129,8 +141,12 @@ export interface MessageBubbleProps {
   onDelete: () => Promise<void>
   onRetry?: () => void
   onMediaLoad?: () => void
+  /** A read-only preview (search results): the pointer menu hides Reply, Edit and Delete, which do nothing there. */
+  readOnlyActions?: boolean
 
   // Reply context (view-specific rendering)
+  /** Only the live room timeline reserves quote geometry during cache resolution. */
+  roomQuotePending?: boolean
   replyContext?: {
     senderName: string
     senderColor: string
@@ -186,12 +202,15 @@ export interface MessageBubbleProps {
   isCurrentMatch?: boolean
 
   /**
-   * Key of the consecutive own-message run this row belongs to (from
-   * {@link ownGroupKey}); undefined for incoming or solo own messages. When set,
-   * the row's tint box shares the run's widest width so the own-message tint
-   * reads as one clean rectangle instead of a ragged, per-row hug.
+   * Security context of the row that opened this row's avatar group. Set on
+   * continuation rows: when this row's displayed trust differs from the
+   * header's, the row shows its own trust badge in the avatar gutter.
    */
-  ownGroupKey?: string
+  groupSecurityContext?: BaseMessage['securityContext']
+}
+
+function sameHighlightTerms(prev: string[] = [], next: string[] = []): boolean {
+  return prev.length === next.length && prev.every((term, index) => term === next[index])
 }
 
 /**
@@ -203,6 +222,7 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   if (prev.message.id !== next.message.id) return false
   if (messageRowId(prev.message) !== messageRowId(next.message)) return false
   if (prev.message.body !== next.message.body) return false
+  if (JSON.stringify(prev.message.references) !== JSON.stringify(next.message.references)) return false
   if (prev.whisperWith !== next.whisperWith) return false
   if (prev.whisperThread !== next.whisperThread) return false
   if (prev.counterpartPresent !== next.counterpartPresent) return false
@@ -210,6 +230,8 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   if (prev.message.isRetracted !== next.message.isRetracted) return false
   if (prev.message.isOutgoing !== next.message.isOutgoing) return false
   if (prev.message.deliveryError !== next.message.deliveryError) return false
+  // Forward captures the row, so a change in whether it can be read must replace the action.
+  if (isReadableSource(prev.message) !== isReadableSource(next.message)) return false
 
   // Reactions - compare stringified since object reference will differ
   const prevReactions = JSON.stringify(prev.message.reactions ?? {})
@@ -233,6 +255,7 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   const prevSec = JSON.stringify(prev.message.securityContext ?? null)
   const nextSec = JSON.stringify(next.message.securityContext ?? null)
   if (prevSec !== nextSec) return false
+  if (JSON.stringify(prev.groupSecurityContext ?? null) !== JSON.stringify(next.groupSecurityContext ?? null)) return false
 
   // Unsupported-encryption tag — drives the muted lock hint. retryPendingDecrypts()
   // can set this on an already-rendered message (migration of stored OMEMO
@@ -258,7 +281,7 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   if (prev.showToolbarForSelection !== next.showToolbarForSelection) return false
   if (prev.hideToolbar !== next.hideToolbar) return false
   if (prev.isLastOutgoing !== next.isLastOutgoing) return false
-  if (prev.isLastMessage !== next.isLastMessage) return false
+  if (prev.replyDisabled !== next.replyDisabled) return false
   if (prev.isGroupEnd !== next.isGroupEnd) return false
   if (prev.isHovered !== next.isHovered) return false
   if ((prev.onReaction === undefined) !== (next.onReaction === undefined)) return false
@@ -274,6 +297,10 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   if (prev.senderContact !== next.senderContact) return false
   if (prev.senderRole !== next.senderRole) return false
   if (prev.senderAffiliation !== next.senderAffiliation) return false
+
+  if (prev.roomQuotePending !== next.roomQuotePending) return false
+  if (next.roomQuotePending !== undefined && (prev.message.replyTo?.id !== next.message.replyTo?.id ||
+    prev.message.replyTo?.to !== next.message.replyTo?.to)) return false
 
   // Reply context - compare by reference (parent should memoize)
   if (prev.replyContext !== next.replyContext) {
@@ -305,6 +332,7 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
 
   // nickExtras - ReactNode, compare by reference (accept some re-renders)
   if (prev.nickExtras !== next.nickExtras) return false
+  if (prev.readMarkerBadge !== next.readMarkerBadge) return false
 
   // Time format affects column width
   if (prev.timeFormat !== next.timeFormat) return false
@@ -312,9 +340,12 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   // Find-on-page current match
   if (prev.isCurrentMatch !== next.isCurrentMatch) return false
 
+  // Highlighted search terms, compared by value: the search preview builds a new
+  // list on every render, and a missing list means the same as an empty one.
+  if (!sameHighlightTerms(prev.highlightTerms, next.highlightTerms)) return false
+
   // Own-message run identity — changes when grouping shifts, so the row can
   // (de)register from the shared-width coordinator.
-  if (prev.ownGroupKey !== next.ownGroupKey) return false
 
   // All data props are equal - skip re-render
   // (callback props like onReply, onEdit, etc. are intentionally ignored)
@@ -329,7 +360,7 @@ export const MessageBubble = memo(function MessageBubble({
   showToolbarForSelection,
   hideToolbar,
   isLastOutgoing,
-  isLastMessage,
+  replyDisabled,
   isGroupEnd = true,
   isDarkMode,
   isHovered,
@@ -359,6 +390,8 @@ export const MessageBubble = memo(function MessageBubble({
   onDelete,
   onRetry,
   onMediaLoad,
+  readOnlyActions,
+  roomQuotePending,
   replyContext,
   mentions,
   nickname,
@@ -378,7 +411,8 @@ export const MessageBubble = memo(function MessageBubble({
   timeFormat,
   highlightTerms,
   isCurrentMatch,
-  ownGroupKey,
+  readMarkerBadge,
+  groupSecurityContext,
 }: MessageBubbleProps) {
   const { t } = useTranslation()
   // Route jumps to the list this row is rendered in, so a click inside a search/activity preview
@@ -406,7 +440,7 @@ export const MessageBubble = memo(function MessageBubble({
     if (previous && wrapIdentity) useWrappedCodeBlocksStore.getState().promote(previous, wrapIdentity)
   }, [wrapIdentity])
   const interactionHeld = useMessageInteractionHeld(bubbleRef)
-  const openMenusRef = useRef({ more: false, reaction: false })
+  const openMenusRef = useRef({ more: false, reaction: false, pointer: false })
   const [showAvatarLightbox, setShowAvatarLightbox] = useState(false)
   const [showErrorDetails, setShowErrorDetails] = useState(false)
 
@@ -415,8 +449,18 @@ export const MessageBubble = memo(function MessageBubble({
   // unconditionally (a mouse never fires touch events); native text selection is
   // suppressed on touch via `touch:select-none` so the hold opens the sheet cleanly.
   const [showActionSheet, setShowActionSheet] = useState(false)
+  const forwardMessage = useForwardMessage()
+  // A forward's quote and link stay until its source is on screen; then the preview replaces them.
+  const [sourceShown, setSourceShown] = useState(false)
+  const hasForwardFallback = !!forwardFallbackRange(message.references)
+  const hideForwardFallback = hasForwardFallback && sourceShown
+  // A copy that is shown replaces the quote it came with; a copy that is missing, retracted or
+  // still encrypted leaves the quote visible.
+  const copyShown = !!message.forwarded && !message.isRetracted && !message.encryptedPayload && !message.unsupportedEncryption
+  const hideCopyQuote = copyShown && !!forwardedCopyQuoteRange(message)
+  const shown = hideForwardFallback || hideCopyQuote ? withoutForwardFallback(message, mentions, hideCopyQuote) : { body: message.body, mentions }
   const [reactorEmoji, setReactorEmoji] = useState<string | null>(null)
-  const actionAnchor = useRef<HTMLElement | null>(null)
+  const [actionAnchor, setActionAnchor] = useState<HTMLElement | null>(null)
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const longPressFired = useRef(false)
   const hasMessageActionsRef = useRef(false)
@@ -424,18 +468,26 @@ export const MessageBubble = memo(function MessageBubble({
   // Clear a pending long-press timer if the row unmounts mid-press.
   useEffect(() => () => { if (longPressTimer.current) clearTimeout(longPressTimer.current) }, [])
 
-  // Trust color must track verification LIVE, not freeze at decrypt time.
-  // The plugin bakes `verified`/`tofu` onto the message when it's decrypted; if
-  // the user verifies the peer later, that baked value never updates. So derive
-  // the displayed trust from the live verification store — but confirm the
-  // verified fingerprint against THIS message's signing key (resolveDisplayTrust),
-  // so a rotated or server-substituted key can't inherit a stale verified lock.
-  // The store only changes on explicit verify/un-verify (never during
-  // sync/typing), so this per-peer subscription is cheap.
-  const verifiedFingerprint = useVerifiedPeerKeysStore(
-    (s) => s.verifiedFingerprintByJid[getBareJid(message.from)],
-  )
-  const displayTrust = resolveDisplayTrust(message.securityContext, verifiedFingerprint, message.isOutgoing)
+  // Trust color must track the user's key decisions LIVE, not freeze at decrypt
+  // time. The plugin bakes `verified`/`tofu` onto the message when it's
+  // decrypted; if the user verifies or refuses a key later, that baked value
+  // never updates. So derive the displayed trust from the plugin's live
+  // decisions about THIS message's signing key (resolveDisplayTrust), so a new
+  // or server-substituted key can't inherit another key's verified lock.
+  // A contact's decisions change only on an explicit decision (never during
+  // sync/typing), and the view keeps the same object until then, so this
+  // per-peer subscription is cheap.
+  const keyDecisions = useKeyDecisions(message.isOutgoing ? null : getBareJid(message.from))
+  const displayTrust = resolveDisplayTrust(message.securityContext, keyDecisions, message.isOutgoing)
+  // A continuation row joins its group across trust changes within one protocol
+  // (shouldShowAvatar), so it shows its own trust whenever that differs from
+  // the header's. Both sides resolve through the same live key decisions: two
+  // rows with the same stored trust can still differ once one signing key is
+  // verified.
+  const headerDisplayTrust = resolveDisplayTrust(groupSecurityContext, keyDecisions, message.isOutgoing)
+  const showTrustCue = !showAvatar && !isActionMessage(message.body) && !!message.securityContext
+    && !!groupSecurityContext
+    && (groupSecurityContext.protocolId !== message.securityContext.protocolId || headerDisplayTrust !== displayTrust)
 
   // Density-aware avatar: reads only `densityMode` (narrow selector) so this row
   // only re-renders on a density change, NOT on message append or composing toggle.
@@ -456,25 +508,26 @@ export const MessageBubble = memo(function MessageBubble({
     isOutgoing: message.isOutgoing,
     isPrivate: inThread,
     isLastOutgoing,
-    isLastMessage,
-    inThread,
     counterpartGone,
     isIrcGateway: isIrcGateway ?? false,
     canModerate: canModerate === true,
     reactionsEnabled,
   })
 
-  const closeInteractionMenus = () => {
-    openMenusRef.current = { more: false, reaction: false }
+  const messageMenu = useContextMenu()
+  const closeMessageMenu = messageMenu.close
+  const closeInteractionMenus = useCallback(() => {
+    openMenusRef.current = { more: false, reaction: false, pointer: false }
+    closeMessageMenu()
     setShowMoreMenuState(false)
     setShowReactionPickerState(false)
     onReactionPickerChange?.(false)
-  }
-  const reportMenus = () => {
+  }, [closeMessageMenu, onReactionPickerChange])
+  const reportMenus = useCallback(() => {
     if (rowId) interaction?.setMenuOpen(rowId,
-      openMenusRef.current.more || openMenusRef.current.reaction, closeInteractionMenus,
+      openMenusRef.current.more || openMenusRef.current.reaction || openMenusRef.current.pointer, closeInteractionMenus,
       bubbleRef.current?.closest<HTMLElement>('[data-message-row-id]') ?? undefined)
-  }
+  }, [rowId, interaction, closeInteractionMenus])
   const setShowMoreMenu = (isOpen: boolean) => {
     openMenusRef.current.more = isOpen
     reportMenus()
@@ -523,70 +576,68 @@ export const MessageBubble = memo(function MessageBubble({
 
   // Action capabilities — shared by the hover toolbar (MessageToolbar) and the
   // touch action menu (MessageActionSheet) so the two surfaces stay in lock-step.
-  // Own-message tint as a continuous surface across an avatar-group: `showAvatar`
-  // marks the group start (round the top), `isGroupEnd` the last row (round the
-  // bottom); interior rows stay square and the tint bridges the inter-row gap so
-  // the run reads as one panel under the group's lock indicator. Suppressed in a
-  // whisper thread (the bounded "private with X" card owns the fill there).
-  const ownTint = message.isOutgoing && !inThread
-  const ownTintClass = ownTint
-    ? `message-own-tint${showAvatar ? ' message-own-tint-start' : ''}${isGroupEnd ? ' message-own-tint-end' : ''}`
-    : ''
-  // Tighten the interior junctions of an own-message group so the merged surface
-  // reads as one block rather than messages separated by a blank line: a
-  // continuation row (no avatar) pulls up toward the message above; a row that a
-  // continuation follows (not the group end) pulls down toward the one below.
-  const ownRowClass = ownTint
-    ? `${!showAvatar ? ' message-own-cont-top' : ''}${!isGroupEnd ? ' message-own-cont-bottom' : ''}`
-    : ''
-  // Own-message tint hugs its content instead of spanning the row: `w-fit` sizes
-  // the filled surface to the widest line (body or the name+time header) and
-  // `max-w-full` still wraps long messages at the available width. The tint box
-  // sits inside a full-width content column, so incoming rows and
-  // whisper cards fill that column with `w-full`; their layout is unchanged.
-  const contentWidthClass = ownTint ? 'w-fit max-w-full' : 'w-full'
-  // A run of consecutive own messages shares its widest line's width so the tint
-  // reads as one clean rectangle rather than a ragged per-row hug. `ownGroupKey`
-  // is already undefined unless this is a MULTI-row own run; gate on `ownTint`
-  // too so a whisper-thread own message (a `flex-1` card) never gets pinned. The
-  // signature captures every field that changes the row's natural width so the
-  // group re-fits on content edits but not on hover/selection churn.
-  const ownGroupWidthSignature = `${message.body ?? ''}|${showAvatar ? 1 : 0}|${timeFormat}|${message.isRetracted ? 1 : 0}|${message.isEdited ? 1 : 0}|${JSON.stringify(message.reactions ?? {})}|${replyContext?.messageId ?? ''}|${message.attachment ? 1 : 0}|${message.linkPreview ? 1 : 0}|${message.poll ? 1 : 0}|${message.encryptedPayload ? 1 : 0}|${message.unsupportedEncryption?.name ?? ''}`
-  const { ref: ownGroupRef, remeasure: remeasureOwnGroup } = useOwnGroupWidth(ownTint ? ownGroupKey : undefined, message.id, ownGroupWidthSignature)
 
-  // Media (image/video/link-preview) reaches its final layout width only once it
-  // loads — after the own-group's initial width measure. Re-fit the group then so
-  // the loaded row's width is shared with its text siblings (else it overflows
-  // the pre-load pin and the tint reads as a ragged edge). Also forwards the
-  // parent's scroll re-pin so the timeline stays glued to the bottom.
+  // Forwards the parent's scroll re-pin when media reaches its final size, so the
+  // timeline stays glued to the bottom.
   const handleMediaLoad = () => {
     onMediaLoad?.()
-    remeasureOwnGroup()
   }
 
-  const { canReply, canEdit, canDelete } = actions
+  const { canEdit, canDelete } = actions
+  const canReply = actions.canReply && !replyDisabled && !readOnlyActions && !message.isRetracted
   const messageLink = roomMessageLinkFor(message, supportsMAM)
+  const { isSaved, onToggleSaved, onRemoveSaved } = useSavedMessageAction(message)
+  const hasSavedMarker = isSaved && !message.isRetracted
+  const hasSavedAction = hasSavedMarker && !readOnlyActions
+  const hasPassiveSavedMarker = hasSavedMarker && readOnlyActions
+  const savedButtonRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return
+    // React detaches the ref before removing the focused control, including remote removals.
+    return () => {
+      if (document.activeElement === button) {
+        button.closest<HTMLElement>('.focus-zone')?.focus({ preventScroll: true })
+      }
+    }
+  }, [])
   const onCopyMessageLink = messageLink ? () => { void copyToClipboard(messageLink) } : undefined
+  // A source that cannot be read, such as an undecryptable one, is forwarded as a link only.
+  const readable = isReadableSource(message)
+  const forwardAttachment = readable && !message.deliveryError ? message.attachment : undefined
+  // A room message forwards with its link; a one-to-one message has none, so it needs something to quote.
+  const directForward = message.type === 'chat' && !message.deliveryError && !!forwardQuoteText(message, forwardAttachment).trim()
+  // A photo or file goes along as the file itself, whether the source is a room or a one-to-one chat.
+  const onForward = forwardMessage && (messageLink || directForward) ? () => forwardMessage({
+    source: message.type === 'groupchat' ? { ...message, isPrivate: message.isPrivate === true } : message,
+    ...(messageLink && { link: messageLink }),
+    ...(forwardAttachment && { attachment: forwardAttachment }),
+  }) : undefined
   const canCopyBody = !!message.body && !message.isRetracted && !message.encryptedPayload && !message.unsupportedEncryption
   const saveableAttachment = !message.isRetracted && !message.encryptedPayload ? message.attachment : undefined
   const hasViewableReactions = !message.isRetracted && Object.keys(filteredReactions).length > 0
   useEffect(() => {
     if (!hasViewableReactions) setReactorEmoji(null)
   }, [hasViewableReactions])
-  const hasMessageActions = !message.isRetracted && (actions.canReact || canReply || canEdit || canDelete || canCopyBody || !!saveableAttachment || hasViewableReactions || !!messageLink)
+  useEffect(() => {
+    if (message.isRetracted) {
+      longPressFired.current = false
+      setShowActionSheet(false)
+    }
+  }, [message.isRetracted])
+  const hasMessageActions = !message.isRetracted && (actions.canReact || canReply || canEdit || canDelete || canCopyBody || !!saveableAttachment || hasViewableReactions || !!messageLink || !!onForward || !!onToggleSaved)
 
   // Long-press (touch) → open the action menu; scrolling (touchmove) or lifting
   // before the threshold cancels it. longPressFired suppresses the click that a
   // tap-and-hold would otherwise dispatch to an inner control on release.
-  hasMessageActionsRef.current = hasMessageActions
+  useLayoutEffect(() => { hasMessageActionsRef.current = hasMessageActions }, [hasMessageActions])
   const handleContentTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
     cancelLongPress()
     if (!hasMessageActions || event.touches.length > 1) return
-    actionAnchor.current = event.currentTarget
+    const anchor = event.currentTarget
     longPressFired.current = false
     longPressTimer.current = setTimeout(() => {
       if (!hasMessageActionsRef.current) return
       longPressFired.current = true
+      setActionAnchor(anchor)
       setShowActionSheet(true)
       iosHaptic('contextMenu')
     }, 500)
@@ -607,21 +658,81 @@ export const MessageBubble = memo(function MessageBubble({
     }
   }
 
+  // Pointer menu. Shift + right-click and text fields keep the system menu. A word that only the
+  // right-click itself selected is not a selection: the text is read as the button goes down.
+  const [menuTarget, setMenuTarget] = useState<MessageContextTarget>({ selection: '', image: false })
+  const selectionBeforeClick = useRef<string | null>(null)
+  const handleContentMouseDown = (event: React.MouseEvent) => {
+    selectionBeforeClick.current = selectionAtButtonDown(event)
+  }
+  const handleContentContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    const el = event.target instanceof Element ? event.target : null
+    if (event.shiftKey || event.defaultPrevented || el?.closest('input, textarea, [contenteditable="true"]')) return
+    // Only a readable message offers its text: a deleted notice or an encrypted placeholder does not.
+    const imageAttachment = readable && saveableAttachment && isRenderableImageMime(saveableAttachment.mediaType) ? saveableAttachment : undefined
+    const linkUrl = readable ? el?.closest('a[href]')?.getAttribute('href') ?? undefined : undefined
+    const image = !!imageAttachment && !!el?.closest('[data-context-image]')
+    const before = selectionBeforeClick.current
+    selectionBeforeClick.current = null
+    const picked = readable ? selectionForMenu(event.currentTarget, before) : { text: '' }
+    const selected = picked.text
+    const range = picked.range
+    if (!hasMessageActions && !selected && !linkUrl && !image) return
+    setMenuTarget({ selection: selected, range, linkUrl, image })
+    messageMenu.handleContextMenu(event)
+  }
+  useEffect(() => {
+    openMenusRef.current.pointer = messageMenu.isOpen
+    reportMenus()
+  }, [messageMenu.isOpen, reportMenus])
+  // While a right-click menu is open, no message offers its hover actions; see index.css.
+  useEffect(() => {
+    if (!messageMenu.isOpen) return
+    const root = document.documentElement
+    root.dataset.messageMenu = 'open'
+    return () => { delete root.dataset.messageMenu }
+  }, [messageMenu.isOpen])
+  // A message that is retracted or turns unreadable takes its open menu with it.
+  useEffect(() => { if (!readable) messageMenu.close() }, [readable, messageMenu.close]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const showSenderHeader = showAvatar && !isActionMessage(message.body)
+  const quote = !message.isRetracted && replyContext && (
+    <button
+      type="button"
+      onClick={() => requestMessageTarget(replyContext.messageId)}
+      className="reply-quote-card flex items-start gap-1.5 py-1 pe-2 ps-2 mb-1.5 border-s-2 text-start min-w-0 max-w-full bg-fluux-bg-secondary hover:bg-fluux-hover/50 rounded-e transition-colors cursor-pointer select-none"
+      // Bulk-copy selection frames the reply card with its sender hue.
+      style={replyQuoteCardStyle(replyContext.senderColor)}
+    >
+      <CornerUpRight
+        className="rtl-mirror size-3.5 flex-shrink-0 mt-0.5"
+        style={{ color: replyContext.senderColor }}
+      />
+      <div className="text-sm text-fluux-muted min-w-0 max-w-full flex-1">
+        <span
+          className="font-medium"
+          style={{ color: replyContext.senderColor }}
+        ><NickText nick={replyContext.senderName} /></span>
+        <div className="reply-quote-preview min-w-0 max-w-full [overflow-wrap:anywhere] opacity-75 max-h-16 overflow-hidden">{renderQuotePreview(replyContext.body)}</div>
+      </div>
+    </button>
+  )
   return (
     <div
       ref={bubbleRef}
       data-message-id={message.id}
       data-message-from={senderName}
       data-message-time={formatTime(message.timestamp)}
+      data-message-date={format(message.timestamp, 'yyyy-MM-dd')}
+      data-msg-saved-slot={hasSavedAction ? '' : undefined}
       data-message-body={deriveCopyBody(message, t)}
       data-hover-disabled={hasKeyboardSelection || isSelected || inThread ? '' : undefined}
-      className={`relative message-hover-surface ${outerRowClass}${ownRowClass}`}
+      className={`relative message-hover-surface ${outerRowClass}`}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
       {/* Avatar, timestamp (when selected), or spacer - width adapts to time format and density */}
-      <div className={`${avatarColWidth} flex-shrink-0 flex flex-col`}>
+      <div className={`${avatarColWidth} flex-shrink-0 flex flex-col`} data-msg-avatar-column="">
         {/* /me action messages always show timestamp instead of avatar */}
         {isActionMessage(message.body) ? (
           <span className={`block text-center text-[10px] text-fluux-muted font-mono pt-0.5 ${isSelected ? 'opacity-100' : hasKeyboardSelection ? 'opacity-0' : 'opacity-0 group-hover:opacity-100 touch:opacity-100'} transition-opacity`}>
@@ -650,6 +761,18 @@ export const MessageBubble = memo(function MessageBubble({
               presenceBorderColor="border-fluux-chat"
             />
           </div>
+        ) : showTrustCue ? (
+          // The trust badge holds the gutter at rest; hovering swaps it for the
+          // timestamp every continuation row reveals there. Touch has no hover,
+          // so there the badge stays and the gutter timestamp is not shown.
+          <div className="relative">
+            <span data-msg-trust-cue="" className={`flex justify-center pt-1 leading-none ${isSelected ? 'opacity-0' : hasKeyboardSelection ? 'opacity-100' : 'opacity-100 group-hover:opacity-0 touch:opacity-100'} transition-opacity`}>
+              <TrustBadge securityContext={message.securityContext!} displayTrust={displayTrust} />
+            </span>
+            <span className={`absolute inset-x-0 top-0 block text-center text-[10px] text-fluux-muted font-mono pt-0.5 ${isSelected ? 'opacity-100' : hasKeyboardSelection ? 'opacity-0' : 'opacity-0 group-hover:opacity-100 touch:opacity-0'} transition-opacity`}>
+              {formatTime(message.timestamp)}
+            </span>
+          </div>
         ) : (
           <span className={`block text-center text-[10px] text-fluux-muted font-mono pt-0.5 ${isSelected ? 'opacity-100' : hasKeyboardSelection ? 'opacity-0' : 'opacity-0 group-hover:opacity-100 touch:opacity-100'} transition-opacity`}>
             {formatTime(message.timestamp)}
@@ -665,6 +788,10 @@ export const MessageBubble = memo(function MessageBubble({
           onEdit={onEdit}
           onDelete={onDelete}
           onCopyMessageLink={onCopyMessageLink}
+          onToggleSaved={onToggleSaved}
+          isSaved={isSaved}
+          hasTrailingAction={hasSavedAction}
+          onForward={onForward}
           myReactions={reactionsEnabled ? myReactions : []}
           canReply={canReply}
           canEdit={canEdit}
@@ -683,22 +810,14 @@ export const MessageBubble = memo(function MessageBubble({
         />
       )}
 
-      {/* Content. The own-message tint is suppressed inside a whisper thread
-          (`!inThread`): it sets its own `background` (overriding the bounded
-          card's purple fill) and widens the row via margin-inline, which would
-          mismatch the fill and knock the side borders 8px out of alignment with
-          the incoming rows — shattering the single "private with X" card. The
-          name header already carries the own-vs-counterpart distinction. */}
-      {/* The content column spans the conversation's real content width whatever the row
-          holds, so useRowMetrics reads it even when only hug-width own bubbles are mounted. */}
+      {/* Saved and whisper rows have local insets; only ordinary columns calibrate
+          the conversation-wide row metrics. */}
       <div className="relative flex-1 min-w-0" data-msg-column="">
       <div
-        ref={ownGroupRef}
         // Opacity keeps the previous focus target available while the overlay captures and restores focus.
-        className={`relative ${showActionSheet ? 'opacity-0' : ''} ${contentWidthClass} min-w-0 touch:select-none touch:[-webkit-touch-callout:none] ${inThread ? ` bg-fluux-private-soft border-x border-fluux-private-border px-2.5 py-1 ${threadStart ? 'border-t rounded-t-lg' : ''} ${threadEnd ? 'border-b rounded-b-lg' : ''}` : ''} ${ownTintClass}`}
+        className={`relative ${showActionSheet ? 'opacity-0' : ''} w-full min-w-0 touch:select-none touch:[-webkit-touch-callout:none] ${inThread ? ` bg-fluux-private-soft border-x border-fluux-private-border px-2.5 py-1 ${threadStart ? 'border-t rounded-t-lg' : ''} ${threadEnd ? 'border-b rounded-b-lg' : ''}` : ''}`}
         data-msg-chrome={showAvatar ? 'header' : 'cont'}
-        // See pickWidthSampleEl in useRowMetrics for the hug-width sampling policy.
-        data-msg-own={ownTint ? '' : undefined}
+        data-msg-outgoing={message.isOutgoing ? '' : undefined}
         // Whisper borders/padding are not the ordinary row's width or chrome.
         data-msg-whisper={inThread ? '' : undefined}
         // Paint selection on the outer row without changing this content box.
@@ -708,8 +827,10 @@ export const MessageBubble = memo(function MessageBubble({
         onTouchCancel={cancelLongPress}
         onTouchMove={cancelLongPress}
         onClickCapture={swallowPostLongPressClick}
+        onMouseDown={handleContentMouseDown}
+        onContextMenu={handleContentContextMenu}
       >
-        {threadStart && (counterpartGone ? (
+        {threadStart && (!canReply ? (
           <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-fluux-private">
             <Ear className="size-3.5 shrink-0" />
             <span className="truncate"><NickSentence i18nKey="rooms.whisperThread" nick={whisperWith} /></span>
@@ -732,7 +853,10 @@ export const MessageBubble = memo(function MessageBubble({
           // Row-chrome sampling needs the sender header to tell header rows apart (useRowMetrics).
           <div data-msg-sender className="flex items-center gap-1 pb-1">
             <div className="flex flex-1 min-w-0 items-baseline gap-2 flex-wrap">
-              <UserInfoPopover contact={senderContact} jid={senderJid} occupantJid={senderOccupantJid} role={senderRole} affiliation={senderAffiliation}>
+              <UserInfoPopover
+                contact={senderContact} jid={senderJid} occupantJid={senderOccupantJid} role={senderRole} affiliation={senderAffiliation}
+                className={hasPassiveSavedMarker ? 'max-w-full [overflow-wrap:anywhere]' : undefined}
+              >
                 <span
                   className="font-medium"
                   style={{ color: senderColor }}
@@ -752,55 +876,15 @@ export const MessageBubble = memo(function MessageBubble({
                 {formatTime(message.timestamp)}
               </span>
               {message.securityContext && (
-                <Tooltip content={formatSecurityTooltip(t, { ...message.securityContext, trust: displayTrust ?? message.securityContext.trust })} position="top" triggerMode="click">
-                  <span
-                    className={`flex items-center ${trustVisual(
-                      displayTrust === 'verified'
-                        ? 'verified'
-                        : displayTrust === 'rejected'
-                        ? 'rejected'
-                        : displayTrust === 'untrusted'
-                        ? 'decryptFailed'
-                        : 'trusted'
-                    ).colorClass}`}
-                    aria-label={`Encrypted with ${message.securityContext.protocolId}, trust ${displayTrust}`}
-                  >
-                    {displayTrust === 'verified'
-                      ? <ShieldCheck className="size-3" />
-                      : displayTrust === 'rejected'
-                      ? <ShieldX className="size-3" />
-                      : displayTrust === 'untrusted'
-                      ? <ShieldAlert className="size-3" />
-                      : <Shield className="size-3" />}
-                  </span>
-                </Tooltip>
+                <TrustBadge securityContext={message.securityContext} displayTrust={displayTrust} />
               )}
             </div>
           </div>
         )}
 
-        {/* Reply context - show what message this is replying to (hidden for retracted messages) */}
-        {!message.isRetracted && replyContext && (
-          <button
-            type="button"
-            onClick={() => requestMessageTarget(replyContext.messageId)}
-            className="reply-quote-card flex items-start gap-1.5 py-1 pe-2 ps-2 mb-1.5 border-s-2 text-start min-w-0 max-w-full bg-fluux-bg-secondary hover:bg-fluux-hover/50 rounded-e transition-colors cursor-pointer select-none"
-            // Bulk-copy selection frames the reply card with its sender hue.
-            style={replyQuoteCardStyle(replyContext.senderColor)}
-          >
-            <CornerUpRight
-              className="rtl-mirror size-3.5 flex-shrink-0 mt-0.5"
-              style={{ color: replyContext.senderColor }}
-            />
-            <div className="text-sm text-fluux-muted min-w-0 max-w-full flex-1">
-              <span
-                className="font-medium"
-                style={{ color: replyContext.senderColor }}
-              ><NickText nick={replyContext.senderName} /></span>
-              <div className="reply-quote-preview min-w-0 max-w-full [overflow-wrap:anywhere] opacity-75 max-h-16 overflow-hidden">{renderQuotePreview(replyContext.body)}</div>
-            </div>
-          </button>
-        )}
+        {roomQuotePending !== undefined && message.type === 'groupchat'
+          ? <RoomReplyQuoteLayout message={message} pending={roomQuotePending}>{quote}</RoomReplyQuoteLayout>
+          : quote}
 
         {/* Collapsible wrapper for long messages */}
         <CollapsibleContent messageId={messageRowId(message) ?? message.id} wrapIdentity={wrapIdentity} hasMedia={!!(message.attachment || message.linkPreview)}>
@@ -812,10 +896,14 @@ export const MessageBubble = memo(function MessageBubble({
             <EncryptedPlaceholder reason={message.securityContext?.failureReason} />
           ) : message.unsupportedEncryption ? (
             <UnsupportedEncryptionNotice method={message.unsupportedEncryption.name} />
-          ) : (
+          ) : (hideForwardFallback && !shown.body) ? null : (
+            <>
+            {hasForwardFallback && !hideForwardFallback && (
+              <div data-forward-quoted-copy className="text-xs text-fluux-muted mb-0.5">{t('chat.forwardQuotedCopy')}</div>
+            )}
             <MessageBody
               wrapIdentity={wrapIdentity}
-              body={message.body}
+              body={shown.body}
               isEdited={message.isEdited}
               originalBody={message.originalBody}
               isRetracted={message.isRetracted}
@@ -825,7 +913,7 @@ export const MessageBubble = memo(function MessageBubble({
               noStyling={message.noStyling}
               senderName={senderName}
               senderColor={senderColor}
-              mentions={mentions}
+              mentions={shown.mentions}
               nickname={nickname}
               knownNicks={knownNicks}
               resolveMentionColor={resolveMentionColor}
@@ -834,10 +922,19 @@ export const MessageBubble = memo(function MessageBubble({
               highlightTerms={highlightTerms}
               isCurrentMatch={isCurrentMatch}
             />
+            </>
           )}
 
+          {copyShown && (
+            <ForwardedCopyCard message={message} formatTime={formatTime} isDarkMode={isDarkMode} onMediaLoad={handleMediaLoad} isOwnMessage={message.isOutgoing} />
+          )}
+
+          {/* A structured copy already shows the source, so no second preview of the same link. */}
+          {!(message.forwarded && !message.isRetracted) && <RoomMessageLinkPreview message={message} formatTime={formatTime} isDarkMode={isDarkMode} onSourceShown={hasForwardFallback ? setSourceShown : undefined} />}
+
           {/* File attachments (image, video, audio, text preview, document card) - hidden for retracted */}
-          {!message.isRetracted && <MessageAttachments attachment={message.attachment} onMediaLoad={handleMediaLoad} isOwnMessage={message.isOutgoing} />}
+          {/* A forwarded copy draws the file inside its own quote. */}
+          {!message.isRetracted && !copyShown && <MessageAttachments attachment={message.attachment} onMediaLoad={handleMediaLoad} isOwnMessage={message.isOutgoing} />}
 
           {/* Link preview - hidden for retracted */}
           {!message.isRetracted && message.linkPreview && <LinkPreviewCard preview={message.linkPreview} onLoad={handleMediaLoad} isOwnMessage={message.isOutgoing} />}
@@ -915,7 +1012,29 @@ export const MessageBubble = memo(function MessageBubble({
           </div>
         )}
       </div>
+      {readMarkerBadge}
       </div>
+
+      {hasPassiveSavedMarker && (
+        <span data-testid="saved-marker" role="img" aria-label={t('saved.marker')} title={t('saved.marker')} className="me-1 mt-0.5 shrink-0 self-start text-fluux-muted pointer-events-none">
+          <Bookmark className="size-3 fill-current" />
+        </span>
+      )}
+      {hasSavedAction && (
+        <button
+          ref={savedButtonRef}
+          type="button"
+          data-testid="saved-marker"
+          aria-label={t('chat.removeFromSaved')}
+          title={t('chat.removeFromSaved')}
+          className="tap-target size-6 shrink-0 self-start inline-flex items-center justify-center rounded text-fluux-muted hover:text-fluux-text hover:bg-fluux-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-fluux-brand"
+          onClick={(event) => { event.stopPropagation(); onRemoveSaved() }}
+          onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation() }}
+          onKeyUp={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation() }}
+        >
+          <Bookmark className="size-3 fill-current" />
+        </button>
+      )}
 
       {/* Avatar lightbox overlay */}
       {showAvatarLightbox && (
@@ -938,12 +1057,38 @@ export const MessageBubble = memo(function MessageBubble({
         />
       )}
 
+      {messageMenu.isOpen && <MessageContextMenu
+        menu={messageMenu}
+        target={menuTarget}
+        imageUrl={saveableAttachment?.url}
+        onSaveImage={saveableAttachment
+          ? () => downloadAttachment(saveableAttachment, { errorMessage: t('common.downloadFailed') })
+          : undefined}
+        onReaction={handleReaction}
+        myReactions={reactionsEnabled ? myReactions : []}
+        onShowReactors={hasViewableReactions ? () => setReactorEmoji(Object.keys(filteredReactions)[0]) : undefined}
+        body={canCopyBody ? message.body : undefined}
+        onReply={onReply}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        onCopyMessageLink={onCopyMessageLink}
+        onForward={onForward}
+        onToggleSaved={onToggleSaved}
+        isSaved={isSaved}
+        onSaveAttachment={saveableAttachment
+          ? () => downloadAttachment(saveableAttachment, { errorMessage: t('common.downloadFailed') })
+          : undefined}
+        canReply={canReply && !readOnlyActions}
+        canEdit={canEdit && !readOnlyActions}
+        canDelete={canDelete && !readOnlyActions}
+      />}
+
       {/* Touch action menu — opened by a long press.
           Mounted only while open so the list never carries one menu per row. */}
-      {showActionSheet && (
+      {showActionSheet && !message.isRetracted && (
         <MessageActionSheet
           open
-          anchor={actionAnchor.current}
+          anchor={actionAnchor}
           onClose={() => {
             longPressFired.current = false
             setShowActionSheet(false)
@@ -951,11 +1096,14 @@ export const MessageBubble = memo(function MessageBubble({
           onReaction={handleReaction}
           myReactions={reactionsEnabled ? myReactions : []}
           onShowReactors={hasViewableReactions ? () => setReactorEmoji(Object.keys(filteredReactions)[0]) : undefined}
-          body={message.body}
+          body={canCopyBody ? message.body : undefined}
           onReply={onReply}
           onEdit={onEdit}
           onDelete={onDelete}
           onCopyMessageLink={onCopyMessageLink}
+          onToggleSaved={onToggleSaved}
+          isSaved={isSaved}
+          onForward={onForward}
           onSaveAttachment={saveableAttachment
             ? () => downloadAttachment(saveableAttachment, { errorMessage: t('common.downloadFailed') })
             : undefined}
@@ -967,6 +1115,38 @@ export const MessageBubble = memo(function MessageBubble({
     </div>
   )
 }, arePropsEqual)
+
+/** Lock badge for an encrypted message, coloured and shaped by its displayed trust. */
+function TrustBadge({ securityContext, displayTrust }: {
+  securityContext: NonNullable<BaseMessage['securityContext']>
+  displayTrust: NonNullable<BaseMessage['securityContext']>['trust'] | undefined
+}) {
+  const { t } = useTranslation()
+  return (
+    <Tooltip content={formatSecurityTooltip(t, { ...securityContext, trust: displayTrust ?? securityContext.trust })} position="top" triggerMode="click">
+      <span
+        className={`flex items-center ${trustVisual(
+          displayTrust === 'verified'
+            ? 'verified'
+            : displayTrust === 'rejected'
+            ? 'rejected'
+            : displayTrust === 'untrusted'
+            ? 'decryptFailed'
+            : 'trusted'
+        ).colorClass}`}
+        aria-label={`Encrypted with ${securityContext.protocolId}, trust ${displayTrust}`}
+      >
+        {displayTrust === 'verified'
+          ? <ShieldCheck className="size-3" />
+          : displayTrust === 'rejected'
+          ? <ShieldX className="size-3" />
+          : displayTrust === 'untrusted'
+          ? <ShieldAlert className="size-3" />
+          : <Shield className="size-3" />}
+      </span>
+    </Tooltip>
+  )
+}
 
 /**
  * Build the tooltip shown on hover of the per-message lock indicator.
@@ -1011,6 +1191,7 @@ export function buildReplyContext<T extends BaseMessage>(
   getSenderName: (msg: T | undefined, fallbackId: string | undefined) => string,
   getSenderColor: (msg: T | undefined, fallbackId: string | undefined, isDarkMode?: boolean) => string,
   getAvatarInfo: (msg: T | undefined, fallbackId: string | undefined) => { avatarUrl?: string; avatarIdentifier: string },
+  t: Parameters<typeof wordMessagePreview>[1],
   isDarkMode?: boolean
 ): MessageBubbleProps['replyContext'] {
   if (!message.replyTo || originalMessage === null || (originalMessage && isSpamModerated(originalMessage))) return undefined
@@ -1018,10 +1199,10 @@ export function buildReplyContext<T extends BaseMessage>(
   const fallbackId = message.replyTo.to
   const senderName = getSenderName(originalMessage, fallbackId)
   const senderColor = getSenderColor(originalMessage, fallbackId, isDarkMode)
-  // Use formatMessagePreview for consistent display (handles attachments, styling, etc.)
+  // The same wording as list previews (attachments, styling, etc.), keeping a leading quote of a non-reply
   const body = (originalMessage?.isRetracted && message.replyTo.fallbackBody)
-    || (originalMessage ? formatMessagePreview(originalMessage) : message.replyTo.fallbackBody)
-    || 'Original message not found'
+    || (originalMessage ? wordMessagePreview(originalMessage, t) : message.replyTo.fallbackBody)
+    || t('chat.originalMessageNotFound')
   const { avatarUrl, avatarIdentifier } = getAvatarInfo(originalMessage, fallbackId)
 
   const messageId = (originalMessage?.type === 'groupchat' ? messageRowRef(originalMessage) : originalMessage?.id)

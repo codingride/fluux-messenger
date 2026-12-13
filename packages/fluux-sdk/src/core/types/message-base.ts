@@ -7,7 +7,7 @@
 
 import type { FileAttachment } from './upload'
 import type { LinkPreview } from './media'
-import type { ReplyInfo } from './chat'
+import type { ReplyInfo, MessageReference } from './chat'
 import type { XMPPStanzaError } from '../../utils/xmppError'
 import type { MessageRowRef } from './messageRow'
 
@@ -95,6 +95,10 @@ export interface PollClosedData {
  * @category Chat
  */
 export interface BaseMessage {
+  /** XEP-0297: a structured copy of another message, shown beside the forwarder's own comment. */
+  forwarded?: ForwardedCopy
+  /** XEP-0372 references, retained for live delivery and archived history. */
+  references?: MessageReference[]
   /** Validated local alias retained after room identity confirmation; never a wire reference. */
   localRowRef?: MessageRowRef
   /** Message type discriminator */
@@ -190,6 +194,10 @@ export interface BaseMessage {
    * within the same session.
    */
   encryptedPayload?: string
+  /** Settled content availability, independent of signature trust. Missing on legacy ciphertext means waiting. Active work is never persisted. */
+  contentAvailability?:
+    | { state: 'waiting' | 'ready' | 'verification' }
+    | { state: 'failed'; reason: 'key-unavailable' | 'signature-invalid' | 'unreadable' }
   /**
    * Set when an incoming message used an end-to-end encryption protocol this
    * client has no plugin for (e.g. OMEMO when only OpenPGP is wired). Unlike
@@ -242,4 +250,43 @@ export interface MessageSecurityContext {
    * rotated or server-substituted key must not inherit a stale verification.
    */
   fingerprint?: string
+  /** The original device identity that authenticated the stored content, if known. */
+  authenticatedDevice?: { jid: string; deviceId: string; fingerprint: string }
+}
+
+/**
+ * A message forwarded on its own (XEP-0297). The author and text are the forwarder's
+ * claim, never verified history: the stored copy is not the original signed stanza.
+ *
+ * @category Chat
+ */
+export interface ForwardedCopy {
+  /** Display name of the claimed original author (a room nickname or bare address). */
+  author: string
+  /** Address the copy named as its sender, kept so a retry sends the same claim. */
+  from?: string
+  /** Plain text of the original body, bounded and stripped of control characters. */
+  text: string
+  /** Original timestamp (ms since epoch) when the copy named one. */
+  timestamp?: number
+  /**
+   * Outgoing only: the copy's source arrived encrypted, in a chat or a room. A retry or an edit of
+   * this message is refused unless it is encrypted again; never set on a received copy.
+   */
+  fromEncrypted?: true
+  /** The type of the source message the copy names (`chat` for a private message, `groupchat` for a room one); a retry sends the same. */
+  type?: 'chat' | 'groupchat'
+  /** The id the original's sender gave it (its origin id or message id), for an exact match in local history. */
+  id?: string
+  /** The archive id the original has in `stanzaIdBy`'s archive (a room, or the forwarder's own account). */
+  stanzaId?: string
+  /** The archive that assigned `stanzaId`. */
+  stanzaIdBy?: string
+  /**
+   * The text of the message body that only stands in for the copy (a quote of it), as a
+   * XEP-0428 fallback for the copy. A reader that shows the copy hides it; any other reader
+   * or a message without a readable copy shows it. UTF-16 offsets in `body`; `text` is the marked
+   * text, so a later edit of the body leaves the marker unused.
+   */
+  fallback?: { begin: number; end: number; text: string }
 }

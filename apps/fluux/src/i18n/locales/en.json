@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Showing {{shown}} of {{total}}, type to narrow",
         "cancel": "Cancel",
         "save": "Save",
         "saving": "Saving...",
@@ -22,6 +23,29 @@
         "dismiss": "Dismiss"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Enter the SHA-256 fingerprint your server administrator gave you. Do not copy the fingerprint shown here.",
+            "administratorFingerprint": "Fingerprint from your server administrator",
+            "review": "Review certificate",
+            "intro": "Fluux could not check who issued this certificate. If your server administrator gave you its SHA-256 fingerprint, you can check it below. Your password is sent only after you trust the certificate and the connection is checked.",
+            "account": "Account",
+            "domain": "Server",
+            "address": "Address",
+            "validity": "Valid from {{from}} to {{to}}",
+            "fingerprint": "SHA-256 fingerprint",
+            "paste": "Fingerprint from your server administrator (optional)",
+            "risk": "If you leave this empty, you trust the certificate shown without checking it. Anyone able to intercept this connection could present a different certificate.",
+            "mismatch": "The fingerprint does not match.",
+            "trust": "Trust and retry",
+            "cancel": "Cancel",
+            "changedTitle": "Certificate changed",
+            "trusted": "Certificate you trusted",
+            "sent": "Certificate the server sent",
+            "forget": "Forget certificate",
+            "forgotten": "Certificate forgotten. The next sign-in uses the usual certificate checks.",
+            "notReviewable": "This certificate is expired or issued for another name, so it cannot be trusted.",
+            "failed": "Could not complete this step: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Connect to your XMPP server",
         "jidLabel": "JID (Jabber ID)",
@@ -59,7 +83,8 @@
                 "expired": "The server's certificate has expired. Contact the server administrator. If the address is wrong, edit the server field below.",
                 "nameMismatch": "The server's certificate was issued for a different host name. Check the server address below, or contact the server administrator.",
                 "untrusted": "The server's certificate is self-signed or issued by an unknown authority, so it can't be trusted. Check the server address, or contact the server administrator.",
-                "generic": "The server's security certificate could not be verified. Check the server address below, or contact the server administrator."
+                "generic": "The server's security certificate could not be verified. Check the server address below, or contact the server administrator.",
+                "changed": "The server sent a different certificate than the one you trusted for this account, so sign-in stopped. Check with the server administrator before trusting the new one."
             }
         }
     },
@@ -77,7 +102,8 @@
         "viewProfile": "View profile",
         "resizeHint": "Drag to resize, double-click to reset",
         "dismiss": "Dismiss",
-        "search": "Search"
+        "search": "Search",
+        "saved": "Saved"
     },
     "newMessage": {
         "title": "New message",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "What's happening?",
         "active": "Active",
         "activeNow": "Active now",
-        "idle": "Idle",
+        "idleMinutes": "Idle {{count}}m",
+        "idleHours": "Idle {{count}}h",
+        "idleDays": "Idle {{count}}d",
         "lastSeen": "Last seen {{time}}",
         "justNow": "just now",
         "minutesAgo": "{{count}}m ago",
@@ -131,7 +159,8 @@
         "deleteConfirmMessage": "The message history will be permanently deleted.",
         "draft": "Draft",
         "messageRequestsHeading": "Message requests",
-        "messageRequestPreview": "Message request"
+        "messageRequestPreview": "Message request",
+        "messageRequestCapNotice": "Showing the newest {{limit}} messages. The rest move to the chat when you accept."
     },
     "contacts": {
         "noContacts": "No contacts yet",
@@ -143,6 +172,7 @@
         "rename": "Rename",
         "removeContact": "Remove contact",
         "removeFromRoster": "Remove from my contacts",
+        "removeFromSelection": "Remove {{name}} from selection",
         "addContact": "Add Contact",
         "renameContact": "Rename Contact",
         "displayName": "Display Name",
@@ -161,6 +191,7 @@
         "contact": "Contact",
         "startConversation": "Start Conversation",
         "addToContacts": "Add to Contacts",
+        "copyAddress": "Copy address",
         "connectedDevices": "Connected Devices",
         "about": "About",
         "groups": "Groups",
@@ -177,7 +208,7 @@
         "manage": "Manage",
         "searchContacts": "Search contacts...",
         "addMoreContacts": "Add more contacts...",
-        "keyboardHint": "Tab/↑↓ to navigate, Enter to select",
+        "keyboardHint": "Tab/↑↓ to navigate, Enter to select, Esc to close",
         "noContactsFound": "No contacts found",
         "pressEnterToAdd": "Press Enter to add",
         "encryption": {
@@ -202,7 +233,38 @@
             "glanceEncrypted": "Encrypted, not verified",
             "glanceNotEncrypted": "Not encrypted",
             "glanceDisabled": "Encryption off",
-            "glanceLocked": "Encrypted, locked"
+            "glanceLocked": "Encrypted, locked",
+            "methodInUse": "In use",
+            "receivesMessages": "Receives your messages",
+            "receivesNoMessages": "Does not receive your messages",
+            "wouldReceiveMessages": "Would receive with this method",
+            "listErrorTitle": "Couldn't load the keys",
+            "listErrorDescription": "This contact's keys could not be read. Try again.",
+            "tryAgain": "Try again",
+            "needsDecisionTitle": "Waiting for your decision",
+            "needsDecisionDescription": "Messages can't be encrypted to this contact until you decide on a key.",
+            "trustPendingTitle": "Waiting for your earlier trust decisions",
+            "trustPendingDescription": "Messages can't be encrypted to this contact until this device has your trust decisions from an earlier version or from your other devices. This is tried again automatically.",
+            "distrustedTitle": "Keys not trusted",
+            "distrustedDescription": "Messages can't be sent to this contact until you trust one of their keys.",
+            "receivesWhenUnlocked": "Receives your messages once you unlock",
+            "keyTrust": {
+                "verified": "Verified",
+                "introduced": "Introduced",
+                "tofu": "Trusted, not verified",
+                "unknown": "Waiting for your decision",
+                "untrusted": "Not trusted"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "waiting for your decision",
+                "distrusted": "you don't trust it",
+                "no-key": "the contact no longer publishes it",
+                "invalid-key": "invalid certificate",
+                "over-limit": "too many devices, this one is skipped",
+                "trust-pending": "waiting for your trust decisions from an earlier version or your other devices"
+            },
+            "trustButton": "Trust this key",
+            "distrustButton": "Don't trust this key"
         },
         "actionsMenu": "More actions"
     },
@@ -247,6 +309,7 @@
         "nicknamePlaceholder": "Your display name in the room",
         "pleaseEnterNickname": "Please enter a nickname",
         "failedToSaveBookmark": "Failed to save bookmark",
+        "failedToRemoveBookmark": "Failed to remove bookmark",
         "autoJoinLabel": "Auto-join",
         "autoJoinDescription": "Automatically join this room on connect",
         "joinRoomTitle": "Join Room",
@@ -282,6 +345,7 @@
         "allMessages": "All messages",
         "thisSessionOnly": "This session only",
         "alwaysSavedToBookmark": "Always (saved to bookmark)",
+        "notificationsOff": "Off",
         "showMembers": "Show members",
         "hideMembers": "Hide members",
         "members": "Members",
@@ -385,6 +449,7 @@
         "invitingTo": "Invite contacts to {{room}}",
         "selectContacts": "Select contacts",
         "searchContactsToInvite": "Search contacts to invite...",
+        "alreadyInRoom": "Already in the room",
         "inviteReason": "Reason (optional)",
         "inviteReasonPlaceholder": "Why are you inviting them?",
         "inviteError": "Failed to send invitations",
@@ -415,6 +480,95 @@
         "destroyRoomConfirm": "This will permanently destroy the room and remove all members. This action cannot be undone.",
         "destroyRoomError": "Failed to destroy room.",
         "dangerZone": "Danger Zone",
+        "settings": {
+            "sectionsLabel": "Room settings sections",
+            "unsaved": "Unsaved changes",
+            "footer": "Room settings apply to everyone once saved. Notifications apply only to you, right away.",
+            "currentTopic": "Current topic",
+            "noTopic": "No topic set",
+            "topicHint": "Shown under the room name in the header. Changing it posts a notice in the room.",
+            "membersDesc": "Grant or revoke membership, promote admins and ban addresses.",
+            "bulkModerationDesc": "Remove many messages at once.",
+            "destroyTitle": "Destroy this room",
+            "sections": {
+                "general": {
+                    "label": "General",
+                    "description": "Name, description and topic shown to everyone."
+                },
+                "notifications": {
+                    "label": "Notifications",
+                    "description": "Only affects you, and applies right away."
+                },
+                "access": {
+                    "label": "Access & privacy",
+                    "description": "Who can find and join the room, and what they can see."
+                },
+                "permissions": {
+                    "label": "Permissions",
+                    "description": "What participants are allowed to do."
+                },
+                "moderation": {
+                    "label": "Moderation",
+                    "description": "Voice, visitors and the people who run the room."
+                },
+                "advanced": {
+                    "label": "History & advanced",
+                    "description": "Archiving and server-specific options."
+                },
+                "danger": {
+                    "label": "Danger zone",
+                    "description": "Irreversible actions."
+                }
+            },
+            "groups": {
+                "identity": "Identity",
+                "notifyMe": "Notify me about",
+                "visibility": "Visibility",
+                "joining": "Joining",
+                "participantsCan": "Participants can",
+                "privateMessages": "Private messages",
+                "memberList": "Member list",
+                "voice": "Voice",
+                "visitors": "Visitors",
+                "people": "People",
+                "history": "History",
+                "features": "Features",
+                "other": "Other server options"
+            },
+            "fields": {
+                "roomName": "Room name",
+                "roomDesc": "Description",
+                "lang": "Language",
+                "publicRoom": "List in the public directory",
+                "persistentRoom": "Keep the room when empty",
+                "publicList": "Anyone can see who is in the room",
+                "whois": "Real addresses visible to",
+                "membersOnly": "Members only",
+                "passwordProtected": "Require a password",
+                "roomSecret": "Password",
+                "captchaProtected": "Require a CAPTCHA",
+                "captchaWhitelist": "Skip the CAPTCHA for these addresses",
+                "maxUsers": "Maximum participants",
+                "allowSubscription": "Allow subscribing without joining",
+                "changeSubject": "Change the topic",
+                "allowInvites": "Invite others",
+                "allowQueryUsers": "Query other participants",
+                "allowPm": "Who can send private messages",
+                "allowPmFromVisitors": "Visitors can message",
+                "getMemberList": "Who can retrieve the member list",
+                "presenceBroadcast": "Announce joins and leaves of",
+                "moderatedRoom": "Moderated room",
+                "membersByDefault": "New users get voice",
+                "allowVoiceRequests": "Visitors can request voice",
+                "voiceRequestMinInterval": "Seconds between voice requests",
+                "allowVisitorStatus": "Visitors can set a status message",
+                "allowVisitorNickChange": "Visitors can change nickname",
+                "mam": "Archive messages (MAM)",
+                "enableLogging": "Public logging",
+                "enableHats": "Hats (role badges)",
+                "pubsub": "Associated PubSub node"
+            }
+        },
         "createRoom": "Create Room",
         "roomName": "Room Name",
         "roomNamePlaceholder": "e.g., Team Chat",
@@ -514,6 +668,26 @@
         "reply": "Reply",
         "copyMessage": "Copy text",
         "replyQuoteHiddenEncrypted": "Quote hidden: the original was encrypted",
+        "forwardMessageLink": "Forward message",
+        "forwardLinkOnly": "Sends your comment, a quoted copy of the message and a link to the original. Everyone in the destination can read the quote.",
+        "forwardQuotedCopy": "Quoted copy from a forwarded message",
+        "forwardedCopyUnknownAuthor": "an unknown sender",
+        "forwardedFromLabel": "Forwarded from",
+        "forwardedCopyDirectChat": "Direct chat",
+        "forwardedCopyOpen": "Open the original message",
+        "forwardedCopyUnknownSource": "an unknown room",
+        "forwardedCopyDiffers": "The forwarder's copy differs from the original message",
+        "forwardedCopyClaimed": "Copy sent by the forwarder:",
+        "forwardedOriginNotFound": "The original message is not in your history",
+        "forwardQuoteOnly": "Sends your comment and a quoted copy of the message. Everyone in the destination can read the quote.",
+        "forwardEncryptedOnly": "This message is from an encrypted chat, so it can only be forwarded into an encrypted chat.",
+        "forwardDestination": "Chat or room",
+        "forwardChoose": "Choose a chat or room",
+        "forwardUnavailable": "Destination unavailable",
+        "forwardComment": "Comment (optional)",
+        "forwardSend": "Send",
+        "forwardSending": "Sending…",
+        "forwardFailed": "Could not send the message. Your selection and comment are kept.",
         "forwardMessage": "Forward message (coming soon)",
         "moreReactions": "More reactions",
         "reactions": "Reactions",
@@ -536,14 +710,18 @@
         "scrollToBottom": "Scroll to bottom",
         "edited": "(edited)",
         "originalMessage": "Original: {{body}}",
+        "originalMessageNotFound": "Original message not found",
         "messageWasEdited": "Message was edited",
         "audioFile": "Audio file",
         "audio": "Audio",
         "file": "File",
+        "fileTypeText": "Text",
         "loadingPreview": "Loading preview...",
         "previewUnavailable": "Preview unavailable",
         "truncated": "truncated",
         "messageDeleted": "Message deleted",
+        "joinRoomToSeeMessage": "Join the room to see it",
+        "linkedMessagePreview": "Open message in room",
         "messageModerated": "Message removed by {{moderator}}",
         "deleteMessage": "Delete message",
         "deleteMessageConfirm": "This will delete this message. This action cannot be undone.",
@@ -558,6 +736,22 @@
         "copyMessageLink": "Copy message link",
         "linkedMessageUnavailable": "This message is no longer available",
         "linkedMessageLoadFailed": "Could not load this message",
+        "jumpToDate": {
+            "title": "Jump to date",
+            "date": "Date",
+            "go": "Go",
+            "searching": "Searching...",
+            "today": "Today",
+            "weekAgo": "A week ago",
+            "monthAgo": "A month ago",
+            "yearAgo": "A year ago",
+            "none": "No messages on or after {{date}}",
+            "failed": "Could not reach the message archive. Try again once you are online.",
+            "showingLater": "No messages on {{date}}. Showing {{shown}}.",
+            "invalid": "Choose a day that is not in the future.",
+            "fromPill": "{{date}}. Jump to date",
+            "showingLatest": "No messages on or after {{date}}. Showing the latest message."
+        },
         "copyLinkChoose": "Copy which link?",
         "openInBrowser": "Open in browser",
         "saveImage": "Save image",
@@ -595,6 +789,11 @@
             "keyLockedTooltip": "Encryption locked. Click to unlock",
             "encryptedClickToUnlock": "Encrypted message. Click to unlock",
             "encryptedCouldNotDecrypt": "Couldn't decrypt this message",
+            "previewDecrypting": "Decrypting…",
+            "previewWaiting": "Encrypted message · waiting",
+            "previewLocked": "Encrypted message · locked",
+            "previewDisabled": "Encrypted message · disabled",
+            "previewVerification": "Encrypted message · awaiting verification",
             "encryptedDecrypting": "Encrypted message, decrypting...",
             "encryptedDisabled": "Encryption disabled. Enable it in the settings",
             "unsupportedMethodTooltip": "Encrypted with {{method}}, a method this device doesn't support yet",
@@ -615,6 +814,16 @@
             "sendBlockedKeyLocked": "Message not sent. Unlock your encryption key to send this message.",
             "sendBlockedKeyConflict": "Message not sent. Resolve your encryption key conflict before sending.",
             "sendBlockedGeneric": "Message not sent. Encryption failed.",
+            "sendBlockedKeysDistrusted": "Message not sent. You don't trust any of this contact's keys. Trust one of them before sending.",
+            "sendBlockedTrustPending": "Message not sent. This contact's keys wait for your trust decisions from an earlier version or your other devices. Try again in a moment.",
+            "heldKeys": {
+                "partial": "{{name}} added a new key after you verified them. It receives no messages until you trust or verify it.",
+                "all": "{{name}} added a new key after you verified them. It receives no messages until you trust or verify it. You can't send messages until then.",
+                "distrusted": "You don't trust any of {{name}}'s keys. You can't send messages until you trust one of them.",
+                "pendingPartial": "Some of {{name}}'s keys receive no messages until this device has your trust decisions from an earlier version or from your other devices. This is tried again automatically.",
+                "pendingAll": "{{name}}'s keys receive no messages until this device has your trust decisions from an earlier version or from your other devices. You can't send messages until then. This is tried again automatically.",
+                "review": "Review keys"
+            },
             "tooltip": {
                 "header": "Encrypted",
                 "protocol": {
@@ -656,22 +865,15 @@
             "confirmSuccess": "Fingerprint verified",
             "revokeAction": "Remove verification"
         },
-        "keyChangeBanner": {
-            "title": "{{name}}'s encryption key has changed",
-            "body": "This contact appears to have rotated their encryption key. You can verify the new fingerprint to restore full trust, or accept it without verifying to continue with basic trust.",
-            "encryptionBlocked": "Encryption is paused for this conversation until you resolve the change.",
-            "reVerify": "Verify and accept",
-            "acceptWithoutVerifying": "Accept without verifying",
-            "acceptedWithoutVerifying": "New key accepted. Peer is unverified",
-            "acceptFailed": "Couldn't accept the new key. Try again"
-        },
         "offlinePlaceholder": "Offline. You can send as soon as you reconnect.",
         "loadImage": "Load image",
         "loadVideo": "Load video",
         "loadAudio": "Load audio",
         "loadFilePreview": "Load preview",
         "showLinkImage": "Show image",
-        "emojiSuggestions": "Emoji suggestions"
+        "emojiSuggestions": "Emoji suggestions",
+        "saveMessage": "Save message",
+        "removeFromSaved": "Remove from saved"
     },
     "dates": {
         "today": "Today",
@@ -692,6 +894,9 @@
     "oxNotificationPreviewNeedsPassword": "Enter your password so the notification extension can fetch encrypted messages.",
     "oxNotificationPreviewKeyUnavailable": "Your OpenPGP key cannot be used for previews. Make sure OpenPGP is unlocked and your key has an encryption subkey that has not expired.",
     "oxNotificationPreviewServerUnreachable": "Your server could not be reached to set up previews. Check your connection and try again.",
+    "oxNotificationPreviewPolicyRefused": "Your server could not meet your minimum connection level, so previews were not set up. Notifications stay generic.",
+    "oxNotificationPreviewPolicyUnsupported": "This device cannot offer your minimum connection level, so previews were not set up. Notifications stay generic.",
+    "oxNotificationPreviewCertificateUntrusted": "Your server's certificate was rejected, so previews were not set up. Notifications stay generic.",
     "oxNotificationPreviewPasswordRefused": "The server refused this password.",
     "oxNotificationPreviewPasswordSubmit": "Enable previews",
         "title": "Settings",
@@ -708,6 +913,20 @@
             "privacy": "Privacy",
             "mcp": "Claude Integration",
             "advanced": "Advanced"
+        },
+        "categoryDescriptions": {
+            "profile": "Your profile, account and connected devices.",
+            "appearance": "Theme, mode, display density and accent color.",
+            "accessibility": "Text size, reading width, motion and transparency.",
+            "language": "Interface language and regional formats.",
+            "notifications": "Choose how and when Fluux alerts you.",
+            "encryption": "End-to-end encryption keys for your conversations.",
+            "privacy": "Server message archiving and automatic media downloads.",
+            "blocked": "People who cannot message you or see your status.",
+            "storage": "Media cached on this device and the space it uses.",
+            "updates": "Keep Fluux up to date.",
+            "mcp": "Settings for the local Claude bridge.",
+            "advanced": "Developer tools and diagnostics."
         },
         "groups": {
             "general": "General",
@@ -738,6 +957,7 @@
             "toolLocations": "Where to find these tools",
             "consoleLocation": "Once this mode is enabled, open the console from the command palette.",
             "serverLocation": "The custom server field appears on the sign-in screen.",
+            "minimumLocation": "The minimum connection level appears on the sign-in screen and, once signed in, under Connection in Profile › Account.",
             "title": "Advanced",
             "warning": "These options are for advanced users. Changing them can break connectivity or weaken security.",
             "empty": "Advanced options will appear here.",
@@ -747,7 +967,48 @@
             "disable": "Disable advanced mode"
         },
         "encryption": {
-            "experimental": "Experimental",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Each chat uses one encryption method. When both are available, OMEMO is preferred over OpenPGP unless a chat is set to a specific method.",
+                "stateOff": "Off",
+                "stateOn": "On",
+                "stateLocked": "Locked",
+                "stateOnBackedUp": "On, backed up",
+                "stateOnNoBackup": "On, no backup yet",
+                "stateOnBackupUnconfirmed": "On, backup not confirmed",
+                "stateOnBackupChanged": "On, backup changed",
+                "stateOnBackupOutOfDate": "On, backup out of date",
+                "stateWaiting": "On, waiting for connection",
+                "stateNeedsAttention": "Needs attention",
+                "omemoNotUsed": "Not used yet",
+                "omemoNotUsedDevices": "Not used yet · devices on your account: {{devices}}",
+                "omemoDescription": "Review and remove the OMEMO devices registered on your account."
+            },
+            "omemoDevices": {
+                "title": "Your OMEMO devices",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP end-to-end encryption",
             "openpgpDescription": "Publish a public key to your server and encrypt 1:1 messages to contacts who also have one.",
             "statusLabel": "Status",
@@ -787,6 +1048,11 @@
             "backupLabel": "Key backup",
             "backupDescription": "Publish an encrypted copy of your key to your XMPP server. Protected by a passphrase only you know, and readable only by your account (access model: whitelist). Lets you read encrypted history on a new device after signing in and entering the passphrase.",
             "backupAction": "Back up to server",
+            "backupCheckAction": "Check with code",
+            "backupCheckDialogTitle": "Check the server backup",
+            "backupCheckDialogBody": "Enter the backup code. The backup is opened only to check it: nothing is restored, replaced or published.",
+            "backupCheckConfirm": "Check",
+            "backupCheckSuccess": "Backup confirmed",
             "backupDialogTitle": "Back up your OpenPGP key",
             "backupDialogBody": "A passphrase has been generated to protect your key. Write it down or store it in a password manager. You'll need it when restoring on another device.",
             "backupDialogWarning": "If you lose this passphrase, the backup is unrecoverable and your encrypted history becomes unreadable on a new device. Save it now.",
@@ -808,6 +1074,8 @@
             "backupStatusInSync": "This key is backed up on the server.",
             "backupStatusMismatch": "A backup exists on the server, but it doesn't match this device's key.",
             "backupStatusUnconfirmed": "A backup exists on this server, but this key's backup status is unconfirmed.",
+            "backupStatusChanged": "Backup changed. Enter its code to confirm it.",
+            "backupStatusOutOfDate": "Backup out of date. It lacks part of this key. Back up again to update it.",
             "backupStatusUnknown": "Couldn't check whether a backup exists on this server.",
             "backupStatusRetry": "Check again",
             "statusRecoveryNeeded": "The local key could not be unlocked. Restore from backup to recover this account’s encryption identity.",
@@ -875,7 +1143,7 @@
             "rotatePluginUnavailable": "OpenPGP plugin not available",
             "trustStateCompromised": {
                 "title": "Trust state integrity check failed",
-                "description": "Local trust data may have been tampered with. Silent key re-pinning is blocked to prevent key substitution.",
+                "description": "Local trust data may have been tampered with. Check your contacts' keys before you continue.",
                 "reestablishButton": "Re-verify and continue"
             },
             "ownKeyConflict": {
@@ -1052,6 +1320,17 @@
         "notificationStatus": "Desktop Notifications",
         "notificationStatusWeb": "Notifications",
         "notificationEnabled": "Enabled. You will receive notifications",
+        "notificationDeniedMac": "Notifications blocked in macOS. Enable them in system settings.",
+        "notificationUnknownMac": "Could not read macOS notification permission. Return to this page to check again.",
+        "notificationUnsupportedMac": "Notification permission is not supported in this environment.",
+        "badgesEnabled": "App icon badges enabled",
+        "badgesDisabledMac": "App icon badges disabled in macOS. Enable them in system settings.",
+        "badgesUnsupported": "App icon badges are not supported.",
+        "badgesUnknown": "App icon badge permission is unknown.",
+        "alertsEnabledMac": "Alerts enabled in macOS",
+        "alertsDisabledMac": "Alerts disabled in macOS",
+        "alertsUnsupported": "Alerts are not supported",
+        "alertsUnknown": "macOS alert settings are unknown",
         "notificationDenied": "Disabled. Enable in system settings",
         "notificationDefault": "Not configured. Click to enable",
         "notificationUnavailable": "Not available in this browser",
@@ -1117,7 +1396,11 @@
             "indexRebuilt": "{{count}} messages indexed",
             "logs": "Logs",
             "logsDescription": "Open the folder containing Fluux diagnostic logs.",
-            "openLogs": "Open Logs Folder"
+            "openLogs": "Open Logs Folder",
+            "saveDiagnostics": "Save diagnostics…",
+            "saveDiagnosticsDescription": "Save one text file with your system details and the last 7 days of the log. Chat addresses are replaced and nothing is uploaded. Room names and nicknames can remain. Review it before sharing.",
+            "diagnosticsSaved": "Diagnostics saved",
+            "diagnosticsSaveFailed": "Could not save diagnostics"
         },
         "systemTray": {
             "title": "System tray",
@@ -1151,6 +1434,7 @@
         "whatsNew": "What's New",
         "keyboardShortcuts": "Keyboard Shortcuts",
         "about": "About",
+        "helpAndInfo": "Help & info",
         "reportIssue": "Report an issue",
         "logOut": "Log out",
         "logoutConfirm": "Are you sure you want to disconnect?",
@@ -1162,7 +1446,8 @@
         "added": "Added",
         "changed": "Changed",
         "fixed": "Fixed",
-        "removed": "Removed"
+        "removed": "Removed",
+        "viewFull": "View full changelog"
     },
     "about": {
         "title": "About",
@@ -1176,6 +1461,8 @@
         "copyVersionInfo": "Copy version info"
     },
     "profile": {
+        "trustedCertificate": "Trusted certificate",
+        "trustedCertificateDescription": "You trusted this server certificate for {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Authentication",
         "deviceDetails": "Device details",
         "sessionId": "Session ID",
@@ -1205,6 +1492,38 @@
         "priority": "Priority",
         "offlineNotice": "Profile editing is unavailable while offline",
         "connection": "Connection",
+        "tls": {
+            "level0": "Level 0 · Encrypted with obsolete algorithm",
+            "level1": "Level 1 · Classical TLS 1.2",
+            "level2": "Level 2 · Classical TLS 1.3",
+            "level3": "Level 3 · Hybrid post-quantum TLS 1.3",
+            "unknown": "Encrypted · level unknown",
+            "outside-defined-levels": "Encrypted · outside defined levels",
+            "plaintext": "Not encrypted",
+            "encrypted": "Encrypted",
+            "identity-unverified": "Server identity not verified",
+            "checking": "Checking connection",
+            "disconnected": "Not connected",
+            "details": "Connection security",
+            "unavailable": "Not available",
+            "route": "Transport",
+            "route_websocket": "Browser-managed WebSocket",
+            "route_direct-tls": "Native TCP · direct TLS",
+            "route_starttls": "Native TCP · STARTTLS",
+            "version": "TLS version",
+            "suite": "Cipher suite",
+            "group": "Key exchange group",
+            "identity": "Server identity",
+            "identity_pinned": "Certificate you trusted",
+            "identity_verified": "Verified",
+            "identity_bypassed": "Bypassed",
+            "identity_unknown": "Not available",
+            "identity_browser": "Managed by the browser",
+            "retired-draft": "Retired key exchange draft; not necessarily broken",
+            "prohibited-rc4": "RC4 cipher suite prohibited by RFC 7465",
+            "hybridNote": "Level 3 covers key exchange, not post-quantum server authentication.",
+            "reportingOnly": "The live connection level is separate from any chosen minimum."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Web Push",
@@ -1251,6 +1570,10 @@
             "description": "Select a conversation from the sidebar or create one from your contact list.",
             "action": "Start a conversation"
         },
+        "welcome": {
+            "title": "Welcome to Fluux",
+            "description": "Start a conversation with one of your contacts, or find a group chat to join."
+        },
         "rooms": {
             "title": "Chat Rooms",
             "description": "Join a room from your bookmarks or create a new group chat to start chatting.",
@@ -1267,7 +1590,7 @@
         },
         "search": {
             "title": "Search Results",
-            "description": "Select a result from the sidebar to view the conversation."
+            "description": "Message previews appear here."
         }
     },
     "avatar": {
@@ -1289,6 +1612,18 @@
         "chooseDifferentSource": "Choose different source",
         "takePhoto": "Take Photo"
     },
+    "pins": {
+        "group": "Pinned conversations",
+        "pinChat": "Pin chat",
+        "unpinChat": "Unpin chat",
+        "pinRoom": "Pin room",
+        "unpinRoom": "Unpin room",
+        "pinned": "Pinned",
+        "unpin": "Unpin",
+        "moveLeft": "Move left",
+        "moveRight": "Move right",
+        "more": "More pinned conversations"
+    },
     "shortcuts": {
         "title": "Keyboard Shortcuts",
         "navigation": "Navigation",
@@ -1300,12 +1635,15 @@
         "toggleLightDarkMode": "Toggle light/dark mode",
         "javascriptConsole": "JavaScript Console (if enabled)",
         "nextUnread": "Next unread conversation",
+        "openPinned": "Open pinned conversation",
+        "togglePin": "Pin or unpin conversation",
         "messagesView": "Messages view",
         "roomsView": "Rooms view",
         "connectionsView": "Connections view",
         "archiveView": "Archive view",
         "eventsView": "Events view",
         "adminView": "Admin view",
+        "closeConversation": "Close conversation",
         "findInConversation": "Find in conversation",
         "nextMatch": "Next match",
         "previousMatch": "Previous match",
@@ -1326,6 +1664,9 @@
         "notSupported": "File upload is not supported by this server",
         "fileTooLarge": "File is too large (max {{max}}MB)",
         "failed": "Upload failed",
+        "uploadingFile": "Uploading {{name}}",
+        "cancelUpload": "Cancel upload",
+        "timedOut": "Upload timed out",
         "dropToUpload": "Drop file to upload"
     },
     "admin": {
@@ -1441,6 +1782,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Drafts",
+        "searchDrafts": "Find a draft…",
+        "confirmResumeTitle": "Open draft?",
+        "confirmResumeEdit": "Opening the draft will discard any unsaved changes to this message.",
+        "confirmResumeWhisper": "Opening the room draft will discard any unsent private text.",
+        "confirmResumeWhisperFile": "Opening the room draft will discard any unsent private text and the attached file.",
+        "confirmResumeAction": "Discard and open draft",
+        "moreMatches": "More matches",
         "open": "Open command palette",
         "placeholder": "Go to...",
         "noResults": "No results found",
@@ -1484,11 +1833,11 @@
         "members_by_default": "New users joining the room automatically get participant role, allowing them to speak in moderated rooms.",
         "allow_private_messages_from_visitors": "Controls whether visitors (users without voice) can send private messages.",
         "allow_query_users": "Allow users to send information queries (service discovery) to other participants.",
-        "allow_visitor_status": "Allow visitors to include a status message with their presence.",
-        "allow_visitor_nickchange": "Allow visitors to change their nickname in the room.",
-        "allow_voice_requests": "Allow visitors in a moderated room to request permission to speak.",
+        "muc#roomconfig_allowvisitorstatus": "Allow visitors to include a status message with their presence.",
+        "muc#roomconfig_allowvisitornickchange": "Allow visitors to change their nickname in the room.",
+        "muc#roomconfig_allowvoicerequests": "Allow visitors in a moderated room to request permission to speak.",
         "allow_subscription": "Allow users to subscribe to room messages without being present. Subscribers receive messages without joining the room, useful for mobile clients or notifications.",
-        "voice_request_min_interval": "Minimum wait time (in seconds) between voice requests from the same visitor.",
+        "muc#roomconfig_voicerequestmininterval": "Minimum wait time (in seconds) between voice requests from the same visitor.",
         "enable_hats": "Enable badge display next to participant names, showing special roles or affiliations.",
         "mam": "Enable message archive (MAM) so clients can fetch past messages when joining or reconnecting. This is the history participants see in their chat app."
     },
@@ -1621,6 +1970,65 @@
         "sent": "Message sent. You can remove this imported item."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Search senders…",
+            "noSenders": "No matching senders",
+            "title": "Filters",
+            "from": "From",
+            "anyone": "Anyone",
+            "me": "Me",
+            "date": "Date",
+            "anyTime": "Any time",
+            "custom": "Custom range",
+            "start": "First day",
+            "end": "Last day",
+            "contains": "Contains",
+            "image": "Images",
+            "link": "Links",
+            "file": "Files",
+            "poll": "Polls",
+            "clear": "Clear filters",
+            "apply": "Apply",
+            "localEmpty": "No matches in history on this device.",
+            "archiveEmpty": "No other matches in the server archive.",
+            "pageEmpty": "No other matches on this page. Load more to check older messages.",
+            "invalidRange": "Choose a first day no later than the last day.",
+            "invalidFilters": "Complete or correct the filters before searching.",
+            "incomplete": "Some older matches may be missing because their content details are unavailable on this device.",
+            "unavailable": "Fluux could not prepare the search filters on this device."
+        },
+        "filtersBuilding": "Fluux is still preparing sender and content filters for the history on this device. Results will appear when it is ready.",
+        "needsWords": "Add a word, or choose a sender or content in Filters, to search within these dates",
+        "values": {
+            "mine": "Your own messages",
+            "link": "Messages with a link",
+            "image": "Messages with an image",
+            "file": "Messages with a file",
+            "poll": "Messages with a poll"
+        },
+        "chip": {
+            "from": "From {{name}}",
+            "mine": "Sent by me",
+            "link": "With a link",
+            "image": "With an image",
+            "file": "With a file",
+            "poll": "With a poll",
+            "list": "Search filters",
+            "after": "After {{date}}",
+            "before": "Before {{date}}",
+            "on": "Date: {{date}}",
+            "invalid": "Fluux does not understand {{filter}}",
+            "remove": "Remove {{label}}"
+        },
+        "dates": {
+            "today": "Today",
+            "yesterday": "Yesterday",
+            "thisMonth": "This month",
+            "thisYear": "This year"
+        },
+        "operators": {
+            "label": "Filters"
+        },
         "filter": {
             "all": "All",
             "conversations": "Chats",
@@ -1640,7 +2048,9 @@
         "previewBanner": "You are viewing a search result preview",
         "goToMessage": "Go to message",
         "loadingContext": "Loading messages…",
+        "previewCapNotice": "The preview is limited to {{limit}} messages. Earlier messages are in the conversation.",
         "errors": {
+            "serverNeedsWords": "The server archive needs words to search, except within a one-to-one conversation",
             "failed": "Search failed",
             "archiveRooms": "Server does not support archive search for rooms",
             "archiveUnsupported": "Server does not support archive search. Try searching within a conversation.",
@@ -1653,5 +2063,149 @@
         "edit": "{{nickname}} (edit): {{text}}",
         "retraction": "{{nickname}} deleted a message",
         "messages": "{{nickname}}: {{count}} new messages"
+    },
+    "saved": {
+        "title": "Saved messages",
+        "marker": "Saved",
+        "empty": "No saved messages",
+        "emptyHint": "Open a message's More menu and choose Save message to keep it here.",
+        "remove": "Remove from saved",
+        "encrypted": "Encrypted message",
+        "deleted": "Message deleted",
+        "tryAgain": "Try again",
+        "full": "Saved messages are full ({{count}}). Remove one to save another.",
+        "refused": "Your server refused to store this message.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Saved in this conversation ({{count}}). Only you see them.",
+        "scopeLabel": "In {{name}}",
+        "clearScope": "Show all saved messages",
+        "onlyYou": "Only you see your saved messages",
+        "zeroTitle": "Keep the messages that matter",
+        "factPrivate": "Only you see them, even in rooms",
+        "factDevices": "Available on all your devices",
+        "factOriginal": "One click back to the original",
+        "paneSavedOn": "Saved {{date}}",
+        "panePosition": "{{index}} of {{total}}",
+        "copyOnly": "The conversation history is not on this device, so this is the copy you saved."
+    },
+    "errorBoundary": {
+        "title": "Something went wrong",
+        "description": "This part of Fluux couldn't be displayed. The rest of the app keeps working.",
+        "panel": "This panel couldn't be displayed.",
+        "message": "This message couldn't be displayed.",
+        "retry": "Try again",
+        "appDescription": "Fluux ran into an unexpected error. Reloading usually fixes it.",
+        "renderLoopTitle": "Fluux stopped a rendering loop",
+        "renderLoopDescription": "Fluux detected a rendering loop and stopped it before the app froze. This is a bug. Copying the diagnostic info helps us fix it.",
+        "recentStateChanges": "Recent state changes ({{count}})",
+        "technicalDetails": "Technical details",
+        "copyDiagnostic": "Copy diagnostic info",
+        "copyFailed": "Copy failed",
+        "reloadApp": "Reload Fluux",
+        "forceReloadHint": "If this keeps happening, press Cmd+Shift+R (Ctrl+Shift+R on Windows and Linux) to force a reload."
+    },
+    "storageOutdated": {
+        "title": "Fluux was updated in another tab",
+        "description": "Reload this tab to use the new version. Until then, history and search may be slower.",
+        "reload": "Reload"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Sharing requirements",
+        "shareInRoom": "Share my read position",
+        "roomDescription": "Send only in verified, unlisted, members-only, non-anonymous rooms with fewer than 20 occupants and stable room identities. Encrypted messages are excluded.",
+        "offHidesReaders": "Turning sharing off hides others’ positions and stops new updates, but doesn’t erase archived positions.",
+        "metadata": "People here can see your shared read position. The room may archive it.",
+        "readThroughHere": "Read through here:",
+        "others_one": "+{{count}} other",
+        "others_other": "+{{count}} others",
+        "readerCount_one": "{{count}} reader",
+        "readerCount_other": "{{count}} readers",
+        "exactPosition": "People with later read positions are not included in this list.",
+        "readThrough": "Read through this message",
+        "readers": "Read through this message: {{names}}",
+        "saveFailed": "Could not save this choice on this device. Sharing is off here, but may resume after reopening the app. Check storage access.",
+        "sharedChoice": "Syncs across updated apps on this account. Older apps may use their own setting.",
+        "syncFailed": "Sharing is off on this device. Your account choice or latest change could not be confirmed. Other devices may still share."
+    },
+    "connectionMinimum": {
+        "label": "Minimum connection level",
+        "none": "No minimum",
+        "atLeast": "Level {{level}} or higher",
+        "only": "Level 3 only",
+        "saveReconnect": "Save and reconnect",
+        "description": "Applies to this account on this device.",
+        "invalid": "Stored minimum is invalid or unsupported",
+        "notSaved": "The level you chose wasn't saved, so the earlier one still applies. Try again.",
+        "accountAddress": "A level can't be saved for this account address. Enter it as name@example.com, without a port or path.",
+        "refusal": {
+            "server": {
+                "title": "Server didn't meet your minimum level",
+                "body": "No sign-in data was sent. To keep your minimum, connect again or edit the server address. To use this server anyway, choose a lower level."
+            },
+            "unavailable": {
+                "title": "Minimum level not available on this device",
+                "body": "This device can't offer the minimum level saved for this account, so no sign-in data was sent. Choose another level, then connect."
+            },
+            "endpoint": {
+                "title": "Minimum level needs a direct connection",
+                "body": "A minimum level works only over a direct TLS or STARTTLS connection, not a WebSocket address, so no sign-in data was sent. Leave the server address empty, enter a tls:// or tcp:// address, or choose No minimum."
+            },
+            "changed": {
+                "title": "Minimum level changed during sign-in",
+                "body": "This sign-in stopped before any sign-in data was sent. Connect again to use the level now chosen."
+            },
+            "notSaved": {
+                "title": "Minimum level not saved",
+                "body": "Your last change to the minimum level couldn't be saved, so the earlier level still applies. No sign-in data was sent. Choose the level again, or connect to sign in with the earlier level."
+            },
+            "invalid": {
+                "title": "Couldn't read your minimum level",
+                "body": "The minimum level saved for this account couldn't be read, so no sign-in data was sent. Choose a level, then connect."
+            },
+            "setup": {
+                "title": "Couldn't prepare the connection",
+                "body": "The app couldn't prepare a connection at your minimum level, so no sign-in data was sent. Connect again. If it keeps failing, restart the app."
+            },
+            "account": {
+                "title": "Check your account address",
+                "body": "This account address can't be used to sign in, so no sign-in data was sent. Enter it as name@example.com, without a port or path, then connect."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "About TLS levels",
+        "minimumTitle": "About minimum levels",
+        "rule": "If you set a minimum, Fluux blocks sign-in when the connection doesn’t meet it.",
+        "scope": "These levels describe TLS between Fluux and your server, not end-to-end message encryption or connections between servers.",
+        "requirements": "Levels 1–3 require verified server identity, an approved cipher suite and an approved key exchange method. In the desktop app, a certificate you trusted for the account counts too, even if you did not compare its fingerprint.",
+        "requirementsMobile": "Levels 1–3 require verified server identity, an approved cipher suite and an approved key exchange method. A certificate trusted for this account after matching the fingerprint from your server administrator counts as verified identity. The connection must still meet the encryption requirements of the level.",
+        "level": "Level {{level}}",
+        "level1": "TLS 1.2 with classical key exchange.",
+        "level2": "TLS 1.3 with classical key exchange.",
+        "level3": "TLS 1.3 with hybrid post-quantum key exchange (classical and ML-KEM).",
+        "level0": "Level 0 warns about an obsolete algorithm; it isn’t a minimum you can choose.",
+        "none": "Keeps normal negotiation without adding a TLS level requirement.",
+        "accept1": "Accepts levels 1, 2 and 3.",
+        "accept2": "Accepts levels 2 and 3.",
+        "accept3": "Accepts only level 3.",
+        "availability": "New choices depend on what this app build can enforce, not the current connection level."
+    },
+    "preview": {
+        "pollClosed": "Poll closed: {{title}}",
+        "photo": "Photo",
+        "video": "Video",
+        "audio": "Audio",
+        "code": "Code",
+        "text": "Text",
+        "pdf": "PDF",
+        "book": "Book",
+        "spreadsheet": "Spreadsheet",
+        "presentation": "Presentation",
+        "document": "Document",
+        "archive": "Archive",
+        "file": "File"
     }
 }

@@ -136,6 +136,9 @@ void i18n.use(initReactI18next).init({
           rooms: {
             action: 'Create a room',
           },
+          welcome: {
+            title: 'Welcome to Fluux',
+          },
         },
         // Connection status (App auto-reconnect spinner)
         status: {
@@ -255,11 +258,15 @@ if (typeof window === 'undefined') {
   }
 
   // Mock matchMedia for jsdom (not available by default)
-  // Returns desktop (non-mobile) by default - tests can override in specific files
+  // Returns desktop (non-mobile) by default - tests can override in specific files.
+  // A min-width query follows innerWidth, as a browser's does: the pane layout reads one.
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     value: vi.fn().mockImplementation((query: string) => ({
-      matches: false, // Default to desktop/non-mobile
+      get matches() {
+        const minWidth = /^\(min-width: (\d+)px\)$/.exec(query)
+        return minWidth !== null && window.innerWidth >= Number(minWidth[1])
+      },
       media: query,
       onchange: null,
       addListener: vi.fn(), // Deprecated
@@ -374,6 +381,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
         isIgnored: () => false,
         getIgnoredForRoom: () => [],
         rehydrate: vi.fn(),
+        reset: vi.fn(),
       }),
       subscribe: vi.fn(() => vi.fn()),
     },
@@ -461,6 +469,7 @@ vi.mock('@fluux/sdk/stores', async (importOriginal) => {
         isIgnored: () => false,
         getIgnoredForRoom: () => [],
         rehydrate: vi.fn(),
+        reset: vi.fn(),
       }),
       subscribe: vi.fn(() => vi.fn()),
     },
@@ -507,6 +516,14 @@ vi.mock('@fluux/sdk/react', () => ({
       roomTabIndicator: () => 'none',
       getMAMQueryState: () => ({ isLoading: false, hasMoreHistory: false }),
     }
+    return selector ? selector(state) : state
+  }),
+  useSavedStore: vi.fn((selector) => {
+    const state = { entries: {}, pending: {}, loaded: true, limit: undefined, refusals: 0 }
+    return selector ? selector(state) : state
+  }),
+  usePinnedStore: vi.fn((selector) => {
+    const state = { pins: [], dirty: false, synced: false, refused: false }
     return selector ? selector(state) : state
   }),
   useRosterStore: vi.fn((selector) => {

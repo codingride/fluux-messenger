@@ -1,4 +1,6 @@
 import { AvatarStateOwner, captureOccupantAvatar, registerAvatarStateOwner } from '../utils/avatarState'
+import { raceDeadline } from '../utils/deadline'
+import { onStorageOutdated } from '../utils/idbConnection'
 import { Client, Element, xml } from '@xmpp/client'
 import { createActor, type Subscription, type Snapshot } from 'xstate'
 import type { EventHook } from './EventHook'
@@ -34,7 +36,7 @@ import { createStoreBindings } from '../bindings/storeBindings'
 import { setupStoreSideEffects } from './sideEffects'
 import type { SideEffectHost } from './sideEffectHost'
 import { connectionStore } from '../stores/connectionStore'
-import { chatStore } from '../stores/chatStore'
+import { chatStore, retryUnloadedChatAccount } from '../stores/chatStore'
 import { rosterStore } from '../stores/rosterStore'
 import { roomStore } from '../stores/roomStore'
 import { eventsStore } from '../stores/eventsStore'
@@ -42,13 +44,15 @@ import { adminStore } from '../stores/adminStore'
 import { blockingStore } from '../stores/blockingStore'
 import { consoleStore } from '../stores/consoleStore'
 import { ignoreStore } from '../stores/ignoreStore'
+import { pinnedStore } from '../stores/pinnedStore'
 import { detectPlatform } from './platform'
 import { isDeadSocketError } from './modules/connectionUtils'
+import { reportRawStanzasSent } from './modules/smPatches'
 import { RequestTimeoutError } from './errors'
 import { getBareJid, getDomain } from './jid'
 import { routeStanza } from './stanzaRouting'
 import { createE2EEDiagnosticLogger } from './e2eeDiagnosticLogger'
-import { getStorageScopeJid, setStorageScopeJid } from '../utils/storageScope'
+import { captureStorageScope, getStorageScopeJid, setStorageScopeJid } from '../utils/storageScope'
 import { clearLocallyPublishedDisplayed } from './localMdsPublishes'
 import { generateUUID } from '../utils/uuid'
 
@@ -109,6 +113,8 @@ import { StateSnapshot } from './modules/stateSnapshot'
 import { Chat } from './modules/Chat'
 import { Roster } from './modules/Roster'
 import { MUC } from './modules/MUC'
+import type { RoomReadMarkers } from './modules/RoomReadMarkers'
+import { SharedRoomReadMarkers } from './modules/SharedRoomReadMarkers'
 import { Admin } from './modules/Admin'
 import { Profile } from './modules/Profile'
 import { Discovery } from './modules/Discovery'
@@ -119,13 +125,15 @@ import { PubSub } from './modules/PubSub'
 import { Blocking } from './modules/Blocking'
 import { Ignore } from './modules/Ignore'
 import { ConversationSync } from './modules/ConversationSync'
+import { SavedMessages } from './modules/SavedMessages'
+import { PinnedConversations } from './modules/PinnedConversations'
 import { Mds } from './modules/Mds'
 import { Push } from './modules/Push'
 import { EntityTime } from './modules/EntityTime'
 import { LastActivity } from './modules/LastActivity'
 import { MAM } from './modules/MAM'
 import { Poll } from './modules/Poll'
-import { E2EEManager, InMemoryStorageBackend, type StorageBackend, type XMPPPrimitives } from './e2ee'
+import { E2EEManager, InMemoryStorageBackend, type StorageBackend, type XMPPPrimitives, type PEPItem, type PEPPublishOptions } from './e2ee'
 import { DeferredDecryptEngine } from './e2ee/deferredDecrypt'
 import { SessionLifecycleEngine } from './sessionLifecycle'
 import { dataToElement } from './e2ee/stanzaAdapter'
@@ -136,9 +144,9 @@ import {
 import { NS_MAM, NS_PING } from './namespaces'
 import { createDefaultStoreBindings } from './defaultStoreBindings'
 import { createPresenceReader, type PresenceReader } from './presenceReader'
-import { initSearchIndex, backfillFromMessageCache, updateMessage as updateSearchIndex } from '../utils/searchIndex'
-import { getMessagesWithEncryptedPayload, updateMessage as cacheUpdateMessage, deleteMessage as cacheDeleteMessage, deleteMessageForRecovery } from '../utils/messageCache'
-import { queryPepNodeSymbol } from './rawXmppAccess'
+import { initSearchIndex, backfillFromMessageCache, migrateSearchPostings, migrateSearchFilters, updateMessage as updateSearchIndex } from '../utils/searchIndex'
+import { getMessagesWithEncryptedPayload, updateMessage, deleteMessage, deleteMessageForRecovery } from '../utils/messageCache'
+import { queryPepNodeSymbol, publishPepNodeSymbol } from './rawXmppAccess'
 
 /**
  * The protocol modules the SDK drives on the consumer's behalf.
@@ -156,8 +164,10 @@ interface InternalSurface {
   mam: MAM
   mds: Mds
   conversationSync: ConversationSync
+  savedMessages: SavedMessages
+  pinnedConversations: PinnedConversations
   /** Fetches and merges the conversation list outside a fresh session's setup. */
-  refreshConversationList(): Promise<void>
+  refreshConversationList(reason?: 'readback'): Promise<boolean>
   /**
    * Resolves once the server has answered a ping sent now and the encrypted
    * messages received before that answer are decrypted, or after the timeout.
@@ -264,7 +274,10 @@ export class XMPPClient {
   private userAgentId?: string
   private shouldAutoReconnect?: () => boolean
   private e2eeStorageBackend: StorageBackend = new InMemoryStorageBackend()
+  private readonly e2eeStorageByPlugin = new Map<string, StorageBackend>()
   private proxyAdapter?: ProxyAdapter
+  private getMinimumConnectionLevel?: (jid: string) => number
+  private getMinimumConnectionRevision?: (jid: string) => number
   private streamManagementMaxSeconds?: number
   private privacyOptions?: PrivacyOptions
   private readonly e2eePlugins?: readonly string[]
@@ -311,6 +324,10 @@ export class XMPPClient {
    * Handles room operations, bookmarks, and group messaging.
    */
   public rooms!: MUC
+
+  /** Opt-in room peer read positions, separate from private XEP-0490 sync. */
+  public roomReadMarkers!: RoomReadMarkers
+  private stopRoomReadReconnect?: () => void
 
   /**
    * Server administration module (XEP-0133).
@@ -514,6 +531,12 @@ export class XMPPClient {
       value: (jid: string, node: string, maxItems?: number) =>
         this.#internal.pubsub.query(jid, node, maxItems),
     })
+    Object.defineProperty(this, publishPepNodeSymbol, {
+      configurable: false,
+      enumerable: false,
+      value: (node: string, item: PEPItem, options?: PEPPublishOptions) =>
+        this.#internal.pubsub.publish(node, item, options),
+    })
 
     storeBinders.set(this, (stores) => this.initializeModules(stores))
 
@@ -523,6 +546,8 @@ export class XMPPClient {
     this.userAgentId = config.userAgentId
     this.shouldAutoReconnect = config.shouldAutoReconnect
     this.proxyAdapter = config.proxyAdapter
+    this.getMinimumConnectionLevel = config.getMinimumConnectionLevel
+    this.getMinimumConnectionRevision = config.getMinimumConnectionRevision
     this.streamManagementMaxSeconds = config.streamManagementMaxSeconds
     resolveSmRequestSeconds(this.streamManagementMaxSeconds) // reject invalid values before connecting
     // Store privacy options for avatar fetching behavior
@@ -604,12 +629,24 @@ export class XMPPClient {
    * Can be called after {@link destroy} to re-establish bindings
    * (used by XMPPProvider for React StrictMode compatibility).
    */
+  /** Surface a newer client's schema upgrade as `storage:outdated`, once per database. */
+  private forwardOutdatedStorage(): () => void {
+    const reported = new Set<string>()
+    return onStorageOutdated((database) => {
+      if (reported.has(database)) return
+      reported.add(database)
+      this.emitSDK('storage:outdated', { database })
+    })
+  }
+
   setupBindings(): void {
     // Clean up any existing bindings first (idempotent)
     for (const cleanup of this.cleanupFunctions) {
       try { cleanup() } catch { /* ignore */ }
     }
     this.cleanupFunctions = []
+    this.roomReadMarkers?.resumeLifecycle()
+    if (!this.stopRoomReadReconnect) this.stopRoomReadReconnect = this.subscribeToBus('reconnecting', () => { void this.roomReadMarkers.invalidateSession() })
 
     // Subscribe to persist presence state changes to sessionStorage
     const presencePersistSubscription = this.presenceActor.subscribe(() => {
@@ -636,6 +673,8 @@ export class XMPPClient {
     }))
     this.storeBindings = unsubscribeStoreBindings
     this.cleanupFunctions.push(unsubscribeStoreBindings)
+
+    this.cleanupFunctions.push(this.forwardOutdatedStorage())
 
     // Set up store-based side effects (activeConversation -> load cache, MAM fetch)
     const unsubscribeSideEffects = setupStoreSideEffects(this.createSideEffectHost())
@@ -671,14 +710,17 @@ export class XMPPClient {
     const getE2EE = () => this.e2ee
     const getRooms = () => this.rooms
     const getServer = () => this.server
+    const getIgnore = () => this.ignore
     const getInternal = () => this.#internal
     return {
       subscribe: this.subscribe.bind(this) as SideEffectHost['subscribe'],
       isConnected: () => this.isConnected(),
+      getJid: () => this.getJid(),
       retryPendingDecrypts: () => this.retryPendingDecrypts(),
       get e2ee() { return getE2EE() },
       get rooms() { return getRooms() },
       get server() { return getServer() },
+      get ignore() { return getIgnore() },
       get internal() { return getInternal() },
     }
   }
@@ -707,8 +749,8 @@ export class XMPPClient {
       getOwnBareJid: () => (this.currentJid ? getBareJid(this.currentJid) : ''),
       cache: {
         getMessagesWithEncryptedPayload,
-        updateMessage: cacheUpdateMessage,
-        deleteMessage: cacheDeleteMessage,
+        updateMessage,
+        deleteMessage,
         deleteMessageForRecovery,
       },
     })
@@ -720,32 +762,43 @@ export class XMPPClient {
     // before login.
 
     const moduleDeps = {
+      getRoomReadMarkers: () => this.roomReadMarkers,
+      lookUpRoomArchiveAnchor: (roomJid: string, archiveId: string) => this.#internal.mam.lookUpArchivedMessage(roomJid, true, archiveId),
       stores: this.stores,
       flushRoomOccupants: (roomJid?: string) => this.storeBindings?.flushOccupants(roomJid),
       waitForRoomOccupants: (roomJid: string) => this.storeBindings?.waitForOccupants(roomJid) ?? Promise.resolve(),
       presence: this.presenceReader,
-      sendStanza: (stanza: Element) => this.sendStanza(stanza),
+      sendStanza: (stanza: Element, beforeWrite?: () => void) => beforeWrite ? this.sendStanza(stanza, beforeWrite) : this.sendStanza(stanza),
       sendIQ: (iq: Element, timeoutMs?: number) => this.sendIQ(iq, timeoutMs),
       avatarState: this.avatarState,
       getCurrentJid: () => this.currentJid,
       emit: <K extends keyof ClientEvents>(event: K, ...args: Parameters<ClientEvents[K]>) => this.emit(event, ...args),
       emitSDK: <K extends keyof SDKEvents>(event: K, payload: SDKEvents[K]) => this.emitSDK(event, payload),
+      beginMessageRetry: (to: string, messageId: string) => this.connection.beginMessageRetry(to, messageId),
       getXmpp: () => this.getXmpp(),
       storageAdapter: this.storageAdapter,
       fastTokenStorage: this.fastTokenStorage,
       userAgentId: this.userAgentId,
       proxyAdapter: this.proxyAdapter,
+      getMinimumConnectionLevel: this.getMinimumConnectionLevel,
+      getMinimumConnectionRevision: this.getMinimumConnectionRevision,
       streamManagementMaxSeconds: this.streamManagementMaxSeconds,
       registerMAMCollector: (queryId: string, collector: (stanza: Element) => void) => this.registerMAMCollector(queryId, collector),
       privacyOptions: this.privacyOptions,
       getE2EEManager: () => this.e2ee,
       recoverCorrection: (...args: Parameters<DeferredDecryptEngine['recoverCorrection']>) => this.deferredDecrypt?.recoverCorrection(...args),
       shouldAutoReconnect: this.shouldAutoReconnect,
+      retryUnloadedChatAccount,
+      adoptChangedPassword: (accountJid: string, password: string) => this.connection.adoptChangedPassword(accountJid, password),
     }
 
     this.connection = new Connection(moduleDeps)
     this.connectionActor = this.connection.getConnectionActor()
     const pubsub = new PubSub(moduleDeps)
+    this.roomReadMarkers?.cancelPending()
+    this.roomReadMarkers = new SharedRoomReadMarkers(moduleDeps)
+    this.stopRoomReadReconnect?.()
+    this.stopRoomReadReconnect = this.subscribeToBus('reconnecting', () => { void this.roomReadMarkers.invalidateSession() })
     const mam = new MAM(moduleDeps)
     this.messages = new Chat(moduleDeps, mam)
     this.poll = new Poll(moduleDeps, this.messages)
@@ -760,11 +813,13 @@ export class XMPPClient {
     this.ignore = new Ignore(moduleDeps)
     const conversationSync = new ConversationSync(moduleDeps)
     const mds = new Mds(moduleDeps)
+    const savedMessages = new SavedMessages(moduleDeps)
+    const pinnedConversations = new PinnedConversations(moduleDeps)
     this.push = new Push(moduleDeps)
     this.#internal = {
       on: (event, handler) => this.subscribeToBus(event, handler as ClientEvents[typeof event]),
-      mam, mds, conversationSync, entityTime, lastActivity, pubsub,
-      refreshConversationList: () => this.sessionLifecycle.refreshConversationList(),
+      mam, mds, conversationSync, savedMessages, pinnedConversations, entityTime, lastActivity, pubsub,
+      refreshConversationList: (reason) => this.sessionLifecycle.refreshConversationList(reason),
       waitForReplayIngested: (timeoutMs) => this.waitForReplayIngested(timeoutMs),
     }
     internalSurfaces.set(this, this.#internal)
@@ -787,19 +842,22 @@ export class XMPPClient {
       sendStanza: (stanza) => this.sendStanza(stanza),
       emitSDK: moduleDeps.emitSDK,
       emitOnline: () => this.emit('online'),
-      emitFreshSessionInputsReady: () => this.emit('freshSessionInputsReady'),
-      emitFreshSessionDiscoverySettled: () => this.emit('freshSessionDiscoverySettled'),
-      emitConversationListReady: (conversations) => this.emit('conversationListReady', conversations),
+      emitSessionPhase: (phase) => this.emit('sessionPhase', phase),
+      emitFreshSessionInputsReady: (generation) => this.emit('freshSessionInputsReady', generation),
+      emitFreshSessionDiscoverySettled: (generation) => this.emit('freshSessionDiscoverySettled', generation),
+      emitConversationListReady: (...args) => this.emit('conversationListReady', ...args),
       connectPresence: () => this.presenceActor.send({ type: 'CONNECT' }),
     })
 
     // Set up post-connection handler
     this.connection.setConnectionSuccessHandler(async (isResumption, previouslyJoinedRooms, disconnectDurationMs) => {
       await this.sessionLifecycle.handleConnectionSuccess(isResumption, previouslyJoinedRooms, disconnectDurationMs)
+      void this.roomReadMarkers.refreshSession(false).catch(error => console.warn('[SDK] Room consent refresh failed:', error))
     })
 
     // Set up disconnect handler to transition presence machine
     this.connection.setDisconnectHandler(() => {
+      void this.roomReadMarkers.invalidateSession()
       this.avatarState.cancel()
       this.presenceActor.send({ type: 'DISCONNECT' })
     })
@@ -812,6 +870,7 @@ export class XMPPClient {
     // arrival. ensureE2EEManager rebuilds it if the next session is for
     // another identity.
     this.connection.setSessionEndedHandler(() => {
+      void this.roomReadMarkers.invalidateSession()
       void this.tearDownE2EEManager()
     })
 
@@ -821,6 +880,7 @@ export class XMPPClient {
     // refreshed may be out of date. A manager for another account is left
     // alone; ensureE2EEManager replaces it.
     this.connection.setSessionStartedHandler((isResumption) => {
+      void this.roomReadMarkers.invalidateSession()
       const manager = this.e2ee
       if (!manager || !this.currentJid || manager.getAccountJid() !== getBareJid(this.currentJid)) return
       manager.notifyReconnected({ resumed: isResumption })
@@ -828,12 +888,15 @@ export class XMPPClient {
 
     // Set up stanza router - Connection will call this for each incoming stanza
     this.connection.setStanzaHandler((stanza: Element) => {
-      // Emit for external listeners
+      // Connection calls this once per incoming stanza and emits no stanza on the bus
+      // itself, so this is the stanza's one copy on the raw feed (onStanza).
       this.emit('stanza', stanza)
 
       // Dispatch to MAM collectors first (before module routing)
       // This handles MAM query results without adding temporary listeners
       this.dispatchToMAMCollectors(stanza)
+      // Bodyless room markers must be consumed before Chat's body filtering.
+      if (this.roomReadMarkers.observe(stanza)) return
 
       // Order is derived from how narrowly each module declares its claims,
       // not from the position of a module in this list. See core/stanzaRouting.
@@ -993,9 +1056,19 @@ export class XMPPClient {
     ...args: Parameters<ClientEvents[K]>
   ): void {
     this.eventHandlers.get(event)?.forEach((handler) => {
-      // Type assertion needed because the Map stores handlers as a union type
-      // but we know at runtime that handlers for this event accept these args
-      ;(handler as (...args: Parameters<ClientEvents[K]>) => void)(...args)
+      try {
+        // Type assertion needed because the Map stores handlers as a union type
+        // but we know at runtime that handlers for this event accept these args
+        const result: unknown = (handler as (...args: Parameters<ClientEvents[K]>) => unknown)(...args)
+        // Async handlers are not awaited; their rejection must not escape as
+        // an unhandled rejection (fatal for Node hosts in strict mode).
+        if (result instanceof Promise) {
+          result.catch((error: unknown) => console.error(`[SDK] Async handler failed for ${String(event)}:`, error))
+        }
+      } catch (error) {
+        // Same contract as emitSDK: one failing handler must not skip the rest.
+        console.error(`[SDK] Handler failed for ${String(event)}:`, error)
+      }
     })
   }
 
@@ -1169,6 +1242,7 @@ export class XMPPClient {
     // snapshot hydration below cancels it, not only the part after them.
     const requestEpoch = this.connection.disconnectEpoch
     options = { ...options, jid: options.jid.trim() }
+    const minimumRevision = this.getMinimumConnectionRevision?.(options.jid)
     const scopedJid = getBareJid(options.jid)
     rosterStore.getState().switchAccount(scopedJid)
     const previousScope = getStorageScopeJid()
@@ -1177,17 +1251,24 @@ export class XMPPClient {
       chatStore.getState().switchAccount(scopedJid)
       roomStore.getState().switchAccount(scopedJid)
       ignoreStore.getState().rehydrate()
+      // Before any edit can run: a pin made while offline must extend the saved list, not replace it.
+      pinnedStore.getState().hydrate()
     }
 
     // Connection does not wait for local search initialization; backfill policy
     // belongs to backfillFromMessageCache.
+    const searchScope = captureStorageScope()
     void (async () => {
       try {
         await initSearchIndex(scopedJid)
+        searchScope.assertCurrent()
         await backfillFromMessageCache()
+        searchScope.assertCurrent()
+        await migrateSearchPostings()
       } catch {
-        // Ignore — search index is non-critical for connection
+        // Search initialization must not prevent sign-in or filter recovery.
       }
+      if (searchScope.isCurrent()) await migrateSearchFilters()
     })()
 
     this.currentJid = options.jid
@@ -1201,7 +1282,7 @@ export class XMPPClient {
       await this.stateSnapshot.hydrate(scopedJid)
     }
 
-    return this.connection.connect(options, requestEpoch)
+    return this.connection.connect(options, requestEpoch, minimumRevision)
   }
 
   /**
@@ -1365,8 +1446,9 @@ export class XMPPClient {
         this.presenceActor.send({ type: 'SLEEP_DETECTED' })
         break
     }
-    // Delegate to connection module for connection-level handling
-    return this.connection.notifySystemState(state, sleepDurationMs)
+    const consent = state === 'visible' || state === 'foreground' || state === 'awake'
+      ? this.roomReadMarkers.refreshForegroundConsent() : this.roomReadMarkers.suspendViewing()
+    await Promise.all([consent, this.connection.notifySystemState(state, sleepDurationMs)])
   }
 
   /**
@@ -1438,6 +1520,9 @@ export class XMPPClient {
    * ```
    */
   destroy(): void {
+    this.stopRoomReadReconnect?.()
+    this.stopRoomReadReconnect = undefined
+    this.roomReadMarkers?.cancelPending()
     this.avatarState.cancel()
     // Unload all event hooks
     for (const hook of this.eventHooks.values()) {
@@ -1462,7 +1547,8 @@ export class XMPPClient {
   }
 
   /**
-   * Commit queued occupant updates, then flush debounced snapshot writes to storage.
+   * Commit queued occupant and contact presence updates, then flush debounced
+   * snapshot writes to storage.
    *
    * Call this from `beforeunload`/`pagehide` handlers so the latest store
    * state (roster, rooms, profile) survives page reload. SM counters still
@@ -1471,6 +1557,7 @@ export class XMPPClient {
    */
   async flushStateSnapshot(): Promise<void> {
     this.storeBindings?.flushOccupants()
+    rosterStore.getState().flushPresence()
     if (this.stateSnapshot) {
       await this.stateSnapshot.flush()
     }
@@ -1789,6 +1876,9 @@ export class XMPPClient {
    * This is primarily intended for the XMPP console/debugging feature.
    * For normal operations, use the module APIs instead.
    *
+   * The text goes out unchanged. Each iq, message or presence in it is counted
+   * by Stream Management and logged as sent, like any other outgoing stanza.
+   *
    * @example
    * ```typescript
    * await client.sendRawXml('<presence/>')
@@ -1801,6 +1891,7 @@ export class XMPPClient {
     } catch (err) {
       this.repairAndRethrowSendError(err)
     }
+    reportRawStanzasSent(xmpp, xmlString)
   }
 
   /**
@@ -1868,10 +1959,20 @@ export class XMPPClient {
    * The primary use case is injecting a persistent IndexedDB backend on web
    * (where the default InMemoryStorageBackend would lose key material on
    * page reload).
+   *
+   * Pass `pluginId` to scope the backend to a single plugin — e.g. giving
+   * one plugin its own dedicated store — instead of replacing the shared
+   * default. The override is retained even if called before the manager
+   * exists, so a later `ensureE2EEManager()` build still routes that plugin
+   * to it.
    */
-  setE2EEStorageBackend(backend: StorageBackend): void {
-    this.e2eeStorageBackend = backend
-    this.e2ee?.setStorage(backend)
+  setE2EEStorageBackend(backend: StorageBackend, pluginId?: string): void {
+    if (pluginId === undefined) {
+      this.e2eeStorageBackend = backend
+    } else {
+      this.e2eeStorageByPlugin.set(pluginId, backend)
+    }
+    this.e2ee?.setStorage(backend, pluginId)
   }
 
   /**
@@ -1921,6 +2022,7 @@ export class XMPPClient {
 
     this.e2ee = new E2EEManager({
       storage: this.e2eeStorageBackend,
+      storageByPlugin: this.e2eeStorageByPlugin,
       xmpp: this.buildE2EEPrimitives(),
       account: { jid: bareJid },
       logger: e2eeLogger,
@@ -2046,8 +2148,8 @@ export class XMPPClient {
     }
   }
 
-  protected async sendStanza(stanza: Element): Promise<void> {
-    const write = this.beginStanzaSend(stanza)
+  protected async sendStanza(stanza: Element, beforeWrite?: () => void): Promise<void> {
+    const write = beforeWrite ? this.beginStanzaSend(stanza, beforeWrite) : this.beginStanzaSend(stanza)
     try {
       // The observer receives a deep snapshot, so it cannot alter the wire or
       // replay form. Dispatch stays ahead of every reply the send can expose.
@@ -2094,12 +2196,7 @@ export class XMPPClient {
       // of every reply the send can expose.
       this.emitApplicationStanzaOut(iq)
       const response = timeoutMs != null
-        ? await Promise.race([
-            request,
-            new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new RequestTimeoutError(timeoutMs)), timeoutMs)
-            ),
-          ])
+        ? await raceDeadline(request, timeoutMs, () => { throw new RequestTimeoutError(timeoutMs) })
         : await request
       this.observeTransportIQReply(iq, response)
       return response
@@ -2108,8 +2205,9 @@ export class XMPPClient {
     }
   }
 
-  protected beginStanzaSend(stanza: Element): Promise<void> {
+  protected beginStanzaSend(stanza: Element, beforeWrite?: () => void): Promise<void> {
     const xmpp = this.requireTransport('', { checkSocket: true })
+    beforeWrite?.()
     try {
       return xmpp.send(stanza)
     } catch (err) {

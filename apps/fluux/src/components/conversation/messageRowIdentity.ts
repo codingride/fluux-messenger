@@ -1,9 +1,11 @@
-import { findMessageRowIndex, messageRowRef, matchesMessageRowAlias, type MessageRowRef } from '@fluux/sdk'
+import { chatArchivePair, findMessageRowIndex, messageRowRef, matchesMessageRowAlias, isMessageRow, type MessageRowRef } from '@fluux/sdk'
+import type { MessageRowOccurrence } from './scrollPositionModel'
 import type { WrapIdentity } from '@/stores/wrappedCodeBlocksStore'
 
 const OCCUPANT_ROW_PREFIX = 'occupant-row:'
 const CLIENT_ROW_PREFIX = 'client-row:'
 const ARCHIVE_ROW_PREFIX = 'archive-row:'
+const CHAT_ARCHIVE_ROW_PREFIX = 'chat-archive-row:'
 const ORIGIN_ROW_PREFIX = 'origin-row:'
 
 /**
@@ -25,6 +27,8 @@ const ORIGIN_ROW_PREFIX = 'origin-row:'
  */
 export function messageRowId(message: Omit<Parameters<typeof messageRowRef>[0], 'id'> & { id?: string; type?: 'chat' | 'groupchat' }): string | undefined {
   if (!message.id) return message.id
+  const archive = message.type !== 'groupchat' && !message.occupantId && chatArchivePair(message)
+  if (archive) return `${CHAT_ARCHIVE_ROW_PREFIX}${JSON.stringify([message.id, archive.by, archive.id])}`
   const { id, occupantId, stanzaId, originId, unconfirmed } = messageRowRef(message.type === 'chat' ? { id: message.id, stanzaId: message.stanzaId, originId: message.originId } : { ...message, id: message.id })
   if (stanzaId) return `${ARCHIVE_ROW_PREFIX}${JSON.stringify([id, occupantId ?? null, stanzaId,
     ...(unconfirmed !== undefined ? [unconfirmed] : [])])}`
@@ -32,7 +36,7 @@ export function messageRowId(message: Omit<Parameters<typeof messageRowRef>[0], 
   if (originId) return `${ORIGIN_ROW_PREFIX}${JSON.stringify([id, originId])}`
   // An ordinary id that LOOKS like a handle is escaped into the reserved
   // namespace, so encode/decode stays injective for every possible client id.
-  return id.startsWith(OCCUPANT_ROW_PREFIX) || id.startsWith(CLIENT_ROW_PREFIX) || id.startsWith(ARCHIVE_ROW_PREFIX) || id.startsWith(ORIGIN_ROW_PREFIX)
+  return id.startsWith(OCCUPANT_ROW_PREFIX) || id.startsWith(CLIENT_ROW_PREFIX) || id.startsWith(ARCHIVE_ROW_PREFIX) || id.startsWith(ORIGIN_ROW_PREFIX) || id.startsWith(CHAT_ARCHIVE_ROW_PREFIX)
     ? `${CLIENT_ROW_PREFIX}${JSON.stringify(id)}`
     : id
 }
@@ -51,8 +55,13 @@ export function messageRowId(message: Omit<Parameters<typeof messageRowRef>[0], 
 export function messageRowKey(message: Parameters<typeof messageRowId>[0] & { timestamp?: Date; receivedAt?: Date }): string | undefined {
   const rowId = messageRowId(message)
   if (!rowId || message.type !== 'groupchat' || message.stanzaId) return rowId
+  const instant = messageRowReceipt(message)
+  return instant ? `${rowId}@${instant}` : rowId
+}
+
+export function messageRowReceipt(message: { receivedAt?: Date; timestamp?: Date }): string | undefined {
   const instant = message.receivedAt ?? message.timestamp
-  return instant ? `${rowId}@${instant.getTime()}` : rowId
+  return instant ? String(instant.getTime()) : undefined
 }
 
 /**
@@ -110,6 +119,17 @@ export function messageRowKeys<T extends Parameters<typeof messageRowKey>[0] & {
  * receive the decoded `MessageRowRef`, never the presentation string.
  */
 export function messageRowRefFromRowId(rowId: string): MessageRowRef {
+  if (rowId.startsWith(CHAT_ARCHIVE_ROW_PREFIX)) {
+    try {
+      const parsed: unknown = JSON.parse(rowId.slice(CHAT_ARCHIVE_ROW_PREFIX.length))
+      if (Array.isArray(parsed) && parsed.length === 3 && parsed.every(value => typeof value === 'string')) {
+        return { id: parsed[0], ownArchiveBy: parsed[1], ownArchiveId: parsed[2] }
+      }
+    } catch {
+      return { id: rowId }
+    }
+    return { id: rowId }
+  }
   if (rowId.startsWith(ORIGIN_ROW_PREFIX)) {
     try {
       const parsed: unknown = JSON.parse(rowId.slice(ORIGIN_ROW_PREFIX.length))
@@ -189,14 +209,48 @@ function cssString(value: string): string {
   return `"${value.replace(/["\\\n\r\f]/g, char => `\\${char.charCodeAt(0).toString(16)} `)}"`
 }
 
+/** Mount keys distinguish room occurrences that legitimately share a presentation handle. */
+export function findMessageRowByKey(root: ParentNode, key: string): HTMLElement | null {
+  return root.querySelector<HTMLElement>(`[data-message-row-key=${cssString(key)}]`)
+}
+
+export function captureMessageRowOccurrence(row: HTMLElement): MessageRowOccurrence | undefined {
+  const rowId = readMessageRowId(row)
+  const { messageFrom: from, messageReceivedAt: receivedAt } = row.dataset
+  return rowId && from && receivedAt ? { rowId, from, receivedAt } : undefined
+}
+
+export function findMessageRowOccurrence(root: ParentNode, key: string, occurrence?: MessageRowOccurrence): HTMLElement | null {
+  const exact = findMessageRowByKey(root, key)
+  if (exact || !occurrence) return exact
+  const ref = messageRowRefFromRowId(occurrence.rowId)
+  const matches = (row: HTMLElement) => {
+    const rowId = readMessageRowId(row)
+    if (!rowId || row.dataset.messageReceivedAt !== occurrence.receivedAt) return false
+    const refFromDom = messageRowRefFromRowId(rowId)
+    const candidate = { ...refFromDom, stanzaId: refFromDom.stanzaId ?? row.dataset.stanzaId }
+    const alias = row.dataset.messageRowAlias ? messageRowRefFromRowId(row.dataset.messageRowAlias) : undefined
+    const qualifiedIdentity = ref.occupantId && candidate.occupantId === ref.occupantId ||
+      ref.stanzaId && candidate.stanzaId === ref.stanzaId ||
+      chatArchivePair(ref) && isMessageRow(candidate, ref) ||
+      matchesMessageRowAlias(alias, ref) && !!(ref.occupantId || ref.stanzaId || ref.originId)
+    if (row.dataset.messageFrom !== occurrence.from && !qualifiedIdentity) return false
+    return isMessageRow({ ...candidate, originId: candidate.originId ?? row.dataset.originId, localRowRef: alias }, ref)
+  }
+  // Archive enrichment can rename a mount key; receipt and qualified aliases must still name one occurrence.
+  const candidates = messageRowElements(root).filter(matches)
+  return candidates.length === 1 ? candidates[0] : null
+}
+
 /** Accepts a presentation handle; normalize literal IDs with {@link messageTargetRowId} first. */
 export function findMessageRowElement(root: ParentNode, rowId: string): HTMLElement | null {
   const quoted = cssString(rowId)
   const exact = root.querySelector<HTMLElement>(`[data-message-row-id=${quoted}]`)
   if (exact) return exact
+  const ref = messageRowRefFromRowId(rowId)
+  if (chatArchivePair(ref)) return null
   const confirmed = root.querySelector<HTMLElement>(`[data-message-row-alias=${quoted}]`)
   if (confirmed) return confirmed
-  const ref = messageRowRefFromRowId(rowId)
   if (!ref.occupantId && !ref.stanzaId && !ref.originId) return root.querySelector<HTMLElement>(`[data-message-id=${cssString(ref.id)}]`)
   const legacyAlias = Array.from(root.querySelectorAll<HTMLElement>('[data-message-row-alias]')).find(element =>
     matchesMessageRowAlias(messageRowRefFromRowId(element.dataset.messageRowAlias!), ref))
@@ -205,7 +259,7 @@ export function findMessageRowElement(root: ParentNode, rowId: string): HTMLElem
   return Array.from(root.querySelectorAll<HTMLElement>('[data-message-row-id]')).find(element => {
     const candidate = messageRowRefFromRowId(element.dataset.messageRowId!)
     return candidate.id === ref.id && candidate.occupantId === ref.occupantId &&
-      (!ref.stanzaId || candidate.stanzaId === ref.stanzaId) &&
+      (!ref.stanzaId || (candidate.stanzaId ?? element.dataset.stanzaId) === ref.stanzaId) &&
       (!ref.originId || (candidate.originId ?? element.dataset.originId) === ref.originId)
   }) ?? null
 }
@@ -219,4 +273,21 @@ export function messageRowElements(root: ParentNode): HTMLElement[] {
 
 export function readMessageRowId(element: HTMLElement): string | undefined {
   return element.dataset.messageRowId || element.dataset.messageId
+}
+
+/**
+ * The handle of the lowest row overlapping a scroll container's viewport, or null when no row is
+ * mounted there. Rows are read in document order, so the last overlapping one is the lowest.
+ */
+export function lastVisibleRowId(container: HTMLElement | null): string | null {
+  if (!container) return null
+  const containerRect = container.getBoundingClientRect()
+  const rows = messageRowElements(container)
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const rect = rows[i].getBoundingClientRect()
+    if (rect.bottom > containerRect.top && rect.top < containerRect.bottom) {
+      return readMessageRowId(rows[i]) ?? null
+    }
+  }
+  return null
 }

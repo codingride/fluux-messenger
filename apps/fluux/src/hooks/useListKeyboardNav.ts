@@ -1,3 +1,4 @@
+import { markUserScrollIntent } from '../utils/scrollbarReveal'
 import React, { useState, useEffect, useRef, useCallback, RefObject } from 'react'
 
 /**
@@ -18,7 +19,7 @@ interface UseListKeyboardNavOptions<T> {
   enabled?: boolean
   /** Ref to the scrollable list container for auto-scroll */
   listRef: RefObject<HTMLElement | null>
-  /** Optional ref to search input - will be blurred on arrow navigation */
+  /** Optional ref to search input - arrow navigation moves focus to zoneRef, or blurs it when there is no zone */
   searchInputRef?: RefObject<HTMLInputElement | null>
   /** Function to get a unique ID for each item (for scroll targeting) */
   getItemId: (item: T) => string
@@ -41,6 +42,8 @@ interface UseListKeyboardNavOptions<T> {
    * navigation). Pass when activation is owned by code outside this hook.
    */
   activeItemId?: string | null
+  /** Move DOM focus to an arrow-selected row, where it owns keyboard actions. Rows need tabIndex=-1. */
+  focusRows?: boolean
 }
 
 /**
@@ -61,8 +64,9 @@ interface UseListKeyboardNavReturn {
   }
   /** Data attribute value for the item at given index */
   getItemAttribute: (index: number) => Record<string, string>
-  /** Props to spread on the list container for mouse leave handling */
+  /** Props to spread on the list container for pointer modality and mouse leave. */
   getContainerProps: () => {
+    onMouseDown: () => void
     onMouseLeave: () => void
   }
 }
@@ -75,7 +79,7 @@ interface UseListKeyboardNavReturn {
  * - Enter to select
  * - Auto-scroll selected item into view
  * - Reset selection when items change
- * - Optional search input blur on navigation
+ * - Optional move out of the search input on navigation
  *
  * @example
  * ```tsx
@@ -114,6 +118,7 @@ export function useListKeyboardNav<T>({
   enableBounce = false,
   activateOnAltNav = false,
   activeItemId,
+  focusRows = false,
 }: UseListKeyboardNavOptions<T>): UseListKeyboardNavReturn {
   const [selection, setSelection] = useState<{ id: string | null; index: number }>({ id: null, index: -1 })
   // Track if we're in keyboard navigation mode (suppresses mouse hover updates)
@@ -173,9 +178,10 @@ export function useListKeyboardNav<T>({
   // dependency) fires on every reorder and yanks the list away from where the user
   // scrolled while the sidebar re-sorts during catch-up (issue #993).
   const scrollItemIntoView = useCallback(
-    (itemId: string) => {
+    (itemId: string, focus = false) => {
       const selector = `[${itemAttribute}="${CSS.escape(itemId)}"]`
-      const element = listRef.current?.querySelector(selector)
+      const element = listRef.current?.querySelector<HTMLElement>(selector)
+      if (focus) element?.focus({ preventScroll: true })
       element?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     },
     [listRef, itemAttribute],
@@ -211,6 +217,8 @@ export function useListKeyboardNav<T>({
       lastScrolledActiveIdRef.current = null
       return
     }
+    // A pin move changes order, not the active item. Keep the keyboard cursor on its own row.
+    if (focusRows && lastScrolledActiveIdRef.current === activeItemId) return
     const newIndex = itemIdToIndexRef.current.get(activeItemId)
     // Active item not in the list yet (e.g. list still populating). Leave the
     // "last scrolled" marker untouched so we scroll once it appears.
@@ -224,9 +232,10 @@ export function useListKeyboardNav<T>({
     // is gated on the active id actually changing.
     if (lastScrolledActiveIdRef.current !== activeItemId) {
       lastScrolledActiveIdRef.current = activeItemId
-      scrollItemIntoView(activeItemId)
+      const listOwnsFocus = (zoneRef?.current ?? listRef.current)?.contains(document.activeElement)
+      scrollItemIntoView(activeItemId, focusRows && !!listOwnsFocus)
     }
-  }, [activeItemId, itemsKey, scrollItemIntoView, setSelectedIndex])
+  }, [activeItemId, focusRows, itemsKey, listRef, scrollItemIntoView, setSelectedIndex, zoneRef])
 
   // Keyboard event handler — stored in a ref so the effect listener is stable
   const handleKeyDownRef = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -271,6 +280,12 @@ export function useListKeyboardNav<T>({
       // Only handle if not in input, or if in our search input
       if (isInInput && !isOurSearchInput) return
 
+      // Hover can highlight another row without taking keyboard focus from this one.
+      const focusedId = focusRows && listRef.current?.contains(activeElement)
+        ? activeElement?.getAttribute(itemAttribute)
+        : null
+      const focusedIndex = focusedId ? itemIdToIndex.get(focusedId) : undefined
+
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         // Determine if we should handle Alt+arrows:
         // - If altKeyItems is provided: Alt navigates the smaller list
@@ -289,9 +304,12 @@ export function useListKeyboardNav<T>({
         e.preventDefault()
         setIsKeyboardNav(true)
 
-        // Blur search input to indicate we're now navigating the list
+        // Leave the search input to indicate we're now navigating the list. Inside a
+        // zone, the zone takes focus: a plain blur drops focus to the page body, and
+        // the zone check above would then ignore the next Enter.
         if (isOurSearchInput) {
-          searchInputRef?.current?.blur()
+          if (zoneRef?.current) zoneRef.current.focus({ preventScroll: true })
+          else searchInputRef?.current?.blur()
         }
 
         // Calculate the new index - we need the current selectedIndex for this
@@ -339,7 +357,7 @@ export function useListKeyboardNav<T>({
 
         // Calculate new index based on current state
         const pending = selectionRef.current
-        const previousIndex = pending.id !== null ? itemIdToIndex.get(pending.id) ?? -1 : pending.index
+        const previousIndex = focusedIndex ?? (pending.id !== null ? itemIdToIndex.get(pending.id) ?? -1 : pending.index)
         const { newIndex, bounced } = calculateNewIndex(previousIndex)
 
         // Update state and track selected item ID for preservation across list changes
@@ -348,16 +366,27 @@ export function useListKeyboardNav<T>({
         const newSelectedId = newIndex >= 0 && newIndex < items.length ? getItemId(items[newIndex]) : null
         selectedItemIdRef.current = newSelectedId
         // Keyboard navigation deliberately moves the highlight — scroll it into view.
-        if (newSelectedId) scrollItemIntoView(newSelectedId)
+        if (newSelectedId) {
+          // The shared hook scrolls this list from wherever focus is (e.g. a search field).
+          markUserScrollIntent(listRef.current)
+          scrollItemIntoView(newSelectedId, focusRows)
+        }
 
         // If Alt+arrow and activateOnAltNav, call onSelect (only if actually navigated)
         if (e.altKey && activateOnAltNav && !bounced && newIndex !== previousIndex && newIndex >= 0 && newIndex < items.length) {
           // Use setTimeout to ensure React has processed the state update
           setTimeout(() => onSelect(items[newIndex], newIndex), 0)
         }
-      } else if (e.key === 'Enter' && selectedIndex >= 0 && selectedIndex < items.length) {
+      } else if (e.key === 'Enter') {
+        const index = focusedIndex ?? selectedIndex
+        if (index < 0 || index >= items.length) return
         e.preventDefault()
-        onSelect(items[selectedIndex], selectedIndex)
+        if (focusedIndex !== undefined) {
+          selectionSourceRef.current = 'keyboard'
+          setIsKeyboardNav(true)
+          setSelectedIndex(index)
+        }
+        onSelect(items[index], index)
       }
     }
 
@@ -458,6 +487,9 @@ export function useListKeyboardNav<T>({
 
   // Helper to get props for the list container (clears hover on mouse leave)
   const getContainerProps = () => ({
+    // A click exits keyboard mode even when the pointer has not moved since
+    // arrow navigation. Keep selection/activation behavior unchanged.
+    onMouseDown: () => setIsKeyboardNav(false),
     onMouseLeave: () => {
       // Clear hover highlight when mouse leaves the list (unless in keyboard nav mode)
       if (!isKeyboardNav) {

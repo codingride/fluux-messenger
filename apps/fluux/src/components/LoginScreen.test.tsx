@@ -1,17 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import type { DiscoveryFailure } from '@fluux/sdk'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import type { ConnectionErrorKind, DiscoveryFailure } from '@fluux/sdk'
 import { LoginScreen } from './LoginScreen'
 import { useLoginPrefillStore } from '@/stores/loginPrefillStore'
 import { useAdvancedModeStore } from '@/stores/advancedModeStore'
 import { useToastStore } from '@/stores/toastStore'
 
 const mockConnect = vi.fn()
+const reviewNative = vi.hoisted(() => ({
+    getCertificateReview: vi.fn(), trustCertificate: vi.fn(), withdrawCertificateReview: vi.fn(),
+}))
+vi.mock('@/utils/certificateTrust', async (original) => ({ ...(await original<object>()), ...reviewNative }))
 
 // Mock the SDK hooks
 const mockUseConnection = vi.fn<() => {
     status: string
     error: string | null
+    errorKind?: ConnectionErrorKind | null
     connect: typeof mockConnect
     discoveryFailure?: DiscoveryFailure | null
 }>(() => ({
@@ -22,16 +27,43 @@ const mockUseConnection = vi.fn<() => {
 
 const mockDeleteFastToken = vi.fn()
 
+// The SDK client's announcement that the server accepted a sign-in.
+const { signInListeners, announceSignIn } = vi.hoisted(() => {
+    const signInListeners = new Set<(event: { jid: string; authentication?: unknown }) => void>()
+    return {
+        signInListeners,
+        announceSignIn: (event: { jid: string; authentication?: unknown }) => {
+            for (const listener of [...signInListeners]) listener(event)
+        },
+    }
+})
+
 // LoginScreen now reads status/error via useConnectionStatus() and the connect
 // action via useConnectionActions(). Both are driven from the single
 // mockUseConnection fixture so existing test cases keep setting one object.
+// The value mockConnect resolves with is the request's authenticated event,
+// which the SDK announces before connect() resolves.
 vi.mock('@fluux/sdk', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@fluux/sdk')>()),
     useConnectionStatus: () => {
-        const { status, error, discoveryFailure } = mockUseConnection()
-        return { status, error, discoveryFailure }
+        const { status, error, errorKind, discoveryFailure } = mockUseConnection()
+        return { status, error, errorKind, discoveryFailure }
     },
-    useConnectionActions: () => ({ connect: mockUseConnection().connect }),
+    useConnectionActions: () => ({
+        connect: async (options: { jid: string }) => {
+            const authenticated = await mockUseConnection().connect(options)
+            if (authenticated) announceSignIn({ jid: options.jid, ...authenticated })
+            return authenticated
+        },
+    }),
+    useXMPPContext: () => ({
+        client: {
+            subscribe: (_event: string, listener: (event: { jid: string; authentication?: unknown }) => void) => {
+                signInListeners.add(listener)
+                return () => { signInListeners.delete(listener) }
+            },
+        },
+    }),
     deleteFastToken: (...args: unknown[]) => mockDeleteFastToken(...args),
     classifyConnectionError: (error: string) => {
         if (!error) return 'unknown'
@@ -77,8 +109,9 @@ vi.mock('@/hooks', () => ({
 }))
 
 // Mock session storage
+const { mockSaveSession } = vi.hoisted(() => ({ mockSaveSession: vi.fn() }))
 vi.mock('@/utils/sessionStorage', () => ({
-    saveSession: vi.fn(),
+    saveSession: mockSaveSession,
 }))
 
 // Mock utils
@@ -120,6 +153,8 @@ function usePlatform(shell: 'desktop' | 'web' | 'mobile', os: 'macos' | 'windows
 afterEach(() => {
   restorePlatform?.()
   restorePlatform = undefined
+  // A sign-in a test left unfinished must not hear the next test's.
+  signInListeners.clear()
 })
 
 vi.mock('@/config/wellKnownServers', () => ({
@@ -150,6 +185,60 @@ describe('LoginScreen', () => {
         useAdvancedModeStore.setState({ advancedMode: false })
     })
 
+    // FLM-1215: edits and Cancel retire the phone retry before the pending sign-in can start.
+    it.each([
+        ['a password edit', 'approval IPC'],
+        ['a password edit', 'sign-in preflight'],
+        ['Cancel', 'sign-in preflight'],
+        ['a fingerprint edit', 'sign-in preflight'],
+        ['a sign-in link for another account', 'sign-in preflight'],
+        ['a sign-in link for another route', 'sign-in preflight'],
+    ])('does not retry after %s during %s', async (interruption, stage) => {
+        usePlatform('mobile', 'ios')
+        mockUseConnection.mockReturnValue({ status: 'error', error: 'tls-error: certificate-untrusted', connect: mockConnect })
+        const fingerprint = 'ab01'.repeat(16)
+        reviewNative.getCertificateReview.mockResolvedValue({
+            challenge: 'fixture-review', kind: 'unknown-issuer', account: 'alex@xmpp.fixture.test',
+            domain: 'xmpp.fixture.test', host: 'xmpp.fixture.test', port: 5223, route: 'direct-tls',
+            fingerprint, notBefore: 1_700_000_000, notAfter: 1_800_000_000, reviewable: true,
+        })
+        reviewNative.withdrawCertificateReview.mockResolvedValue(undefined)
+        let release!: () => void
+        const held = new Promise<void>(resolve => { release = resolve })
+        reviewNative.trustCertificate.mockImplementation(async () => { if (stage === 'approval IPC') await held })
+        const claimConnection = vi.fn(async () => { if (stage === 'sign-in preflight') await held; return true })
+        render(<LoginScreen claimConnection={claimConnection} />)
+        fireEvent.change(screen.getByLabelText('login.jidLabel'), { target: { value: 'alex@xmpp.fixture.test' } })
+        const password = screen.getByLabelText('login.passwordLabel')
+        fireEvent.change(password, { target: { value: 'fixture-old-password' } })
+        fireEvent.click(await screen.findByText('login.certificate.review'))
+        fireEvent.change(screen.getByLabelText('login.certificate.administratorFingerprint'), { target: { value: fingerprint } })
+        fireEvent.click(screen.getByText('login.certificate.trust'))
+        if (stage === 'sign-in preflight') await waitFor(() => expect(claimConnection).toHaveBeenCalled())
+        else expect(reviewNative.trustCertificate).toHaveBeenCalled()
+        switch (interruption) {
+            case 'Cancel':
+                fireEvent.click(screen.getByText('login.certificate.cancel'))
+                break
+            case 'a fingerprint edit':
+                fireEvent.change(screen.getByLabelText('login.certificate.administratorFingerprint'), { target: { value: fingerprint.slice(1) } })
+                break
+            case 'a sign-in link for another account':
+                act(() => useLoginPrefillStore.getState().setPrefill({ jid: 'mira@xmpp.fixture.test' }))
+                expect(screen.getByLabelText('login.jidLabel')).toHaveValue('mira@xmpp.fixture.test')
+                break
+            case 'a sign-in link for another route':
+                act(() => useLoginPrefillStore.getState().setPrefill({ server: 'tls://route.fixture.test:5223' }))
+                expect(screen.getByPlaceholderText('login.serverPlaceholderDesktop')).toHaveValue('tls://route.fixture.test:5223')
+                break
+            default:
+                fireEvent.change(password, { target: { value: 'fixture-new-password' } })
+        }
+        await act(async () => { release(); await held })
+        expect(reviewNative.withdrawCertificateReview).toHaveBeenCalledWith('alex@xmpp.fixture.test', 'fixture-review')
+        expect(mockConnect).not.toHaveBeenCalled()
+    })
+
     it('restores a native proxy endpoint on iOS without accessing the keychain', async () => {
         usePlatform('mobile', 'ios')
         localStorage.setItem('xmpp-last-server', 'chat.process-one.net:5222')
@@ -174,12 +263,11 @@ describe('LoginScreen', () => {
             expect(screen.queryByPlaceholderText('login.serverPlaceholder')).not.toBeInTheDocument()
         })
 
-        it('should show server field when advanced mode is toggled via kebab', async () => {
+        it('should show server field when advanced mode is toggled', async () => {
             render(<LoginScreen />)
 
-            // Open the kebab menu and click Advanced mode
-            fireEvent.click(screen.getByRole('button', { name: 'common.options' }))
-            fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'login.advancedMode' }))
+            // Turn on Advanced mode
+            fireEvent.click(screen.getByRole('switch', { name: 'login.advancedMode' }))
 
             // Server input should now be visible
             expect(await screen.findByPlaceholderText('login.serverPlaceholder')).toBeInTheDocument()
@@ -332,8 +420,7 @@ describe('LoginScreen', () => {
 
             fireEvent.change(screen.getByLabelText('login.jidLabel'), { target: { value: 'alice@process-one.net' } })
             fireEvent.change(screen.getByLabelText('login.passwordLabel'), { target: { value: 'secret' } })
-            fireEvent.click(screen.getByRole('button', { name: 'common.options' }))
-            fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'login.advancedMode' }))
+            fireEvent.click(screen.getByRole('switch', { name: 'login.advancedMode' }))
             const serverInput = await screen.findByPlaceholderText('login.serverPlaceholder')
             fireEvent.change(serverInput, { target: { value: 'chat.custom.net' } })
             fireEvent.click(screen.getByRole('button', { name: 'login.connect' }))
@@ -399,9 +486,8 @@ describe('LoginScreen', () => {
 
             fireEvent.change(screen.getByLabelText('login.jidLabel'), { target: { value: 'alice@example.com' } })
             fireEvent.change(screen.getByLabelText('login.passwordLabel'), { target: { value: 'secret' } })
-            // Show and fill server field via the kebab menu
-            fireEvent.click(screen.getByRole('button', { name: 'common.options' }))
-            fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'login.advancedMode' }))
+            // Show and fill server field via the Advanced mode switch
+            fireEvent.click(screen.getByRole('switch', { name: 'login.advancedMode' }))
             const serverInput = await screen.findByPlaceholderText('login.serverPlaceholder')
             fireEvent.change(serverInput, { target: { value: 'wss://custom.example.com/ws' } })
             fireEvent.click(screen.getByRole('button', { name: 'login.connect' }))
@@ -415,6 +501,16 @@ describe('LoginScreen', () => {
     })
 
     describe('LoginErrorPanel integration', () => {
+        it('uses the SDK category independently of misleading message text', () => {
+            mockUseConnection.mockReturnValue({
+                status: 'error', error: 'Authentication failed', errorKind: 'connection-policy', connect: mockConnect,
+            })
+            localStorage.setItem('xmpp-last-jid', 'alice@example.com')
+            render(<LoginScreen />)
+            expect(screen.getByText('connectionMinimum.refusal.setup.title')).toBeInTheDocument()
+            expect(mockDeleteFastToken).not.toHaveBeenCalled()
+        })
+
         it('passes discovery failure context to the error panel', () => {
             mockUseConnection.mockReturnValue({
                 status: 'error', error: 'Connection refused', connect: mockConnect,
@@ -658,29 +754,92 @@ describe('LoginScreen — Aurora branding', () => {
   })
 })
 
-describe('LoginScreen — advanced-mode kebab', () => {
+describe('LoginScreen — advanced-mode toggle', () => {
   beforeEach(() => {
     useAdvancedModeStore.setState({ advancedMode: false })
     mockUseConnection.mockReturnValue({ status: 'offline', error: null, connect: mockConnect })
   })
 
-  it('renders the kebab and hides the server field by default', () => {
+  it('renders the toggle off and hides the server field by default', () => {
     render(<LoginScreen />)
-    expect(screen.getByRole('button', { name: 'common.options' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'login.advancedMode' })).toHaveAttribute('aria-checked', 'false')
     expect(screen.queryByText('login.serverLabel')).not.toBeInTheDocument()
-    // The old inline advanced-mode checkbox is gone.
+    expect(document.querySelector('#login-advanced-mode')).toHaveAttribute('role', 'switch')
+  })
+
+  it('places the server field after the switch, after Remember me, in document order (not Tab traversal)', () => {
+    useAdvancedModeStore.setState({ advancedMode: true })
+    render(<LoginScreen />)
+    const remember = document.querySelector('#remember') as HTMLElement
+    const sw = document.querySelector('#login-advanced-mode') as HTMLElement
+    const server = document.querySelector('#server') as HTMLElement
+    const order = Array.from(document.querySelectorAll('#remember, #login-advanced-mode, #server'))
+    expect(order).toEqual([remember, sw, server])
+  })
+
+  it('has no legacy pressed button for Advanced mode', () => {
+    render(<LoginScreen />)
+    expect(screen.queryByRole('button', { name: 'login.advancedMode' })).toBeNull()
     expect(document.querySelector('#advanced-mode')).toBeNull()
   })
 
-  it('reveals the server field when advanced mode is enabled via the kebab', async () => {
+  it('turns Advanced mode off from the switch, hiding a field it alone revealed', async () => {
+    useAdvancedModeStore.setState({ advancedMode: true })
     render(<LoginScreen />)
-    fireEvent.click(screen.getByRole('button', { name: 'common.options' }))
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'login.advancedMode' }))
-
+    fireEvent.click(screen.getByRole('switch', { name: 'login.advancedMode' }))
     await waitFor(() => {
-      expect(screen.getByText('login.serverLabel')).toBeInTheDocument()
+      expect(screen.queryByText('login.serverLabel')).not.toBeInTheDocument()
     })
+    expect(useAdvancedModeStore.getState().advancedMode).toBe(false)
+  })
+
+  it('flips the switch when its label row is clicked', () => {
+    render(<LoginScreen />)
+    fireEvent.click(screen.getByText('login.advancedMode'))
     expect(useAdvancedModeStore.getState().advancedMode).toBe(true)
+  })
+
+  describe('with a saved server address', () => {
+    beforeEach(() => {
+      localStorage.setItem('xmpp-last-server', 'wss://saved.example/ws')
+      useAdvancedModeStore.setState({ advancedMode: true })
+    })
+    afterEach(() => {
+      localStorage.removeItem('xmpp-last-server')
+    })
+
+    it('lets Off through while the saved server independently keeps the field shown', async () => {
+      render(<LoginScreen />)
+      const sw = screen.getByRole('switch', { name: 'login.advancedMode' })
+      await waitFor(() => expect(screen.getByLabelText('login.serverLabel')).toHaveValue('wss://saved.example/ws'))
+      expect(sw).not.toBeDisabled()
+      fireEvent.click(sw)
+      expect(useAdvancedModeStore.getState().advancedMode).toBe(false)
+      expect(screen.getByLabelText('login.serverLabel')).toHaveValue('wss://saved.example/ws')
+    })
+
+    it('treats a whitespace-only address as an override the switch protects', () => {
+      localStorage.removeItem('xmpp-last-server')
+      render(<LoginScreen />)
+      const sw = screen.getByRole('switch', { name: 'login.advancedMode' })
+      expect(sw).not.toBeDisabled()
+      fireEvent.change(screen.getByLabelText('login.serverLabel'), { target: { value: '  ' } })
+      // The typed value reveals the field, so Off would keep it: still enabled.
+      expect(sw).not.toBeDisabled()
+      fireEvent.keyDown(window, { key: ',', ctrlKey: true })
+      expect(sw).toBeDisabled()
+    })
+
+    it('shows the switch on but disabled when Off would hide the saved address', async () => {
+      render(<LoginScreen />)
+      await waitFor(() => expect(screen.getByLabelText('login.serverLabel')).toHaveValue('wss://saved.example/ws'))
+      fireEvent.keyDown(window, { key: ',', ctrlKey: true })
+      const sw = screen.getByRole('switch', { name: 'login.advancedMode' })
+      expect(sw).toHaveAttribute('aria-checked', 'true')
+      expect(sw).toBeDisabled()
+      fireEvent.click(sw)
+      expect(useAdvancedModeStore.getState().advancedMode).toBe(true)
+    })
   })
 })
 
@@ -742,6 +901,34 @@ describe('LoginScreen credential validation', () => {
         await new Promise(resolve => setTimeout(resolve, 0))
         if (method === 'password') expect(mockSaveCredentials).toHaveBeenCalledWith('fixture@example.invalid', 'local-secret', expect.anything())
         else expect(mockSaveCredentials).not.toHaveBeenCalled()
+    })
+    // A password changed in Settings while the sign-in finishes its setup must
+    // not be overwritten by the password typed here once connect() resolves.
+    it('saves the typed password when the server accepts the sign-in, not again after the setup', async () => {
+        let finishSetup!: () => void
+        mockConnect.mockImplementation(async ({ jid }: { jid: string }) => {
+            const authenticated = { jid, authentication: { method: 'password', mechanism: 'PLAIN' } }
+            // The SDK reports the session online before it announces the sign-in.
+            mockUseConnection.mockReturnValue({ status: 'online', error: null, connect: mockConnect })
+            announceSignIn(authenticated)
+            await new Promise<void>(resolve => { finishSetup = resolve })
+            return authenticated
+        })
+        const { container } = render(<LoginScreen />)
+        await screen.findByText('login.storedInKeychain')
+        fireEvent.change(container.querySelector('#jid')!, { target: { value: 'fixture@example.invalid' } })
+        fireEvent.change(container.querySelector('#password')!, { target: { value: 'local-secret' } })
+        fireEvent.click(container.querySelector('#remember')!)
+        fireEvent.click(screen.getByRole('button', { name: 'login.connect' }))
+
+        // Accepted and still setting up: Settings can change the password from here on.
+        await waitFor(() => expect(mockSaveCredentials).toHaveBeenCalledExactlyOnceWith('fixture@example.invalid', 'local-secret', expect.anything()))
+        expect(mockSaveSession).toHaveBeenCalledExactlyOnceWith('fixture@example.invalid', 'local-secret', expect.anything())
+
+        finishSetup()
+        await new Promise(resolve => setTimeout(resolve, 0))
+        expect(mockSaveSession).toHaveBeenCalledOnce()
+        expect(mockSaveCredentials).toHaveBeenCalledOnce()
     })
     // #1224: a Linux desktop without a running Secret Service signs in, but
     // the keyring refuses the password the user asked to be remembered.

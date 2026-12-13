@@ -38,6 +38,7 @@ export const connectionBindingMethodKeys = [
   'setReconnectState',
   'setServerInfo',
   'setConnectionMethod',
+  'setConnectionSecurity',
   'setAuthMechanism',
   'setAuthMethod',
   // Own profile state
@@ -78,6 +79,7 @@ export const chatBindingMethodKeys = [
   'setMAMError',
   'resolveCorrectionReferences',
   'reconcileHistoryMessages',
+  'saveDateLookupPage',
   'mergeMAMMessages',
   'getMAMQueryState',
   'resetMAMStates',
@@ -89,6 +91,7 @@ export const chatBindingMethodKeys = [
   'getConversationLastTimestamp',
   'archiveConversation',
   'unarchiveConversation',
+  'beginReconnectArchiveCapture',
   'mergeServerConversations',
 ] as const satisfies readonly (keyof StoreBindings['chat'])[]
 
@@ -126,6 +129,7 @@ export const eventsBindingMethodKeys = [
 
 export const roomBindingMethodKeys = [
   'getMessageByArchiveId',
+  'getMessageByReference',
   'saveMessageLinkContext',
   'addRoom',
   'updateRoom',
@@ -155,6 +159,7 @@ export const roomBindingMethodKeys = [
   'removeBookmark',
   'isNonAnonymousRoomAcknowledged',
   'setNotifyAll',
+  'setNotifyLevel',
   'joinedRooms',
   'allRooms',
   'getRoomLastTimestamp',
@@ -164,12 +169,14 @@ export const roomBindingMethodKeys = [
   'setRoomMAMError',
   'resolveCorrectionReferences',
   'reconcileHistoryMessages',
+  'saveDateLookupPage',
   'mergeRoomMAMMessages',
   'getRoomMAMQueryState',
   'resetRoomMAMStates',
   'getRoomCoverage',
   'clearRoomCoverage',
   'markAllRoomsNotJoined',
+  'markBookmarksLoaded',
   'updateLastMessagePreview',
   'loadMessagesFromCache',
   'loadPreviewFromCache',

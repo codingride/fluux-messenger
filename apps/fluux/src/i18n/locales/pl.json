@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Wyświetlono {{shown}} z {{total}}. Wpisz więcej, aby zawęzić wyniki",
         "cancel": "Anuluj",
         "save": "Zapisz",
         "saving": "Zapisywanie...",
@@ -22,6 +23,29 @@
         "dismiss": "Odrzuć"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Wpisz odcisk SHA-256 otrzymany od administratora serwera, a nie odcisk widoczny tutaj.",
+            "administratorFingerprint": "Odcisk od administratora serwera",
+            "review": "Sprawdź certyfikat",
+            "intro": "Fluux nie mógł sprawdzić, kto wystawił ten certyfikat. Jeśli administrator serwera podał ci jego odcisk SHA-256, możesz go sprawdzić poniżej. Hasło zostanie wysłane dopiero po tym, jak zaufasz certyfikatowi i połączenie zostanie sprawdzone.",
+            "account": "Konto",
+            "domain": "Serwer",
+            "address": "Adres",
+            "validity": "Ważny od {{from}} do {{to}}",
+            "fingerprint": "Odcisk SHA-256",
+            "paste": "Odcisk od administratora serwera (opcjonalnie)",
+            "risk": "Jeśli zostawisz to pole puste, ufasz wyświetlonemu certyfikatowi bez jego sprawdzenia. Każdy, kto potrafi przechwycić to połączenie, mógłby przedstawić inny certyfikat.",
+            "mismatch": "Odcisk się nie zgadza.",
+            "trust": "Zaufaj i spróbuj ponownie",
+            "cancel": "Anuluj",
+            "changedTitle": "Certyfikat się zmienił",
+            "trusted": "Certyfikat, któremu zaufano",
+            "sent": "Certyfikat przysłany przez serwer",
+            "forget": "Zapomnij certyfikat",
+            "forgotten": "Certyfikat zapomniany. Następne logowanie użyje zwykłych kontroli certyfikatów.",
+            "notReviewable": "Ten certyfikat wygasł lub został wystawiony dla innej nazwy, więc nie można mu zaufać.",
+            "failed": "Nie udało się ukończyć tego kroku: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Połącz się ze swoim serwerem XMPP",
         "jidLabel": "JID (Jabber ID)",
@@ -58,7 +82,8 @@
                 "expired": "Certyfikat serwera wygasł. Skontaktuj się z administratorem serwera. Jeśli adres jest nieprawidłowy, edytuj pole serwera poniżej.",
                 "nameMismatch": "Certyfikat serwera został wystawiony dla innej nazwy hosta. Sprawdź adres serwera poniżej lub skontaktuj się z administratorem serwera.",
                 "untrusted": "Certyfikat serwera jest samopodpisany lub wystawiony przez nieznany urząd certyfikacji, dlatego nie można mu zaufać. Sprawdź adres serwera lub skontaktuj się z administratorem serwera.",
-                "generic": "Nie można zweryfikować certyfikatu zabezpieczeń serwera. Sprawdź adres serwera poniżej lub skontaktuj się z administratorem serwera."
+                "generic": "Nie można zweryfikować certyfikatu zabezpieczeń serwera. Sprawdź adres serwera poniżej lub skontaktuj się z administratorem serwera.",
+                "changed": "Serwer przysłał inny certyfikat niż ten, któremu zaufano dla tego konta, więc logowanie zostało przerwane. Skonsultuj się z administratorem serwera, zanim zaufasz nowemu."
             }
         },
         "advancedMode": "Tryb zaawansowany"
@@ -77,7 +102,8 @@
         "viewProfile": "Zobacz profil",
         "resizeHint": "Przeciągnij, aby zmienić rozmiar, kliknij dwukrotnie, aby zresetować",
         "dismiss": "Odrzuć",
-        "search": "Szukaj"
+        "search": "Szukaj",
+        "saved": "Zapisane"
     },
     "newMessage": {
         "title": "Nowa wiadomość",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Co robisz?",
         "active": "Aktywny",
         "activeNow": "Aktywny teraz",
-        "idle": "Bezczynny",
+        "idleMinutes": "Bezczynny {{count}} min",
+        "idleHours": "Bezczynny {{count}} godz.",
+        "idleDays": "Bezczynny {{count}} dni",
         "lastSeen": "Widziany ostatnio {{time}}",
         "justNow": "przed chwilą",
         "minutesAgo": "{{count}} min temu",
@@ -133,6 +161,7 @@
         "deleteConfirmMessage": "Historia wiadomości zostanie trwale usunięta.",
         "draft": "Szkic",
         "messageRequestPreview": "Prośba o wiadomość",
+        "messageRequestCapNotice": "Wyświetlono {{limit}} najnowszych wiadomości. Pozostałe trafią do czatu po zaakceptowaniu.",
         "messageRequestsHeading": "Prośby o wiadomości"
     },
     "contacts": {
@@ -144,6 +173,7 @@
         "rename": "Zmień nazwę",
         "removeContact": "Usuń kontakt",
         "removeFromRoster": "Usuń z moich kontaktów",
+        "removeFromSelection": "Usuń {{name}} z wybranych",
         "addContact": "Dodaj kontakt",
         "renameContact": "Zmień nazwę kontaktu",
         "displayName": "Wyświetlana nazwa",
@@ -162,6 +192,7 @@
         "contact": "Kontakt",
         "startConversation": "Rozpocznij rozmowę",
         "addToContacts": "Dodaj do kontaktów",
+        "copyAddress": "Kopiuj adres",
         "connectedDevices": "Połączone urządzenia",
         "about": "Informacje",
         "groups": "Grupy",
@@ -174,7 +205,7 @@
         "manage": "Zarządzaj",
         "searchContacts": "Szukaj kontaktów...",
         "addMoreContacts": "Dodaj więcej kontaktów...",
-        "keyboardHint": "Tab/strzałki do nawigacji, Enter aby wybrać",
+        "keyboardHint": "Tab/strzałki do nawigacji, Enter aby wybrać, Esc aby zamknąć",
         "noContactsFound": "Nie znaleziono kontaktów",
         "pressEnterToAdd": "Naciśnij Enter, aby dodać",
         "blockUser": "Zablokuj użytkownika",
@@ -203,7 +234,38 @@
             "glanceEncrypted": "Zaszyfrowane, niezweryfikowane",
             "glanceNotEncrypted": "Niezaszyfrowane",
             "glanceDisabled": "Szyfrowanie wyłączone",
-            "glanceLocked": "Zaszyfrowane, zablokowane"
+            "glanceLocked": "Zaszyfrowane, zablokowane",
+            "methodInUse": "Używany",
+            "receivesMessages": "Odbiera Twoje wiadomości",
+            "receivesNoMessages": "Nie odbiera Twoich wiadomości",
+            "wouldReceiveMessages": "Odbierałby tą metodą",
+            "listErrorTitle": "Nie udało się wczytać kluczy",
+            "listErrorDescription": "Nie udało się odczytać kluczy tego kontaktu. Spróbuj ponownie.",
+            "tryAgain": "Spróbuj ponownie",
+            "needsDecisionTitle": "Czeka na Twoją decyzję",
+            "needsDecisionDescription": "Wiadomości do tego kontaktu nie mogą być szyfrowane, dopóki nie zdecydujesz o kluczu.",
+            "trustPendingTitle": "Czeka na Twoje wcześniejsze decyzje dotyczące zaufania",
+            "trustPendingDescription": "Wiadomości do tego kontaktu nie mogą być szyfrowane, dopóki to urządzenie nie otrzyma Twoich decyzji dotyczących zaufania z wcześniejszej wersji lub z Twoich innych urządzeń. Próba jest ponawiana automatycznie.",
+            "distrustedTitle": "Brak zaufanych kluczy",
+            "distrustedDescription": "Nie można wysyłać wiadomości do tego kontaktu, dopóki nie zaufasz jednemu z jego kluczy.",
+            "receivesWhenUnlocked": "Odbierze Twoje wiadomości po odblokowaniu",
+            "keyTrust": {
+                "verified": "Zweryfikowany",
+                "introduced": "Zarekomendowany",
+                "tofu": "Zaufany, niezweryfikowany",
+                "unknown": "Czeka na Twoją decyzję",
+                "untrusted": "Niezaufany"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "czeka na Twoją decyzję",
+                "distrusted": "nie ufasz mu",
+                "no-key": "kontakt już go nie publikuje",
+                "invalid-key": "nieprawidłowy certyfikat",
+                "over-limit": "zbyt wiele urządzeń, to jest pomijane",
+                "trust-pending": "czeka na Twoje decyzje dotyczące zaufania z wcześniejszej wersji lub z Twoich innych urządzeń"
+            },
+            "trustButton": "Ufaj temu kluczowi",
+            "distrustButton": "Nie ufaj temu kluczowi"
         },
         "actionsMenu": "Więcej akcji",
         "requestsHeading": "Prośby"
@@ -249,6 +311,7 @@
         "nicknamePlaceholder": "Twoja nazwa wyświetlana w pokoju",
         "pleaseEnterNickname": "Proszę wpisać pseudonim",
         "failedToSaveBookmark": "Nie udało się zapisać zakładki",
+        "failedToRemoveBookmark": "Nie udało się usunąć zakładki",
         "autoJoinLabel": "Automatyczne dołączanie",
         "autoJoinDescription": "Automatycznie dołącz do tego pokoju po połączeniu",
         "joinRoomTitle": "Dołącz do pokoju",
@@ -284,6 +347,7 @@
         "allMessages": "Wszystkie wiadomości",
         "thisSessionOnly": "Tylko ta sesja",
         "alwaysSavedToBookmark": "Zawsze (zapisane w zakładce)",
+        "notificationsOff": "Wyłączone",
         "showMembers": "Pokaż członków",
         "hideMembers": "Ukryj członków",
         "members": "Członkowie",
@@ -386,6 +450,7 @@
         "invitingTo": "Zaproś kontakty do {{room}}",
         "selectContacts": "Wybierz kontakty",
         "searchContactsToInvite": "Szukaj kontaktów do zaproszenia...",
+        "alreadyInRoom": "Już w pokoju",
         "inviteReason": "Powód (opcjonalnie)",
         "inviteReasonPlaceholder": "Dlaczego ich zapraszasz?",
         "inviteError": "Nie udało się wysłać zaproszeń",
@@ -415,6 +480,95 @@
         "destroyRoomConfirm": "To trwale zniszczy pokój i usunie wszystkich członków. Tej czynności nie można cofnąć.",
         "destroyRoomError": "Nie udało się zniszczyć pokoju.",
         "dangerZone": "Strefa niebezpieczna",
+        "settings": {
+            "sectionsLabel": "Sekcje ustawień pokoju",
+            "unsaved": "Niezapisane zmiany",
+            "footer": "Ustawienia pokoju po zapisaniu obowiązują wszystkich. Powiadomienia dotyczą tylko ciebie i działają od razu.",
+            "currentTopic": "Bieżący temat",
+            "noTopic": "Nie ustawiono tematu",
+            "topicHint": "Wyświetlany w nagłówku pod nazwą pokoju. Zmiana tematu publikuje informację w pokoju.",
+            "membersDesc": "Nadawaj i odbieraj członkostwo, mianuj administratorów i banuj adresy.",
+            "bulkModerationDesc": "Usuń wiele wiadomości naraz.",
+            "destroyTitle": "Zniszcz ten pokój",
+            "sections": {
+                "general": {
+                    "label": "Ogólne",
+                    "description": "Nazwa, opis i temat widoczne dla wszystkich."
+                },
+                "notifications": {
+                    "label": "Powiadomienia",
+                    "description": "Dotyczą tylko ciebie i działają od razu."
+                },
+                "access": {
+                    "label": "Dostęp i prywatność",
+                    "description": "Kto może znaleźć pokój i do niego dołączyć oraz co widzi."
+                },
+                "permissions": {
+                    "label": "Uprawnienia",
+                    "description": "Co mogą robić uczestnicy."
+                },
+                "moderation": {
+                    "label": "Moderacja",
+                    "description": "Głos, goście i osoby prowadzące pokój."
+                },
+                "advanced": {
+                    "label": "Historia i zaawansowane",
+                    "description": "Archiwizacja i opcje specyficzne dla serwera."
+                },
+                "danger": {
+                    "label": "Strefa niebezpieczna",
+                    "description": "Nieodwracalne działania."
+                }
+            },
+            "groups": {
+                "identity": "Tożsamość",
+                "notifyMe": "Powiadamiaj mnie o",
+                "visibility": "Widoczność",
+                "joining": "Dołączanie",
+                "participantsCan": "Uczestnicy mogą",
+                "privateMessages": "Wiadomości prywatne",
+                "memberList": "Lista członków",
+                "voice": "Głos",
+                "visitors": "Goście",
+                "people": "Osoby",
+                "history": "Historia",
+                "features": "Funkcje",
+                "other": "Inne opcje serwera"
+            },
+            "fields": {
+                "roomName": "Nazwa pokoju",
+                "roomDesc": "Opis",
+                "lang": "Język",
+                "publicRoom": "Pokaż w publicznym katalogu",
+                "persistentRoom": "Zachowaj pokój, gdy jest pusty",
+                "publicList": "Każdy widzi, kto jest w pokoju",
+                "whois": "Prawdziwe adresy widoczne dla",
+                "membersOnly": "Tylko dla członków",
+                "passwordProtected": "Wymagaj hasła",
+                "roomSecret": "Hasło",
+                "captchaProtected": "Wymagaj CAPTCHA",
+                "captchaWhitelist": "Pomiń CAPTCHA dla tych adresów",
+                "maxUsers": "Maksymalna liczba uczestników",
+                "allowSubscription": "Zezwalaj na subskrypcję bez dołączania",
+                "changeSubject": "Zmieniać temat",
+                "allowInvites": "Zapraszać innych",
+                "allowQueryUsers": "Wyszukiwać informacje o innych uczestnikach",
+                "allowPm": "Kto może wysyłać wiadomości prywatne",
+                "allowPmFromVisitors": "Goście mogą pisać do",
+                "getMemberList": "Kto może pobrać listę członków",
+                "presenceBroadcast": "Ogłaszaj dołączenie i wyjście dla",
+                "moderatedRoom": "Pokój moderowany",
+                "membersByDefault": "Nowi użytkownicy otrzymują głos",
+                "allowVoiceRequests": "Goście mogą prosić o głos",
+                "voiceRequestMinInterval": "Sekundy między prośbami o głos",
+                "allowVisitorStatus": "Goście mogą ustawiać opis statusu",
+                "allowVisitorNickChange": "Goście mogą zmieniać pseudonim",
+                "mam": "Archiwizuj wiadomości (MAM)",
+                "enableLogging": "Publiczny dziennik",
+                "enableHats": "Odznaki (oznaczenia ról)",
+                "pubsub": "Powiązany węzeł PubSub"
+            }
+        },
         "createRoom": "Utwórz pokój",
         "roomName": "Nazwa pokoju",
         "roomNamePlaceholder": "np., Czat zespołu",
@@ -518,6 +672,26 @@
         "reply": "Odpowiedz",
         "copyMessage": "Kopiuj tekst",
         "replyQuoteHiddenEncrypted": "Cytat ukryty: oryginał był zaszyfrowany",
+        "forwardMessageLink": "Przekaż wiadomość",
+        "forwardLinkOnly": "Wysyła Twój komentarz, cytowaną kopię wiadomości i link do oryginału. Wszyscy w miejscu docelowym mogą przeczytać cytat.",
+        "forwardQuotedCopy": "Cytowana kopia przekazanej wiadomości",
+        "forwardedCopyUnknownAuthor": "nieznany nadawca",
+        "forwardedFromLabel": "Przekazano od",
+        "forwardedCopyDirectChat": "Rozmowa bezpośrednia",
+        "forwardedCopyOpen": "Otwórz oryginalną wiadomość",
+        "forwardedCopyUnknownSource": "nieznany pokój",
+        "forwardedCopyDiffers": "Przekazana kopia różni się od oryginalnej wiadomości",
+        "forwardedCopyClaimed": "Kopia wysłana wraz z przekazaniem:",
+        "forwardedOriginNotFound": "Oryginalnej wiadomości nie ma w Twojej historii",
+        "forwardQuoteOnly": "Wysyła Twój komentarz i cytowaną kopię wiadomości. Wszyscy w miejscu docelowym mogą przeczytać cytat.",
+        "forwardEncryptedOnly": "Ta wiadomość pochodzi z zaszyfrowanej rozmowy, więc można ją przekazać tylko do zaszyfrowanej rozmowy.",
+        "forwardDestination": "Rozmowa lub pokój",
+        "forwardChoose": "Wybierz rozmowę lub pokój",
+        "forwardUnavailable": "Miejsce docelowe niedostępne",
+        "forwardComment": "Komentarz (opcjonalnie)",
+        "forwardSend": "Wyślij",
+        "forwardSending": "Wysyłanie…",
+        "forwardFailed": "Nie udało się wysłać wiadomości. Twój wybór i komentarz zostały zachowane.",
         "forwardMessage": "Przekaż wiadomość (wkrótce)",
         "moreReactions": "Więcej reakcji",
         "reactions": "Reakcje",
@@ -542,14 +716,18 @@
         "scrollToBottom": "Przewiń na dół",
         "edited": "(edytowane)",
         "originalMessage": "Oryginał: {{body}}",
+        "originalMessageNotFound": "Nie znaleziono oryginalnej wiadomości",
         "messageWasEdited": "Wiadomość została edytowana",
         "audioFile": "Plik audio",
         "audio": "Dźwięk",
         "file": "Plik",
+        "fileTypeText": "Plik tekstowy",
         "loadingPreview": "Ładowanie podglądu...",
         "previewUnavailable": "Podgląd niedostępny",
         "truncated": "skrócone",
         "messageDeleted": "Wiadomość usunięta",
+        "joinRoomToSeeMessage": "Dołącz do pokoju, aby zobaczyć wiadomość",
+        "linkedMessagePreview": "Otwórz wiadomość w pokoju",
         "messageModerated": "Wiadomość usunięta przez {{moderator}}",
         "deleteMessage": "Usuń wiadomość",
         "deleteMessageConfirm": "To usunie tę wiadomość. Tej czynności nie można cofnąć.",
@@ -564,6 +742,22 @@
         "copyMessageLink": "Kopiuj link do wiadomości",
         "linkedMessageUnavailable": "Ta wiadomość nie jest już dostępna",
         "linkedMessageLoadFailed": "Nie udało się wczytać tej wiadomości",
+        "jumpToDate": {
+            "title": "Przejdź do daty",
+            "date": "Data",
+            "go": "Przejdź",
+            "searching": "Wyszukiwanie...",
+            "today": "Dzisiaj",
+            "weekAgo": "Tydzień temu",
+            "monthAgo": "Miesiąc temu",
+            "yearAgo": "Rok temu",
+            "none": "Brak wiadomości {{date}} ani później",
+            "failed": "Nie udało się połączyć z archiwum wiadomości. Spróbuj ponownie, gdy będziesz online.",
+            "showingLater": "Brak wiadomości {{date}}. Wyświetlono {{shown}}.",
+            "invalid": "Wybierz dzień, który nie jest w przyszłości.",
+            "fromPill": "{{date}}. Przejdź do daty",
+            "showingLatest": "Brak wiadomości {{date}} ani później. Wyświetlono najnowszą wiadomość."
+        },
         "copyLinkChoose": "Który link skopiować?",
         "openInBrowser": "Otwórz w przeglądarce",
         "saveImage": "Zapisz obraz",
@@ -593,19 +787,34 @@
             "verifiedTooltip": "Zweryfikowany klucz OpenPGP",
             "tofuNewTooltip": "Nowy kontakt. Zweryfikuj odcisk palca, aby uzyskać pełne zaufanie",
             "unverifiedKeysetTooltip": "Ten kontakt ma nowy klucz, który nie został zweryfikowany.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Szyfrowanie wstrzymane",
+            "blockedTooltip": "Klucz rozmówcy się zmienił. Rozwiąż problem, aby wznowić szyfrowanie",
             "sendBlockedEncryptionRequired": "Wiadomość nie została wysłana. Ta rozmowa wymaga szyfrowania, ale obecnie jest ono niedostępne.",
             "sendBlockedKeyChanged": "Wiadomość nie została wysłana. Klucz szyfrowania tego kontaktu uległ zmianie. Przejrzyj zmianę klucza przed wysłaniem.",
             "sendBlockedKeyLocked": "Wiadomość nie została wysłana. Odblokuj swój klucz szyfrowania, aby wysłać tę wiadomość.",
             "sendBlockedKeyConflict": "Wiadomość nie została wysłana. Rozwiąż konflikt swojego klucza szyfrowania przed wysłaniem.",
             "sendBlockedGeneric": "Wiadomość nie została wysłana. Szyfrowanie nie powiodło się.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Wiadomość nie została wysłana. Nie ufasz żadnemu kluczowi tego kontaktu. Zaufaj jednemu z nich przed wysłaniem.",
+            "sendBlockedTrustPending": "Wiadomość nie została wysłana. Klucze tego kontaktu czekają na Twoje decyzje dotyczące zaufania z wcześniejszej wersji lub z Twoich innych urządzeń. Spróbuj ponownie za chwilę.",
+            "heldKeys": {
+                "partial": "Kontakt {{name}} dodał nowy klucz po tym, jak go zweryfikowałeś. Klucz nie otrzymuje wiadomości, dopóki mu nie zaufasz lub go nie zweryfikujesz.",
+                "all": "Kontakt {{name}} dodał nowy klucz po tym, jak go zweryfikowałeś. Klucz nie otrzymuje wiadomości, dopóki mu nie zaufasz lub go nie zweryfikujesz. Do tego czasu nie możesz wysyłać wiadomości.",
+                "distrusted": "Nie ufasz żadnemu kluczowi kontaktu {{name}}. Nie możesz wysyłać wiadomości, dopóki nie zaufasz jednemu z nich.",
+                "pendingPartial": "Niektóre klucze kontaktu {{name}} nie otrzymują wiadomości, dopóki to urządzenie nie otrzyma Twoich decyzji dotyczących zaufania z wcześniejszej wersji lub z Twoich innych urządzeń. Próba jest ponawiana automatycznie.",
+                "pendingAll": "Klucze kontaktu {{name}} nie otrzymują wiadomości, dopóki to urządzenie nie otrzyma Twoich decyzji dotyczących zaufania z wcześniejszej wersji lub z Twoich innych urządzeń. Do tego czasu nie możesz wysyłać wiadomości. Próba jest ponawiana automatycznie.",
+                "review": "Przejrzyj klucze"
+            },
+            "plaintextForced": "Szyfrowanie wyłączone",
+            "plaintextForcedTooltip": "Wyłączono szyfrowanie w tej rozmowie, więc wiadomości są wysyłane jawnym tekstem",
             "keyLocked": "Szyfrowanie zablokowane",
             "keyLockedTooltip": "Szyfrowanie zablokowane. Kliknij, aby odblokować",
             "encryptedClickToUnlock": "Wiadomość zaszyfrowana. Kliknij, aby odblokować",
             "encryptedCouldNotDecrypt": "Nie udało się odszyfrować tej wiadomości",
+            "previewDecrypting": "Odszyfrowywanie…",
+            "previewWaiting": "Zaszyfrowana wiadomość · oczekuje",
+            "previewLocked": "Zaszyfrowana wiadomość · zablokowano",
+            "previewDisabled": "Zaszyfrowana wiadomość · wyłączono",
+            "previewVerification": "Zaszyfrowana wiadomość · oczekuje na weryfikację",
             "encryptedDecrypting": "Wiadomość zaszyfrowana, odszyfrowywanie...",
             "encryptedDisabled": "Szyfrowanie wyłączone. Włącz je w ustawieniach",
             "unsupportedMethodTooltip": "Zaszyfrowano metodą {{method}}, ta metoda nie jest jeszcze obsługiwana na tym urządzeniu",
@@ -619,8 +828,8 @@
                 "fingerprint_mismatch": "Odcisk palca nie odpowiada zadeklarowanej wartości",
                 "uid_mismatch": "Tożsamość certyfikatu nie odpowiada adresowi rozmówcy"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Wyłącz szyfrowanie w tej rozmowie",
+            "enableEncryption": "Włącz ponownie szyfrowanie",
             "tooltip": {
                 "header": "Zaszyfrowane",
                 "protocol": {
@@ -662,22 +871,15 @@
             "confirmSuccess": "Odcisk zweryfikowany",
             "revokeAction": "Usuń weryfikację"
         },
-        "keyChangeBanner": {
-            "title": "Klucz szyfrowania użytkownika {{name}} się zmienił",
-            "body": "Wygląda na to, że ten kontakt wymienił swój klucz szyfrowania. Możesz zweryfikować nowy odcisk, aby przywrócić pełne zaufanie, lub zaakceptować go bez weryfikacji, aby kontynuować z podstawowym zaufaniem.",
-            "reVerify": "Zweryfikuj ponownie",
-            "encryptionBlocked": "Szyfrowanie jest wstrzymane dla tej rozmowy do momentu rozwiązania zmiany.",
-            "acceptWithoutVerifying": "Zaakceptuj bez weryfikacji",
-            "acceptedWithoutVerifying": "Nowy klucz zaakceptowany. Rozmówca niezweryfikowany",
-            "acceptFailed": "Nie udało się zaakceptować nowego klucza. Spróbuj ponownie"
-        },
         "offlinePlaceholder": "Offline. Wysyłanie będzie możliwe po ponownym połączeniu.",
         "loadImage": "Załaduj obraz",
         "loadVideo": "Załaduj wideo",
         "loadAudio": "Załaduj audio",
         "loadFilePreview": "Załaduj podgląd",
         "showLinkImage": "Pokaż obraz",
-        "emojiSuggestions": "Podpowiedzi emoji"
+        "emojiSuggestions": "Podpowiedzi emoji",
+        "saveMessage": "Zapisz wiadomość",
+        "removeFromSaved": "Usuń z zapisanych"
     },
     "dates": {
         "today": "Dzisiaj",
@@ -698,6 +900,9 @@
     "oxNotificationPreviewNeedsPassword": "Wpisz hasło, aby rozszerzenie powiadomień mogło pobierać zaszyfrowane wiadomości.",
     "oxNotificationPreviewKeyUnavailable": "Twojego klucza OpenPGP nie można użyć do podglądów. Upewnij się, że OpenPGP jest odblokowane, a klucz ma niewygasły podklucz szyfrujący.",
     "oxNotificationPreviewServerUnreachable": "Nie udało się połączyć z serwerem, aby skonfigurować podglądy. Sprawdź połączenie i spróbuj ponownie.",
+    "oxNotificationPreviewPolicyRefused": "Twój serwer nie spełnił wybranego minimalnego poziomu połączenia, więc podglądy nie zostały skonfigurowane. Powiadomienia pozostają ogólne.",
+    "oxNotificationPreviewPolicyUnsupported": "To urządzenie nie może zapewnić ustawionego minimalnego poziomu połączenia, więc podglądy nie zostały skonfigurowane. Powiadomienia pozostają ogólne.",
+    "oxNotificationPreviewCertificateUntrusted": "Certyfikat serwera został odrzucony, więc podglądy nie zostały skonfigurowane. Powiadomienia pozostają ogólne.",
     "oxNotificationPreviewPasswordRefused": "Serwer odrzucił to hasło.",
     "oxNotificationPreviewPasswordSubmit": "Włącz podglądy",
         "title": "Ustawienia",
@@ -714,6 +919,20 @@
             "privacy": "Prywatność",
             "mcp": "Integracja Claude",
             "advanced": "Zaawansowane"
+        },
+        "categoryDescriptions": {
+            "profile": "Twój profil, konto i połączone urządzenia.",
+            "appearance": "Motyw, tryb, gęstość wyświetlania i kolor akcentu.",
+            "accessibility": "Rozmiar tekstu, szerokość czytania, animacje i przezroczystość.",
+            "language": "Język interfejsu i formaty regionalne.",
+            "notifications": "Wybierz, jak i kiedy Fluux ma cię powiadamiać.",
+            "encryption": "Klucze szyfrowania end-to-end dla twoich rozmów.",
+            "privacy": "Archiwizacja wiadomości na serwerze i automatyczne pobieranie multimediów.",
+            "blocked": "Osoby, które nie mogą do ciebie pisać ani widzieć twojego statusu.",
+            "storage": "Multimedia w pamięci podręcznej na tym urządzeniu i zajmowane przez nie miejsce.",
+            "updates": "Utrzymuj Fluux w aktualnej wersji.",
+            "mcp": "Ustawienia lokalnego mostka Claude.",
+            "advanced": "Narzędzia deweloperskie i diagnostyka."
         },
         "groups": {
             "general": "Ogólne",
@@ -806,6 +1025,17 @@
         "notificationStatus": "Powiadomienia pulpitu",
         "notificationStatusWeb": "Powiadomienia",
         "notificationEnabled": "Włączone. Będziesz otrzymywać powiadomienia",
+        "notificationDeniedMac": "Powiadomienia zablokowane w macOS. Włącz je w ustawieniach systemowych.",
+        "notificationUnknownMac": "Nie można odczytać uprawnienia do powiadomień macOS. Wróć na tę stronę, aby sprawdzić ponownie.",
+        "notificationUnsupportedMac": "Uprawnienia do powiadomień nie są obsługiwane w tym środowisku.",
+        "badgesEnabled": "Plakietki ikony aplikacji włączone",
+        "badgesDisabledMac": "Plakietki ikony aplikacji wyłączone w macOS. Włącz je w ustawieniach systemowych.",
+        "badgesUnsupported": "Plakietki ikony aplikacji nie są obsługiwane.",
+        "badgesUnknown": "Uprawnienie do plakietek ikony aplikacji jest nieznane.",
+        "alertsEnabledMac": "Alerty włączone w macOS",
+        "alertsDisabledMac": "Alerty wyłączone w macOS",
+        "alertsUnsupported": "Alerty nie są obsługiwane",
+        "alertsUnknown": "Ustawienia alertów macOS są nieznane",
         "notificationDenied": "Wyłączone. Włącz w ustawieniach systemu",
         "notificationDefault": "Nieskonfigurowane. Kliknij, aby włączyć",
         "notificationUnavailable": "Niedostępne w tej przeglądarce",
@@ -871,10 +1101,55 @@
             "indexRebuilt": "{{count}} wiadomości zindeksowanych",
             "logs": "Dzienniki",
             "logsDescription": "Otwórz folder zawierający dzienniki diagnostyczne Fluux.",
-            "openLogs": "Otwórz folder dzienników"
+            "openLogs": "Otwórz folder dzienników",
+            "saveDiagnostics": "Zapisz diagnostykę…",
+            "saveDiagnosticsDescription": "Zapisuje jeden plik tekstowy ze szczegółami systemu i dziennikiem z ostatnich 7 dni. Adresy czatu są zastępowane, a nic nie jest wysyłane. Mogą w nim pozostać nazwy pokojów i pseudonimy. Przejrzyj plik przed udostępnieniem.",
+            "diagnosticsSaved": "Diagnostyka zapisana",
+            "diagnosticsSaveFailed": "Nie udało się zapisać diagnostyki"
         },
         "encryption": {
-            "experimental": "Eksperymentalne",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Każdy czat używa jednej metody szyfrowania. Gdy dostępne są obie, OMEMO ma pierwszeństwo przed OpenPGP, chyba że czat ustawiono na konkretną metodę.",
+                "stateOff": "Wyłączone",
+                "stateOn": "Włączone",
+                "stateLocked": "Zablokowane",
+                "stateOnBackedUp": "Włączone, z kopią zapasową",
+                "stateOnNoBackup": "Włączone, jeszcze bez kopii zapasowej",
+                "stateOnBackupUnconfirmed": "Włączone, kopia zapasowa niepotwierdzona",
+                "stateOnBackupChanged": "Włączone, kopia zapasowa zmieniona",
+                "stateOnBackupOutOfDate": "Włączone, kopia zapasowa nieaktualna",
+                "stateWaiting": "Włączone, czeka na połączenie",
+                "stateNeedsAttention": "Wymaga uwagi",
+                "omemoNotUsed": "Jeszcze nieużywane",
+                "omemoNotUsedDevices": "Jeszcze nieużywane · urządzenia na Twoim koncie: {{devices}}",
+                "omemoDescription": "Przejrzyj i usuń urządzenia OMEMO zarejestrowane na Twoim koncie."
+            },
+            "omemoDevices": {
+                "title": "Twoje urządzenia OMEMO",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "Szyfrowanie end-to-end OpenPGP",
             "openpgpDescription": "Opublikuj klucz publiczny na swoim serwerze i szyfruj wiadomości 1:1 z kontaktami, którzy również mają klucz.",
             "statusLabel": "Stan",
@@ -914,6 +1189,11 @@
             "backupLabel": "Kopia zapasowa klucza",
             "backupDescription": "Opublikuj zaszyfrowaną kopię swojego klucza na serwerze XMPP. Chroniona hasłem, które tylko Ty znasz, i czytelna tylko dla Twojego konta (access_model: whitelist). Pozwala czytać zaszyfrowaną historię na nowym urządzeniu po zalogowaniu i wprowadzeniu hasła.",
             "backupAction": "Zapisz na serwerze",
+            "backupCheckAction": "Sprawdź za pomocą kodu",
+            "backupCheckDialogTitle": "Sprawdź kopię zapasową na serwerze",
+            "backupCheckDialogBody": "Wpisz kod kopii zapasowej. Kopia jest otwierana tylko w celu sprawdzenia: nic nie jest przywracane, zastępowane ani publikowane.",
+            "backupCheckConfirm": "Sprawdź",
+            "backupCheckSuccess": "Kopia zapasowa potwierdzona",
             "backupDialogTitle": "Zapisz swój klucz OpenPGP",
             "backupDialogBody": "Wygenerowano hasło chroniące Twój klucz. Zapisz je lub schowaj w menedżerze haseł. Będzie potrzebne do przywrócenia klucza na innym urządzeniu.",
             "backupDialogWarning": "Jeśli stracisz to hasło, kopia zapasowa będzie nie do odzyskania, a Twoja zaszyfrowana historia stanie się nieczytelna na nowym urządzeniu. Zapisz je teraz.",
@@ -935,6 +1215,8 @@
             "backupStatusInSync": "Ten klucz ma kopię zapasową na serwerze.",
             "backupStatusMismatch": "Na serwerze istnieje kopia zapasowa, ale nie pasuje do klucza tego urządzenia.",
             "backupStatusUnconfirmed": "Na tym serwerze istnieje kopia zapasowa, ale nie potwierdzono, że zawiera ten klucz.",
+            "backupStatusChanged": "Kopia zapasowa się zmieniła. Wpisz jej kod, aby ją potwierdzić.",
+            "backupStatusOutOfDate": "Kopia zapasowa jest nieaktualna. Brakuje w niej części tego klucza. Utwórz kopię ponownie, aby ją zaktualizować.",
             "backupStatusUnknown": "Nie udało się sprawdzić, czy na tym serwerze istnieje kopia zapasowa.",
             "backupStatusRetry": "Sprawdź ponownie",
             "statusRecoveryNeeded": "Nie można odblokować klucza lokalnego. Przywróć kopię zapasową, aby odzyskać tożsamość szyfrowania tego konta.",
@@ -1002,7 +1284,7 @@
             "rotatePluginUnavailable": "Moduł OpenPGP niedostępny",
             "trustStateCompromised": {
                 "title": "Sprawdzanie integralności stanu zaufania nie powiodło się",
-                "description": "Lokalne dane zaufania mogły zostać zmanipulowane. Ciche ponowne przypięcie klucza jest zablokowane, aby zapobiec podmianie kluczy.",
+                "description": "Lokalne dane zaufania mogły zostać zmanipulowane. Sprawdź klucze swoich kontaktów, zanim przejdziesz dalej.",
                 "reestablishButton": "Zweryfikuj ponownie i kontynuuj"
             },
             "ownKeyConflict": {
@@ -1117,6 +1399,7 @@
             "toolLocations": "Gdzie znaleźć te narzędzia?",
             "consoleLocation": "Po włączeniu tego trybu otwórz konsolę z palety poleceń.",
             "serverLocation": "Pole własnego serwera pojawia się na ekranie logowania.",
+            "minimumLocation": "Minimalny poziom połączenia pojawia się na ekranie logowania, a po zalogowaniu w sekcji Połączenie w Profil › Konto.",
             "title": "Zaawansowane",
             "warning": "Te opcje są przeznaczone dla zaawansowanych użytkowników. Ich zmiana może zakłócić połączenie lub osłabić bezpieczeństwo.",
             "empty": "Opcje zaawansowane pojawią się tutaj.",
@@ -1157,6 +1440,7 @@
         "whatsNew": "Co nowego",
         "keyboardShortcuts": "Skróty klawiszowe",
         "about": "O programie",
+        "helpAndInfo": "Pomoc i informacje",
         "reportIssue": "Zgłoś problem",
         "logOut": "Wyloguj",
         "logoutConfirm": "Czy na pewno chcesz się rozłączyć?",
@@ -1168,7 +1452,8 @@
         "added": "Dodano",
         "changed": "Zmieniono",
         "fixed": "Naprawiono",
-        "removed": "Usunięto"
+        "removed": "Usunięto",
+        "viewFull": "Zobacz pełną listę zmian"
     },
     "about": {
         "title": "O programie",
@@ -1182,6 +1467,8 @@
         "copyVersionInfo": "Kopiuj informacje o wersji"
     },
     "profile": {
+        "trustedCertificate": "Zaufany certyfikat",
+        "trustedCertificateDescription": "Zaufano temu certyfikatowi serwera dla {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Uwierzytelnianie",
         "deviceDetails": "Szczegóły urządzeń",
         "sessionId": "Identyfikator sesji",
@@ -1211,6 +1498,38 @@
         "priority": "Priorytet",
         "offlineNotice": "Edycja profilu jest niedostępna w trybie offline",
         "connection": "Połączenie",
+        "tls": {
+            "level0": "Poziom 0 · Szyfrowanie z przestarzałym algorytmem",
+            "level1": "Poziom 1 · Klasyczny TLS 1.2",
+            "level2": "Poziom 2 · Klasyczny TLS 1.3",
+            "level3": "Poziom 3 · Hybrydowy postkwantowy TLS 1.3",
+            "unknown": "Szyfrowanie · poziom nieznany",
+            "outside-defined-levels": "Szyfrowanie · poza zdefiniowanymi poziomami",
+            "plaintext": "Brak szyfrowania",
+            "encrypted": "Zaszyfrowane",
+            "identity-unverified": "Tożsamość serwera niezweryfikowana",
+            "checking": "Sprawdzanie połączenia",
+            "disconnected": "Brak połączenia",
+            "details": "Bezpieczeństwo połączenia",
+            "unavailable": "Niedostępne",
+            "route": "Transport",
+            "route_websocket": "WebSocket zarządzany przez przeglądarkę",
+            "route_direct-tls": "Natywny TCP · bezpośredni TLS",
+            "route_starttls": "Natywny TCP · STARTTLS",
+            "version": "Wersja TLS",
+            "suite": "Zestaw szyfrów",
+            "group": "Grupa wymiany kluczy",
+            "identity": "Tożsamość serwera",
+            "identity_pinned": "Certyfikat, któremu zaufano",
+            "identity_verified": "Zweryfikowana",
+            "identity_bypassed": "Pominięta",
+            "identity_unknown": "Niedostępne",
+            "identity_browser": "Zarządzana przez przeglądarkę",
+            "retired-draft": "Wycofany projekt wymiany kluczy; niekoniecznie złamany",
+            "prohibited-rc4": "Zestaw RC4 zabroniony przez RFC 7465",
+            "hybridNote": "Poziom 3 dotyczy wymiany kluczy, a nie postkwantowego uwierzytelniania serwera.",
+            "reportingOnly": "Poziom aktywnego połączenia jest niezależny od wybranego minimum."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Powiadomienia web",
@@ -1257,6 +1576,10 @@
             "description": "Wybierz rozmowę z paska bocznego lub rozpocznij nową z listy kontaktów.",
             "action": "Rozpocznij rozmowę"
         },
+        "welcome": {
+            "title": "Witamy w Fluux",
+            "description": "Rozpocznij rozmowę z jednym ze swoich kontaktów lub znajdź czat grupowy, do którego możesz dołączyć."
+        },
         "rooms": {
             "title": "Pokoje czatowe",
             "description": "Dołącz do pokoju z zakładek lub utwórz nowy czat grupowy, aby rozpocząć rozmowę.",
@@ -1273,7 +1596,7 @@
         },
         "search": {
             "title": "Wyniki wyszukiwania",
-            "description": "Wybierz wynik na pasku bocznym, aby wyświetlić rozmowę."
+            "description": "Tutaj pojawiają się podglądy wiadomości."
         }
     },
     "avatar": {
@@ -1295,6 +1618,18 @@
         "chooseDifferentSource": "Wybierz inne źródło",
         "takePhoto": "Zrób zdjęcie"
     },
+    "pins": {
+        "group": "Przypięte rozmowy",
+        "pinChat": "Przypnij czat",
+        "unpinChat": "Odepnij czat",
+        "pinRoom": "Przypnij pokój",
+        "unpinRoom": "Odepnij pokój",
+        "pinned": "Przypięte",
+        "unpin": "Odepnij",
+        "moveLeft": "Przesuń w lewo",
+        "moveRight": "Przesuń w prawo",
+        "more": "Więcej przypiętych rozmów"
+    },
     "shortcuts": {
         "title": "Skróty klawiszowe",
         "navigation": "Nawigacja",
@@ -1306,12 +1641,15 @@
         "toggleLightDarkMode": "Przełącz tryb jasny/ciemny",
         "javascriptConsole": "Konsola JavaScript (jeśli dostępna)",
         "nextUnread": "Następna nieprzeczytana rozmowa",
+        "openPinned": "Otwórz przypiętą rozmowę",
+        "togglePin": "Przypnij lub odepnij rozmowę",
         "messagesView": "Wiadomości",
         "roomsView": "Pokoje",
         "connectionsView": "Kontakty",
         "archiveView": "Archiwum",
         "eventsView": "Zdarzenia",
         "adminView": "Administracja",
+        "closeConversation": "Zamknij rozmowę",
         "findInConversation": "Szukaj w rozmowie",
         "nextMatch": "Następne dopasowanie",
         "previousMatch": "Poprzednie dopasowanie",
@@ -1332,6 +1670,9 @@
         "notSupported": "Przesyłanie plików nie jest obsługiwane przez ten serwer",
         "fileTooLarge": "Plik jest za duży (maks. {{max}}MB)",
         "failed": "Przesyłanie nie powiodło się",
+        "uploadingFile": "Przesyłanie pliku {{name}}",
+        "cancelUpload": "Anuluj przesyłanie",
+        "timedOut": "Przekroczono limit czasu przesyłania",
         "dropToUpload": "Upuść plik, aby przesłać"
     },
     "admin": {
@@ -1447,6 +1788,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Wersje robocze",
+        "searchDrafts": "Znajdź wersję roboczą…",
+        "confirmResumeTitle": "Otworzyć szkic?",
+        "confirmResumeEdit": "Otwarcie szkicu odrzuci niezapisane zmiany tej wiadomości.",
+        "confirmResumeWhisper": "Otwarcie szkicu pokoju odrzuci niewysłany tekst prywatny.",
+        "confirmResumeWhisperFile": "Otwarcie szkicu pokoju odrzuci niewysłany tekst prywatny i załączony plik.",
+        "confirmResumeAction": "Odrzuć i otwórz szkic",
+        "moreMatches": "Więcej wyników",
         "open": "Otwórz paletę poleceń",
         "placeholder": "Przejdź do...",
         "noResults": "Nie znaleziono wyników",
@@ -1490,11 +1839,11 @@
         "members_by_default": "Nowi użytkownicy automatycznie otrzymują rolę uczestnika, co pozwala im mówić w moderowanych pokojach.",
         "allow_private_messages_from_visitors": "Określa, czy odwiedzający (użytkownicy bez prawa głosu) mogą wysyłać prywatne wiadomości.",
         "allow_query_users": "Pozwól użytkownikom wysyłać zapytania informacyjne (odkrywanie usług) do innych uczestników.",
-        "allow_visitor_status": "Pozwól odwiedzającym dołączać wiadomość statusu do swojej obecności.",
-        "allow_visitor_nickchange": "Pozwól odwiedzającym zmieniać pseudonim w pokoju.",
-        "allow_voice_requests": "Pozwól odwiedzającym w moderowanym pokoju prosić o prawo głosu.",
+        "muc#roomconfig_allowvisitorstatus": "Pozwól odwiedzającym dołączać wiadomość statusu do swojej obecności.",
+        "muc#roomconfig_allowvisitornickchange": "Pozwól odwiedzającym zmieniać pseudonim w pokoju.",
+        "muc#roomconfig_allowvoicerequests": "Pozwól odwiedzającym w moderowanym pokoju prosić o prawo głosu.",
         "allow_subscription": "Pozwól użytkownikom subskrybować wiadomości pokoju bez obecności. Subskrybenci otrzymują wiadomości bez dołączania do pokoju, przydatne dla klientów mobilnych lub powiadomień.",
-        "voice_request_min_interval": "Minimalny czas oczekiwania (w sekundach) między prośbami o głos od tego samego odwiedzającego.",
+        "muc#roomconfig_voicerequestmininterval": "Minimalny czas oczekiwania (w sekundach) między prośbami o głos od tego samego odwiedzającego.",
         "enable_hats": "Włącz wyświetlanie odznak obok nazw uczestników, pokazujących specjalne role lub przynależności.",
         "mam": "Włącz archiwum wiadomości (MAM), aby klienty mogły pobierać wcześniejsze wiadomości przy dołączaniu lub ponownym łączeniu. To historia, którą uczestnicy widzą w swojej aplikacji do czatowania."
     },
@@ -1542,7 +1891,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} zareagował(a) na '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} zareagował(a) na Twoją wiadomość",
         "see": "Pokaż"
     },
     "commands": {
@@ -1627,6 +1976,65 @@
         "sent": "Wiadomość wysłana. Możesz usunąć ten zaimportowany element."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Szukaj nadawców…",
+            "noSenders": "Brak pasujących nadawców",
+            "title": "Filtry",
+            "from": "Od",
+            "anyone": "Każdy",
+            "me": "Ja",
+            "date": "Data",
+            "anyTime": "Dowolny okres",
+            "custom": "Własny zakres",
+            "start": "Pierwszy dzień",
+            "end": "Ostatni dzień",
+            "contains": "Zawiera",
+            "image": "Obrazy",
+            "link": "Linki",
+            "file": "Pliki",
+            "poll": "Ankiety",
+            "clear": "Wyczyść filtry",
+            "apply": "Zastosuj",
+            "localEmpty": "Brak wyników w historii na tym urządzeniu.",
+            "archiveEmpty": "Brak innych wyników w archiwum serwera.",
+            "pageEmpty": "Brak innych wyników na tej stronie. Wczytaj więcej, aby sprawdzić starsze wiadomości.",
+            "invalidRange": "Pierwszy dzień nie może być późniejszy niż ostatni.",
+            "invalidFilters": "Uzupełnij lub popraw filtry przed wyszukiwaniem.",
+            "incomplete": "Niektórych starszych wyników może brakować, ponieważ szczegóły ich zawartości są niedostępne na tym urządzeniu.",
+            "unavailable": "Fluux nie mógł przygotować filtrów wyszukiwania na tym urządzeniu."
+        },
+        "filtersBuilding": "Fluux przygotowuje filtry nadawcy i zawartości dla historii na tym urządzeniu. Wyniki pojawią się po zakończeniu przygotowania.",
+        "needsWords": "Dodaj słowo lub wybierz nadawcę albo zawartość w Filtrach, aby wyszukać w tych datach",
+        "values": {
+            "mine": "Twoje własne wiadomości",
+            "link": "Wiadomości z linkiem",
+            "image": "Wiadomości z obrazem",
+            "file": "Wiadomości z plikiem",
+            "poll": "Wiadomości z ankietą"
+        },
+        "chip": {
+            "from": "Od: {{name}}",
+            "mine": "Wysłane przeze mnie",
+            "link": "Z linkiem",
+            "image": "Z obrazem",
+            "file": "Z plikiem",
+            "poll": "Z ankietą",
+            "list": "Filtry wyszukiwania",
+            "after": "Po: {{date}}",
+            "before": "Przed: {{date}}",
+            "on": "Data: {{date}}",
+            "invalid": "Fluux nie rozumie {{filter}}",
+            "remove": "Usuń {{label}}"
+        },
+        "dates": {
+            "today": "Dzisiaj",
+            "yesterday": "Wczoraj",
+            "thisMonth": "Ten miesiąc",
+            "thisYear": "Ten rok"
+        },
+        "operators": {
+            "label": "Filtry"
+        },
         "filter": {
             "all": "Wszystko",
             "conversations": "Czaty",
@@ -1646,7 +2054,9 @@
         "previewBanner": "Oglądasz podgląd wyniku wyszukiwania",
         "goToMessage": "Przejdź do wiadomości",
         "loadingContext": "Wczytywanie wiadomości…",
+        "previewCapNotice": "Podgląd jest ograniczony do {{limit}} wiadomości. Wcześniejsze wiadomości są w rozmowie.",
         "errors": {
+            "serverNeedsWords": "Archiwum serwera wymaga słów do wyszukania, z wyjątkiem rozmowy jeden na jeden",
             "failed": "Wyszukiwanie nie powiodło się",
             "archiveRooms": "Serwer nie obsługuje wyszukiwania w archiwum pokoi",
             "archiveUnsupported": "Serwer nie obsługuje wyszukiwania w archiwum. Spróbuj wyszukać wewnątrz rozmowy.",
@@ -1659,5 +2069,153 @@
         "edit": "{{nickname}} (edycja): {{text}}",
         "retraction": "{{nickname}} usunął/usunęła wiadomość",
         "messages": "{{nickname}}: nowe wiadomości — {{count}}"
+    },
+    "saved": {
+        "title": "Zapisane wiadomości",
+        "marker": "Zapisano",
+        "empty": "Brak zapisanych wiadomości",
+        "emptyHint": "Otwórz menu Więcej wiadomości i wybierz Zapisz wiadomość, aby zachować ją tutaj.",
+        "remove": "Usuń z zapisanych",
+        "encrypted": "Zaszyfrowana wiadomość",
+        "deleted": "Wiadomość usunięta",
+        "tryAgain": "Spróbuj ponownie",
+        "full": "Lista zapisanych wiadomości jest pełna ({{count}}). Usuń jedną, aby zapisać kolejną.",
+        "refused": "Twój serwer odmówił zapisania tej wiadomości.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Zapisane w tej rozmowie ({{count}}). Widzisz je tylko ty.",
+        "scopeLabel": "W: {{name}}",
+        "clearScope": "Pokaż wszystkie zapisane wiadomości",
+        "onlyYou": "Tylko ty widzisz swoje zapisane wiadomości",
+        "zeroTitle": "Zachowaj ważne wiadomości",
+        "factPrivate": "Widzisz je tylko ty, także w pokojach",
+        "factDevices": "Dostępne na wszystkich Twoich urządzeniach",
+        "factOriginal": "Jedno kliknięcie do oryginału",
+        "paneSavedOn": "Zapisano {{date}}",
+        "panePosition": "{{index}} z {{total}}",
+        "copyOnly": "Historii rozmowy nie ma na tym urządzeniu, więc widzisz zapisaną przez Ciebie kopię."
+    },
+    "errorBoundary": {
+        "title": "Coś poszło nie tak",
+        "description": "Nie udało się wyświetlić tej części Fluux. Reszta aplikacji działa dalej.",
+        "panel": "Nie udało się wyświetlić tego panelu.",
+        "message": "Nie udało się wyświetlić tej wiadomości.",
+        "retry": "Spróbuj ponownie",
+        "appDescription": "W Fluux wystąpił nieoczekiwany błąd. Odświeżenie zwykle go usuwa.",
+        "renderLoopTitle": "Fluux zatrzymał pętlę renderowania",
+        "renderLoopDescription": "Fluux wykrył pętlę renderowania i zatrzymał ją, zanim aplikacja się zawiesiła. To błąd. Skopiowanie informacji diagnostycznych pomoże nam go naprawić.",
+        "recentStateChanges": "Ostatnie zmiany stanu ({{count}})",
+        "technicalDetails": "Szczegóły techniczne",
+        "copyDiagnostic": "Kopiuj informacje diagnostyczne",
+        "copyFailed": "Nie udało się skopiować",
+        "reloadApp": "Odśwież Fluux",
+        "forceReloadHint": "Jeśli to się powtarza, naciśnij Cmd+Shift+R (Ctrl+Shift+R w systemach Windows i Linux), aby wymusić odświeżenie."
+    },
+    "storageOutdated": {
+        "title": "Fluux został zaktualizowany w innej karcie",
+        "description": "Odśwież tę kartę, aby korzystać z nowej wersji. Do tego czasu historia i wyszukiwanie mogą działać wolniej.",
+        "reload": "Odśwież"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Warunki udostępniania",
+        "shareInRoom": "Udostępniaj moją pozycję odczytu",
+        "roomDescription": "Wysyłaj tylko w zweryfikowanych, niewidocznych na liście, nieanonimowych pokojach wyłącznie dla członków, z mniej niż 20 obecnymi o stałych tożsamościach w pokoju. Zaszyfrowane wiadomości są wykluczone.",
+        "offHidesReaders": "Wyłączenie udostępniania ukrywa pozycje innych osób i zatrzymuje aktualizacje, ale nie usuwa pozycji z archiwum.",
+        "metadata": "Pokój otrzymuje Twoją pozycję odczytu i może ją zarchiwizować. Osoby w pokoju mogą ją zobaczyć.",
+        "readThroughHere": "Przeczytano dotąd:",
+        "others_one": "+{{count}} inna osoba",
+        "others_other": "+{{count}} innych osób",
+        "readerCount_one": "{{count}} czytelnik",
+        "readerCount_other": "{{count}} czytelników",
+        "exactPosition": "Osoby z późniejszą pozycją odczytu nie są uwzględnione na tej liście.",
+        "others_few": "+{{count}} inne osoby",
+        "readerCount_few": "{{count}} czytelników",
+        "others_many": "+{{count}} innych osób",
+        "readerCount_many": "{{count}} czytelników",
+        "readThrough": "Przeczytano do tej wiadomości",
+        "readers": "Przeczytano do tej wiadomości: {{names}}",
+        "saveFailed": "Nie udało się zapisać wyboru na tym urządzeniu. Udostępnianie jest tu wyłączone, ale może wznowić się po ponownym otwarciu aplikacji. Sprawdź dostęp do pamięci.",
+        "sharedChoice": "Ustawienie synchronizuje się między zaktualizowanymi aplikacjami na tym koncie. Starsze aplikacje mogą używać własnego ustawienia lokalnego.",
+        "syncFailed": "Udostępnianie jest wyłączone na tym urządzeniu. Nie udało się potwierdzić wyboru konta lub ostatniej zmiany. Inne urządzenia mogą nadal udostępniać."
+    },
+    "connectionMinimum": {
+        "label": "Minimalny poziom połączenia",
+        "none": "Bez minimum",
+        "atLeast": "Poziom {{level}} lub wyższy",
+        "only": "Tylko poziom 3",
+        "saveReconnect": "Zapisz i połącz ponownie",
+        "description": "Dotyczy tego konta na tym urządzeniu.",
+        "invalid": "Zapisane minimum jest nieprawidłowe lub nieobsługiwane",
+        "notSaved": "Wybrany poziom nie został zapisany, więc nadal obowiązuje poprzedni. Spróbuj ponownie.",
+        "accountAddress": "Dla tego adresu konta nie można zapisać poziomu. Wpisz go jako name@example.com, bez portu i ścieżki.",
+        "refusal": {
+            "server": {
+                "title": "Serwer nie spełnia Twojego minimalnego poziomu",
+                "body": "Nie wysłano danych logowania. Aby zachować minimum, połącz się ponownie lub edytuj adres serwera. Aby mimo to użyć tego serwera, wybierz niższy poziom."
+            },
+            "unavailable": {
+                "title": "Minimalny poziom niedostępny na tym urządzeniu",
+                "body": "To urządzenie nie może zapewnić minimalnego poziomu zapisanego dla tego konta, więc nie wysłano danych logowania. Wybierz inny poziom, a następnie połącz się."
+            },
+            "endpoint": {
+                "title": "Minimalny poziom wymaga bezpośredniego połączenia",
+                "body": "Minimalny poziom działa tylko przez bezpośrednie połączenie TLS lub STARTTLS, a nie przez adres WebSocket, więc nie wysłano danych logowania. Pozostaw adres serwera pusty, wpisz adres tls:// lub tcp:// albo wybierz „Bez minimum”."
+            },
+            "changed": {
+                "title": "Minimalny poziom zmienił się podczas logowania",
+                "body": "To logowanie zostało przerwane przed wysłaniem danych logowania. Połącz się ponownie, aby użyć obecnie wybranego poziomu."
+            },
+            "notSaved": {
+                "title": "Minimalny poziom nie został zapisany",
+                "body": "Nie udało się zapisać ostatniej zmiany minimalnego poziomu, więc nadal obowiązuje poprzedni poziom. Nie wysłano danych logowania. Wybierz poziom ponownie lub połącz się, aby zalogować się z poprzednim poziomem."
+            },
+            "invalid": {
+                "title": "Nie można odczytać minimalnego poziomu",
+                "body": "Nie można odczytać minimalnego poziomu zapisanego dla tego konta, więc nie wysłano danych logowania. Wybierz poziom, a następnie połącz się."
+            },
+            "setup": {
+                "title": "Nie można przygotować połączenia",
+                "body": "Aplikacja nie mogła przygotować połączenia na Twoim minimalnym poziomie, więc nie wysłano danych logowania. Połącz się ponownie. Jeśli problem się powtarza, uruchom aplikację ponownie."
+            },
+            "account": {
+                "title": "Sprawdź adres konta",
+                "body": "Tego adresu konta nie można użyć do logowania, więc nie wysłano danych logowania. Wpisz go jako name@example.com, bez portu i ścieżki, a następnie połącz się."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "O poziomach TLS",
+        "minimumTitle": "O poziomach minimalnych",
+        "rule": "Jeśli ustawisz minimum, Fluux blokuje logowanie, gdy połączenie go nie spełnia.",
+        "scope": "Te poziomy opisują TLS między Fluux a Twoim serwerem, nie szyfrowanie wiadomości od końca do końca ani połączenia między serwerami.",
+        "requirements": "Poziomy 1–3 wymagają zweryfikowanej tożsamości serwera, zatwierdzonego zestawu szyfrów i zatwierdzonej metody wymiany kluczy. W aplikacji na komputer liczy się również certyfikat, któremu zaufano dla tego konta, nawet bez porównania jego odcisku.",
+        "requirementsMobile": "Poziomy 1–3 wymagają zweryfikowanej tożsamości serwera, zatwierdzonego zestawu szyfrów i zatwierdzonej metody wymiany kluczy. Certyfikat zaufany dla tego konta po potwierdzeniu zgodności odcisku z otrzymanym od administratora serwera potwierdza tożsamość serwera. Połączenie nadal musi spełniać wymagania szyfrowania danego poziomu.",
+        "level": "Poziom {{level}}",
+        "level1": "TLS 1.2 z klasyczną wymianą kluczy.",
+        "level2": "TLS 1.3 z klasyczną wymianą kluczy.",
+        "level3": "TLS 1.3 z hybrydową postkwantową wymianą kluczy (klasyczną i ML-KEM).",
+        "level0": "Poziom 0 ostrzega o przestarzałym algorytmie; nie można go wybrać jako minimum.",
+        "none": "Zachowuje normalne negocjowanie bez dodatkowego wymagania poziomu TLS.",
+        "accept1": "Akceptuje poziomy 1, 2 i 3.",
+        "accept2": "Akceptuje poziomy 2 i 3.",
+        "accept3": "Akceptuje tylko poziom 3.",
+        "availability": "Nowe opcje zależą od tego, co ta wersja aplikacji może wymusić, a nie od poziomu bieżącego połączenia."
+    },
+    "preview": {
+        "pollClosed": "Ankieta zamknięta: {{title}}",
+        "photo": "Zdjęcie",
+        "video": "Film",
+        "audio": "Dźwięk",
+        "code": "Kod",
+        "text": "Tekst",
+        "pdf": "PDF",
+        "book": "Książka",
+        "spreadsheet": "Arkusz kalkulacyjny",
+        "presentation": "Prezentacja",
+        "document": "Dokument",
+        "archive": "Archiwum",
+        "file": "Plik"
     }
 }

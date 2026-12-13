@@ -40,6 +40,7 @@
 
 export { connectionStore } from './connectionStore'
 export type { ConnectionState } from './connectionStore'
+export { connectionSelectors } from './connectionSelectors'
 
 export { cacheMigrationStore } from './cacheMigrationStore'
 export type { CacheMigrationProgress, CacheMigrationState } from './cacheMigrationStore'
@@ -75,7 +76,10 @@ export type { BlockingState } from './blockingStore'
 export { ignoreStore, isMessageFromIgnoredUser, isReplyToIgnoredUser } from './ignoreStore'
 export type { IgnoreState, IgnoredUser } from './ignoreStore'
 
-export { searchStore, setSearchClient, getSearchClient } from './searchStore'
+export { savedStore, findSavedEntry, selectSavedInConversation, clearSavedLocalData } from './savedStore'
+export type { SavedState } from './savedStore'
+
+export { searchStore, setSearchClient, getSearchClient, setSearchLocale } from './searchStore'
 export type { SearchState, SearchResult, ContextMessage, SearchResultContext, SearchFilterType, InPrefixSuggestion } from './searchStore'
 
 // =============================================================================

@@ -7,9 +7,10 @@
 import { avatarCacheState, invalidateAllAvatarVersions, withAvatarIdentity, type AvatarVersion } from './avatarState'
 import { clearAllUnansweredLookups } from './unansweredLookups'
 import { getBareJid } from '../core/jid'
+import { openIndexedDB } from './idbConnection'
 
 const DB_NAME = 'fluux-avatar-cache'
-const DB_VERSION = 4
+const DB_VERSION = 5
 const STORE_NAME = 'avatars'
 const HASH_STORE_NAME = 'avatar-hashes'
 const NO_AVATAR_STORE_NAME = 'no-avatar-jids'
@@ -154,19 +155,13 @@ function getDB(): Promise<IDBDatabase> {
     return Promise.reject(new Error('IndexedDB not available'))
   }
 
-  dbPromise = new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION)
-
-    request.onerror = () => {
-      reject(request.error)
-    }
-
-    request.onsuccess = () => {
-      resolve(request.result)
-    }
-
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result
+  // A failed or closed connection is dropped so a later call reopens it.
+  const forget = () => {
+    if (dbPromise === opening) dbPromise = null
+  }
+  const opening = openIndexedDB(DB_NAME, DB_VERSION, {
+    onClosed: forget,
+    upgrade: (db, _oldVersion, transaction) => {
       // Avatar blob store (v1)
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'hash' })
@@ -177,22 +172,44 @@ function getDB(): Promise<IDBDatabase> {
         hashStore.createIndex('type', 'type', { unique: false })
       }
       // No-avatar JIDs store (v3) - negative cache
+      // Read only by JID, so it carries no index.
       if (!db.objectStoreNames.contains(NO_AVATAR_STORE_NAME)) {
-        const noAvatarStore = db.createObjectStore(NO_AVATAR_STORE_NAME, { keyPath: 'jid' })
-        noAvatarStore.createIndex('type', 'type', { unique: false })
+        db.createObjectStore(NO_AVATAR_STORE_NAME, { keyPath: 'jid' })
+      } else {
+        const noAvatarStore = transaction.objectStore(NO_AVATAR_STORE_NAME)
+        if (noAvatarStore.indexNames.contains('type')) noAvatarStore.deleteIndex('type')
       }
       // PEP-forbidden domains store (v4) - domain-level negative cache
       if (!db.objectStoreNames.contains(PEP_FORBIDDEN_STORE_NAME)) {
         db.createObjectStore(PEP_FORBIDDEN_STORE_NAME, { keyPath: 'domain' })
       }
-    }
+    },
   })
+  dbPromise = opening
+  void opening.catch(forget)
+  return opening
+}
 
-  return dbPromise
+function isLocalAvatarKey(hash: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hash)
+}
+
+/** Whether a row for `hash` is stored, read without taking a write lock. */
+async function isStored(hash: string): Promise<boolean> {
+  try {
+    const db = await getDB()
+    return await new Promise<boolean>((resolve, reject) => {
+      const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).count(hash)
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => resolve(request.result > 0)
+    })
+  } catch {
+    return false
+  }
 }
 
 async function matchesAvatarKey(hash: string, bytes: ArrayBuffer): Promise<boolean> {
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hash)) return true
+  if (isLocalAvatarKey(hash)) return true
   const digest = await crypto.subtle.digest('SHA-1', bytes)
   const actualHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
   return actualHash === hash.toLowerCase()
@@ -278,6 +295,14 @@ export async function cacheAvatar(
     return `data:${mimeType};base64,${base64}`
   }
 
+  if (blobUrlPool.has(hash) && !isLocalAvatarKey(hash) && await isStored(hash)) {
+    // A SHA-1 key names its bytes and they just matched it, so an entry that is already
+    // stored and pooled is this very image: rewriting it would only churn a write and
+    // revoke a URL that mounted avatars are showing. The pool is read again after the
+    // lookup, since a refresh or revoke may have replaced the URL while it ran.
+    const pooled = blobUrlPool.get(hash)
+    if (pooled) return pooled
+  }
   const existingUrl = blobUrlPool.get(hash)
   if (existingUrl) {
     URL.revokeObjectURL(existingUrl)
@@ -758,6 +783,14 @@ async function removeNoAvatar(jid: string, version: AvatarVersion): Promise<void
   try {
     const db = await getDB()
     if (!version.current()) return
+    // Presence repeats an unchanged avatar hash on every status change in every room,
+    // so most clears find nothing: look first, without a write lock, and only delete a row that exists.
+    const stored = await new Promise<boolean>((resolve, reject) => {
+      const request = db.transaction(NO_AVATAR_STORE_NAME, 'readonly').objectStore(NO_AVATAR_STORE_NAME).count(jid)
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => resolve(request.result > 0)
+    })
+    if (!stored || !version.current()) return
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(NO_AVATAR_STORE_NAME, 'readwrite')
       const store = transaction.objectStore(NO_AVATAR_STORE_NAME)

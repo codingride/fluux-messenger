@@ -106,8 +106,23 @@ npm run tauri:ios:demo -- "Fluux iOS QA"
 ```
 
 This builds and installs **Fluux iOS Demo** (`net.processone.fluux.demo`)
-alongside the connected development app. Its separate data container keeps the
-demo's storage reset away from real accounts. The app embeds
+alongside the connected development app. Its separate app data container and
+App Group (`group.net.processone.fluux.demo.share`) keep the demo's storage
+reset away from real accounts and the regular app's notification mirror, badge,
+widget snapshot and preview ledger. The demo app, share extension, notification
+extension and widget all use that demo group. The app and notification extension
+also use the demo's own `notification-preview` keychain group. The demo commands
+retarget the generated metadata for the build or live-development session, then
+restore its original contents even if the build fails. They do not migrate or
+delete files in the regular app's group.
+
+For a signed demo, enable the demo App Group for all four demo App IDs and
+regenerate their provisioning profiles. The app and notification extension must
+also share the demo preview keychain group; the share extension and widget do
+not receive preview access. Unsigned generation checks do not prove signed
+container access on a device.
+
+The app embeds
 `demo.html?tutorial=false`, so it opens without a running Vite server or a
 reachable Mac. For live layout edits, use `npm run tauri:ios:demo:dev`,
 select a simulator in Xcode and press Run. This starts Vite on port 5194 and
@@ -119,11 +134,10 @@ production builds and releases.
 
 ## Xcode compatibility
 
-The Cargo lockfile pins a temporary `swift-rs` fix for Xcode 27. The repository's
-`.cargo/config.toml` selects Tauri as the sole archive exporting the shared
-Swift runtime. Keep both files together when copying this setup to another
-checkout; remove the pin after an upstream release includes the fix. If a
-machine built iOS with the older dependency, rebuild the iOS target rather
+Xcode 27 makes the C exports of SwiftPM static libraries internal. `swift-rs`
+1.0.9 and later promote them back to global symbols at build time with
+`llvm-objcopy`, which is why the `llvm-tools` component is required. If a
+machine built iOS with an older `swift-rs`, rebuild the iOS target rather
 than reusing its Cargo or Xcode cache.
 
 ## Install and run on an iPhone or iPad
@@ -262,7 +276,7 @@ nm -u "PATH_TO_APP/Fluux" | grep -E '_(f?stat(at)?|lstat|statv?fs|getattrlist|ma
 
 The iOS host uses the responsive React interface and connects over WebSocket
 (`wss://` with a valid certificate) or through the native TCP/TLS proxy, which
-validates certificates with Apple's system trust policy.
+uses Apple's system trust for unpinned accounts. The [certificate you trust](TLS_TRUST_POLICY.md#certificates-you-trust) for a pinned account is verified by exact leaf in both the app and notification helper. The helper uses bundled roots for accounts without a pin.
 
 What runs natively:
 
@@ -316,6 +330,19 @@ Not available yet:
 - **Distribution.** TestFlight only; there is no App Store release yet.
 
 Validate on a device before trusting a build with existing accounts or keys.
+
+## Keyboard and composer
+
+`KeyboardReporter.swift` in the `ios-feedback` plugin reports a full-width keyboard
+covering the window's bottom edge through `data-keyboard-docked` on `<html>`.
+It uses UIKit's keyboard end frame: WKWebView can pan its visual viewport by the
+keyboard height, leaving the viewport's bottom unchanged even with a keyboard open.
+The existing visual-viewport sizing remains independent of this flag.
+
+Only conversation footers omit the bottom safe-area term while docked, and focused
+narrow touch cards remove Send's extra bottom margin. Their relative base gaps,
+editor cap and touch targets stay unchanged. Keyboard dismissal restores the inset
+without requiring blur, and document reloads receive the current native state.
 
 ## Foldable iPhone hinge
 
@@ -395,10 +422,10 @@ account-scoped keys (`base:<bareJid>`). A file that cannot be read is renamed
   version. Successful signing does not imply these requirements are satisfied.
 - **Page fails to load with hot reload:** inspect Tauri's host address and the
   Mac's firewall/network access to port 5173 (5194 for the live demo).
-- **Swift runtime link errors with Xcode 27:** verify `llvm-tools`, the checked-in
-  Cargo lockfile and `.cargo/config.toml`; rebuild the iOS target after updates.
+- **Swift runtime link errors with Xcode 27:** verify `llvm-tools` and that the
+  Cargo lockfile resolves `swift-rs` 1.0.9 or later; rebuild the iOS target after updates.
 - **TLS failure:** check the certificate chain and XMPP domain, not only the
-  TCP endpoint name. The proxy validates through Apple's system trust policy.
+  TCP endpoint name. For a pinned account, check the exact leaf fingerprint; otherwise the proxy uses Apple's system trust policy.
 
 Check launch, login, message send/receive and reconnection on the target device.
 Exercise both WebSocket and native TCP/TLS proxy connections. Simulator success

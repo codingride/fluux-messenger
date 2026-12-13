@@ -76,6 +76,13 @@ while IFS= read -r path || [ -n "$path" ]; do
             rust=true
             ;;
 
+        # Rust tests embed the OpenPGP fixtures; build.rs reads the SDK timeout
+        # constants. Both are native inputs even though neither is Rust source.
+        packages/openpgp-plugin/src/fixtures/* | packages/fluux-sdk/src/core/modules/connectionTimeouts.ts)
+            js=true
+            rust=true
+            ;;
+
         # --- Rule 4: TypeScript / JavaScript ----------------------------------
         # e2e/ holds every Playwright config, suite and harness; scripts/build-e2e.mjs
         # produces the bundle those suites load.

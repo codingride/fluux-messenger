@@ -3,6 +3,8 @@ import { readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, resolve } from 'path'
 import { builtinThemes } from './builtins'
+import { DEFAULT_ACCENT_PRESETS } from './defaultAccents'
+import { focusHslToRgb, guardedFocusRing, paintedFocusSurfaces } from './focusRing'
 import { auroraSenderColor } from '@/utils/senderColor'
 import type { ThemeDefinition } from './types'
 
@@ -46,7 +48,11 @@ function expand(value: string, vars: Record<string, string>, depth = 0): string 
   })
 }
 function resolve_(value: string, vars: Record<string, string>): RGBA {
-  const v = expand(value, vars).trim()
+  // Fold simple percentage arithmetic (`calc(64% + 8%)`) the way the browser does.
+  const v = expand(value, vars)
+    .trim()
+    .replace(/calc\(\s*([\d.]+)%\s*([+-])\s*([\d.]+)%\s*\)/g, (_, a: string, op: string, b: string) =>
+      `${op === '+' ? parseFloat(a) + parseFloat(b) : parseFloat(a) - parseFloat(b)}%`)
   if (v.startsWith('#')) {
     const h = v.slice(1)
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), 1]
@@ -124,7 +130,7 @@ describe('Aurora theme contrast invariants', () => {
 
     // Pattern E — the focus ring is a non-text UI indicator and must clear the
     // WCAG 1.4.11 non-text contrast minimum (3:1) against the surfaces it rings.
-    // It drives the universal `.user-interacted *:focus` outline, so this one
+    // It drives the universal `.user-interacted :focus-visible` outline, so this one
     // token governs focus visibility app-wide. (Was accent @ 0.5 alpha, ~1.9:1.)
     it(`[${mode}] focus ring clears 3:1 non-text contrast on the hover surface`, () => {
       const r = contrast('var(--fluux-focus-ring)', 'var(--fluux-bg-hover)', vars)
@@ -328,20 +334,111 @@ describe('Builtin theme popover-surface text contrast', () => {
 // Encryption lock/shield icon contrast guard.
 // The composer card uses --fluux-base-40 as its background. The global
 // --fluux-accent-2 fails the 3:1 non-text contrast floor (WCAG 1.4.11) in light
-// mode (#11A88C gives only ~2.45:1 on #E4E8F3). A dedicated token
+// mode (#11A88C gives only ~2.45:1 on #E9ECF5). A dedicated token
 // --fluux-text-encryption is used instead:
-//   dark  #38E0C4 — 10.27:1 on #141B30 (--fluux-base-40 dark)
-//   light #0D8872 — 3.58:1  on #E4E8F3 (--fluux-base-40 light)
+//   dark  #38E0C4 — 8.3:1 on #272C3F (--fluux-base-40 dark)
+//   light #0D8872 — 3.72:1  on #E9ECF5 (--fluux-base-40 light)
 // These are static hex guards (token values, not resolved via CSS var) to catch
 // accidental edits to the token values in index.css.
 describe('Encryption icon non-text contrast (WCAG 1.4.11 >= 3:1)', () => {
-  it('[dark] text-encryption clears 3:1 on the composer card bg (#141B30)', () => {
-    const r = contrast('var(--fluux-text-encryption)', '#141B30', dark)
+  it('[dark] text-encryption clears 3:1 on the composer card bg (#272C3F)', () => {
+    const r = contrast('var(--fluux-text-encryption)', '#272C3F', dark)
     expect(r).toBeGreaterThanOrEqual(3)
   })
 
-  it('[light] text-encryption clears 3:1 on the composer card bg (#E4E8F3)', () => {
-    const r = contrast('var(--fluux-text-encryption)', '#E4E8F3', light)
+  it('[light] text-encryption clears 3:1 on the composer card bg (#E9ECF5)', () => {
+    const r = contrast('var(--fluux-text-encryption)', '#E9ECF5', light)
     expect(r).toBeGreaterThanOrEqual(3)
   })
+})
+
+// Accent text on an accent tint (text-fluux-brand-on-tint over bg-fluux-brand/20).
+// Each theme tunes its accent to clear AA as text on the bare canvas, so a tint
+// behind it gives that margin away. The on-tint token mixes the accent toward
+// white (dark) or black (light); this checks it holds AA on the strongest tint
+// those pills use, on every surface they sit on. Popovers are left out in dark
+// mode: their float surface is lighter than the canvas, as it is for plain
+// accent text.
+const TEXT_ACCENT_LIFT = css.match(
+  /:root\[data-theme='fluux'\]:not\(\.light\)\s*\{\s*--fluux-text-accent:\s*([^;]+);/,
+)?.[1]
+const ON_TINT = {
+  dark: css.match(/--fluux-text-accent-on-tint:\s*color-mix\(in srgb, var\(--fluux-text-accent\) ([\d.]+)%, #fff\)/)?.[1],
+  light: css.match(/--fluux-text-accent-on-tint:\s*color-mix\(in srgb, var\(--fluux-text-accent\) ([\d.]+)%, #000\)/)?.[1],
+}
+
+describe('Builtin theme accent text on an accent tint', () => {
+  it('reads the token definitions from index.css', () => {
+    expect(TEXT_ACCENT_LIFT).toBeTruthy()
+    expect(ON_TINT.dark).toBeTruthy()
+    expect(ON_TINT.light).toBeTruthy()
+  })
+
+  for (const theme of builtinThemes) {
+    for (const mode of ['dark', 'light'] as const) {
+      const surfaces = mode === 'dark'
+        ? ['chat-bg', 'sidebar-bg', 'bg-primary', 'bg-secondary']
+        : ['chat-bg', 'sidebar-bg', 'bg-primary', 'bg-secondary', 'bg-float']
+      for (const surface of surfaces) {
+        it(`[${theme.id}/${mode}] on-tint accent text clears WCAG AA on a 20% tint over ${surface}`, () => {
+          const vars = { ...themeTokens(theme, mode) }
+          if (theme.id === 'fluux' && mode === 'dark') vars['--fluux-text-accent'] = TEXT_ACCENT_LIFT!
+          const base = resolve_(`var(--fluux-${surface})`, vars)
+          const fill = resolve_('var(--fluux-bg-accent)', vars)
+          const tint = over([fill[0], fill[1], fill[2], fill[3] * 0.2], base)
+          const accent = resolve_('var(--fluux-text-accent)', vars)
+          const p = parseFloat(ON_TINT[mode]!) / 100
+          const toward = mode === 'dark' ? 255 : 0
+          const text = [0, 1, 2].map((k) => accent[k] * p + toward * (1 - p))
+          const l1 = relLum(text), l2 = relLum(tint)
+          expect((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)).toBeGreaterThanOrEqual(4.5)
+        })
+      }
+    }
+  }
+})
+
+// Accepted keyboard-focus design: one solid accent indicator with at least 3:1
+// against each adjacent surface. Use the shipped palettes and preset values,
+// resolved exactly like the existing contrast checks rather than invented colours.
+describe('Guarded keyboard focus contrast', () => {
+  it('measures Solarized translucent hover over its chat and sidebar backdrops', () => {
+    const theme = builtinThemes.find(theme => theme.id === 'solarized')!
+    const vars = themeTokens(theme, 'dark')
+    const hover = resolve_('var(--fluux-bg-hover)', vars)
+    const surfaces = paintedFocusSurfaces(token => resolve_(`var(${token})`, vars), [255, 255, 255])
+    for (const token of ['--fluux-chat-bg', '--fluux-sidebar-bg']) {
+      const backdrop = resolve_(`var(${token})`, vars)
+      const painted = over(hover, backdrop)
+      expect(surfaces).toContainEqual(painted)
+    }
+  })
+
+  for (const theme of builtinThemes) {
+    for (const mode of ['dark', 'light'] as const) {
+      const presets = [null, ...(theme.accentPresets ?? DEFAULT_ACCENT_PRESETS)]
+      for (const preset of presets) {
+        it(`[${theme.id}/${mode}/${preset?.name ?? 'theme'}] guards every focus surface`, () => {
+          const vars = themeTokens(theme, mode)
+          const accent = preset?.[mode] ?? {
+            h: parseFloat(vars['--fluux-accent-h']),
+            s: parseFloat(vars['--fluux-accent-s']),
+            l: parseFloat(vars['--fluux-accent-l']),
+          }
+          const surfaces = paintedFocusSurfaces(token => resolve_(`var(${token})`, vars), [255, 255, 255])
+          const ring = guardedFocusRing(accent, mode, surfaces)
+          const initial = focusHslToRgb({ ...accent, l: Math.min(100, accent.l + (mode === 'dark' ? 8 : 0)) })
+          const alreadyReadable = surfaces.every(surface => {
+            const a = relLum([...initial]), b = relLum([...surface])
+            return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 3
+          })
+          if (alreadyReadable) expect(ring).toEqual(initial)
+          for (const surface of surfaces) {
+            const a = relLum([...ring]), b = relLum([...surface])
+            expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3)
+          }
+        })
+      }
+    }
+  }
 })

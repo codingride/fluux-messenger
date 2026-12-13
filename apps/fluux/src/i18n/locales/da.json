@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Viser {{shown}} af {{total}}. Skriv mere for at indsnævre",
         "cancel": "Annuller",
         "save": "Gem",
         "saving": "Gemmer...",
@@ -22,6 +23,29 @@
         "dismiss": "Afvis"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Indtast SHA-256-fingeraftrykket fra serveradministratoren, ikke det viste.",
+            "administratorFingerprint": "Fingeraftryk fra serveradministratoren",
+            "review": "Gennemgå certifikat",
+            "intro": "Fluux kunne ikke kontrollere, hvem der har udstedt dette certifikat. Hvis din serveradministrator har givet dig dets SHA-256-fingeraftryk, kan du kontrollere det nedenfor. Din adgangskode sendes først, når du har valgt at stole på certifikatet, og forbindelsen er kontrolleret.",
+            "account": "Konto",
+            "domain": "Server",
+            "address": "Adresse",
+            "validity": "Gyldigt fra {{from}} til {{to}}",
+            "fingerprint": "SHA-256-fingeraftryk",
+            "paste": "Fingeraftryk fra din serveradministrator (valgfrit)",
+            "risk": "Hvis du lader feltet stå tomt, stoler du på det viste certifikat uden at kontrollere det. Enhver, der kan opfange denne forbindelse, kan præsentere et andet certifikat.",
+            "mismatch": "Fingeraftrykket passer ikke.",
+            "trust": "Stol på det og prøv igen",
+            "cancel": "Annuller",
+            "changedTitle": "Certifikatet er ændret",
+            "trusted": "Certifikat, du stolede på",
+            "sent": "Certifikat, serveren sendte",
+            "forget": "Glem certifikat",
+            "forgotten": "Certifikatet er glemt. Næste login bruger de sædvanlige certifikatkontroller.",
+            "notReviewable": "Dette certifikat er udløbet eller udstedt til et andet navn, så det kan ikke stoles på.",
+            "failed": "Dette trin kunne ikke gennemføres: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Opret forbindelse til din XMPP-server",
         "jidLabel": "JID (Jabber-ID)",
@@ -58,7 +82,8 @@
                 "expired": "Serverens certifikat er udløbet. Kontakt serveradministratoren. Hvis adressen er forkert, skal du redigere serverfeltet nedenfor.",
                 "nameMismatch": "Serverens certifikat er udstedt til et andet værtsnavn. Kontroller serveradressen nedenfor, eller kontakt serveradministratoren.",
                 "untrusted": "Serverens certifikat er selvsigneret eller udstedt af en ukendt myndighed, så det kan ikke stoles på. Kontroller serveradressen, eller kontakt serveradministratoren.",
-                "generic": "Serverens sikkerhedscertifikat kunne ikke bekræftes. Kontroller serveradressen nedenfor, eller kontakt serveradministratoren."
+                "generic": "Serverens sikkerhedscertifikat kunne ikke bekræftes. Kontroller serveradressen nedenfor, eller kontakt serveradministratoren.",
+                "changed": "Serveren sendte et andet certifikat end det, du stolede på for denne konto, så login blev stoppet. Tjek med serveradministratoren, før du stoler på det nye."
             }
         },
         "advancedMode": "Avanceret tilstand"
@@ -77,7 +102,8 @@
         "viewProfile": "Se profil",
         "resizeHint": "Træk for at ændre størrelse, dobbeltklik for at nulstille",
         "dismiss": "Afvis",
-        "search": "Søg"
+        "search": "Søg",
+        "saved": "Gemte"
     },
     "newMessage": {
         "title": "Ny besked",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Hvad sker der?",
         "active": "Aktiv",
         "activeNow": "Aktiv nu",
-        "idle": "Inaktiv",
+        "idleMinutes": "Inaktiv {{count}}m",
+        "idleHours": "Inaktiv {{count}}t",
+        "idleDays": "Inaktiv {{count}}d",
         "lastSeen": "Sidst set {{time}}",
         "justNow": "lige nu",
         "minutesAgo": "{{count}}m siden",
@@ -131,6 +159,7 @@
         "deleteConfirmMessage": "Beskedhistorikken vil blive permanent slettet.",
         "draft": "Kladde",
         "messageRequestPreview": "Beskedanmodning",
+        "messageRequestCapNotice": "Viser de {{limit}} nyeste beskeder. Resten flyttes til chatten, når du accepterer.",
         "messageRequestsHeading": "Beskedsanmodninger"
     },
     "contacts": {
@@ -142,6 +171,7 @@
         "rename": "Omdøb",
         "removeContact": "Fjern kontakt",
         "removeFromRoster": "Fjern fra mine kontakter",
+        "removeFromSelection": "Fjern {{name}} fra valget",
         "addContact": "Tilføj kontakt",
         "renameContact": "Omdøb kontakt",
         "displayName": "Visningsnavn",
@@ -160,6 +190,7 @@
         "contact": "Kontakt",
         "startConversation": "Start samtale",
         "addToContacts": "Tilføj til Kontakter",
+        "copyAddress": "Kopiér adresse",
         "connectedDevices": "Tilsluttede enheder",
         "about": "Om",
         "groups": "Grupper",
@@ -172,7 +203,7 @@
         "manage": "Administrer",
         "searchContacts": "Søg kontakter...",
         "addMoreContacts": "Tilføj flere kontakter...",
-        "keyboardHint": "Tab/↑↓ for at navigere, Enter for at vælge",
+        "keyboardHint": "Tab/↑↓ for at navigere, Enter for at vælge, Esc for at lukke",
         "noContactsFound": "Ingen kontakter fundet",
         "pressEnterToAdd": "Tryk Enter for at tilføje",
         "blockUser": "Blokér bruger",
@@ -201,7 +232,38 @@
             "glanceEncrypted": "Krypteret, ikke bekræftet",
             "glanceNotEncrypted": "Ikke krypteret",
             "glanceDisabled": "Kryptering slået fra",
-            "glanceLocked": "Krypteret, låst"
+            "glanceLocked": "Krypteret, låst",
+            "methodInUse": "I brug",
+            "receivesMessages": "Modtager dine beskeder",
+            "receivesNoMessages": "Modtager ikke dine beskeder",
+            "wouldReceiveMessages": "Ville modtage med denne metode",
+            "listErrorTitle": "Nøglerne kunne ikke indlæses",
+            "listErrorDescription": "Kontaktens nøgler kunne ikke læses. Prøv igen.",
+            "tryAgain": "Prøv igen",
+            "needsDecisionTitle": "Venter på din beslutning",
+            "needsDecisionDescription": "Beskeder til denne kontakt kan ikke krypteres, før du har taget stilling til en nøgle.",
+            "trustPendingTitle": "Venter på dine tidligere tillidsbeslutninger",
+            "trustPendingDescription": "Beskeder til denne kontakt kan ikke krypteres, før denne enhed har dine tillidsbeslutninger fra en tidligere version eller fra dine andre enheder. Det forsøges igen automatisk.",
+            "distrustedTitle": "Ingen betroede nøgler",
+            "distrustedDescription": "Der kan ikke sendes beskeder til denne kontakt, før du stoler på en af dens nøgler.",
+            "receivesWhenUnlocked": "Modtager dine beskeder, når du låser op",
+            "keyTrust": {
+                "verified": "Verificeret",
+                "introduced": "Introduceret",
+                "tofu": "Betroet, ikke verificeret",
+                "unknown": "Venter på din beslutning",
+                "untrusted": "Ikke betroet"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "venter på din beslutning",
+                "distrusted": "du stoler ikke på den",
+                "no-key": "kontakten udgiver den ikke længere",
+                "invalid-key": "ugyldigt certifikat",
+                "over-limit": "for mange enheder, denne springes over",
+                "trust-pending": "venter på dine tillidsbeslutninger fra en tidligere version eller fra dine andre enheder"
+            },
+            "trustButton": "Stol på denne nøgle",
+            "distrustButton": "Stol ikke på denne nøgle"
         },
         "actionsMenu": "Flere handlinger",
         "requestsHeading": "Anmodninger"
@@ -247,6 +309,7 @@
         "nicknamePlaceholder": "Dit visningsnavn i rummet",
         "pleaseEnterNickname": "Indtast venligst et kaldenavn",
         "failedToSaveBookmark": "Kunne ikke gemme bogmærke",
+        "failedToRemoveBookmark": "Kunne ikke fjerne bogmærke",
         "autoJoinLabel": "Auto-deltag",
         "autoJoinDescription": "Deltag automatisk i dette rum ved forbindelse",
         "joinRoomTitle": "Deltag i rum",
@@ -282,6 +345,7 @@
         "allMessages": "Alle beskeder",
         "thisSessionOnly": "Kun denne session",
         "alwaysSavedToBookmark": "Altid (gemt i bogmærke)",
+        "notificationsOff": "Fra",
         "showMembers": "Vis medlemmer",
         "hideMembers": "Skjul medlemmer",
         "members": "Medlemmer",
@@ -385,6 +449,7 @@
         "invitingTo": "Inviter kontakter til {{room}}",
         "selectContacts": "Vælg kontakter",
         "searchContactsToInvite": "Søg kontakter at invitere...",
+        "alreadyInRoom": "Allerede i rummet",
         "inviteReason": "Årsag (valgfrit)",
         "inviteReasonPlaceholder": "Hvorfor inviterer du dem?",
         "inviteError": "Kunne ikke sende invitationer",
@@ -413,6 +478,95 @@
         "destroyRoomConfirm": "Dette vil permanent slette rummet og fjerne alle medlemmer. Denne handling kan ikke fortrydes.",
         "destroyRoomError": "Kunne ikke slette rummet.",
         "dangerZone": "Farezone",
+        "settings": {
+            "sectionsLabel": "Sektioner i rumindstillinger",
+            "unsaved": "Ikke-gemte ændringer",
+            "footer": "Rumindstillinger gælder for alle, når de er gemt. Notifikationer gælder kun dig og træder i kraft med det samme.",
+            "currentTopic": "Nuværende emne",
+            "noTopic": "Intet emne angivet",
+            "topicHint": "Vises under rummets navn i toppen. En ændring bliver meddelt i rummet.",
+            "membersDesc": "Giv eller fjern medlemskab, udnævn administratorer og udeluk adresser.",
+            "bulkModerationDesc": "Fjern mange beskeder på én gang.",
+            "destroyTitle": "Slet dette rum",
+            "sections": {
+                "general": {
+                    "label": "Generelt",
+                    "description": "Navn, beskrivelse og emne, som alle kan se."
+                },
+                "notifications": {
+                    "label": "Notifikationer",
+                    "description": "Gælder kun dig og træder i kraft med det samme."
+                },
+                "access": {
+                    "label": "Adgang og privatliv",
+                    "description": "Hvem der kan finde og deltage i rummet, og hvad de kan se."
+                },
+                "permissions": {
+                    "label": "Tilladelser",
+                    "description": "Hvad deltagere må gøre."
+                },
+                "moderation": {
+                    "label": "Moderation",
+                    "description": "Taleret, besøgende og dem, der styrer rummet."
+                },
+                "advanced": {
+                    "label": "Historik og avanceret",
+                    "description": "Arkivering og serverspecifikke indstillinger."
+                },
+                "danger": {
+                    "label": "Farezone",
+                    "description": "Handlinger, der ikke kan fortrydes."
+                }
+            },
+            "groups": {
+                "identity": "Identitet",
+                "notifyMe": "Giv mig besked om",
+                "visibility": "Synlighed",
+                "joining": "Deltagelse",
+                "participantsCan": "Deltagere må",
+                "privateMessages": "Private beskeder",
+                "memberList": "Medlemsliste",
+                "voice": "Taleret",
+                "visitors": "Besøgende",
+                "people": "Personer",
+                "history": "Historik",
+                "features": "Funktioner",
+                "other": "Andre serverindstillinger"
+            },
+            "fields": {
+                "roomName": "Rumnavn",
+                "roomDesc": "Beskrivelse",
+                "lang": "Sprog",
+                "publicRoom": "Vis i det offentlige katalog",
+                "persistentRoom": "Bevar rummet, når det er tomt",
+                "publicList": "Alle kan se, hvem der er i rummet",
+                "whois": "Rigtige adresser er synlige for",
+                "membersOnly": "Kun for medlemmer",
+                "passwordProtected": "Kræv adgangskode",
+                "roomSecret": "Adgangskode",
+                "captchaProtected": "Kræv CAPTCHA",
+                "captchaWhitelist": "Spring CAPTCHA over for disse adresser",
+                "maxUsers": "Maksimalt antal deltagere",
+                "allowSubscription": "Tillad abonnement uden at deltage",
+                "changeSubject": "Skifte emnet",
+                "allowInvites": "Invitere andre",
+                "allowQueryUsers": "Forespørge andre deltagere",
+                "allowPm": "Hvem kan sende private beskeder",
+                "allowPmFromVisitors": "Besøgende kan skrive til",
+                "getMemberList": "Hvem kan hente medlemslisten",
+                "presenceBroadcast": "Annoncér ankomst og afgang for",
+                "moderatedRoom": "Modereret rum",
+                "membersByDefault": "Nye brugere får taleret",
+                "allowVoiceRequests": "Besøgende kan bede om taleret",
+                "voiceRequestMinInterval": "Sekunder mellem anmodninger om taleret",
+                "allowVisitorStatus": "Besøgende kan angive en statusbesked",
+                "allowVisitorNickChange": "Besøgende kan skifte kaldenavn",
+                "mam": "Arkivér beskeder (MAM)",
+                "enableLogging": "Offentlig logning",
+                "enableHats": "Rollebadges (hats)",
+                "pubsub": "Tilknyttet PubSub-node"
+            }
+        },
         "createRoom": "Opret rum",
         "roomName": "Rumnavn",
         "roomNamePlaceholder": "f.eks., Holdchat",
@@ -514,6 +668,26 @@
         "reply": "Svar",
         "copyMessage": "Kopiér tekst",
         "replyQuoteHiddenEncrypted": "Citat skjult: originalen var krypteret",
+        "forwardMessageLink": "Videresend besked",
+        "forwardLinkOnly": "Sender din kommentar, en citeret kopi af beskeden og et link til originalen. Alle på destinationen kan læse citatet.",
+        "forwardQuotedCopy": "Citeret kopi af en videresendt besked",
+        "forwardedCopyUnknownAuthor": "en ukendt afsender",
+        "forwardedFromLabel": "Videresendt fra",
+        "forwardedCopyDirectChat": "Direkte chat",
+        "forwardedCopyOpen": "Åbn den oprindelige besked",
+        "forwardedCopyUnknownSource": "et ukendt rum",
+        "forwardedCopyDiffers": "Den videresendte kopi afviger fra den oprindelige besked",
+        "forwardedCopyClaimed": "Kopi sendt med videresendelsen:",
+        "forwardedOriginNotFound": "Den oprindelige besked findes ikke i din historik",
+        "forwardQuoteOnly": "Sender din kommentar og en citeret kopi af beskeden. Alle på destinationen kan læse citatet.",
+        "forwardEncryptedOnly": "Denne besked er fra en krypteret chat, så den kan kun videresendes til en krypteret chat.",
+        "forwardDestination": "Chat eller rum",
+        "forwardChoose": "Vælg en chat eller et rum",
+        "forwardUnavailable": "Destinationen er ikke tilgængelig",
+        "forwardComment": "Kommentar (valgfri)",
+        "forwardSend": "Send",
+        "forwardSending": "Sender…",
+        "forwardFailed": "Beskeden kunne ikke sendes. Dit valg og din kommentar er bevaret.",
         "forwardMessage": "Videresend besked (kommer snart)",
         "moreReactions": "Flere reaktioner",
         "reactions": "Reaktioner",
@@ -536,14 +710,18 @@
         "scrollToBottom": "Rul til bunden",
         "edited": "(redigeret)",
         "originalMessage": "Original: {{body}}",
+        "originalMessageNotFound": "Den oprindelige besked blev ikke fundet",
         "messageWasEdited": "Beskeden blev redigeret",
         "audioFile": "Lydfil",
         "audio": "Lyd",
         "file": "Fil",
+        "fileTypeText": "Tekstfil",
         "loadingPreview": "Indlæser forhåndsvisning...",
         "previewUnavailable": "Forhåndsvisning ikke tilgængelig",
         "truncated": "afkortet",
         "messageDeleted": "Besked slettet",
+        "joinRoomToSeeMessage": "Deltag i rummet for at se beskeden",
+        "linkedMessagePreview": "Åbn beskeden i rummet",
         "messageModerated": "Besked fjernet af {{moderator}}",
         "deleteMessage": "Slet besked",
         "deleteMessageConfirm": "Dette vil slette denne besked. Denne handling kan ikke fortrydes.",
@@ -558,6 +736,22 @@
         "copyMessageLink": "Kopiér link til beskeden",
         "linkedMessageUnavailable": "Denne besked er ikke længere tilgængelig",
         "linkedMessageLoadFailed": "Kunne ikke indlæse denne besked",
+        "jumpToDate": {
+            "title": "Gå til dato",
+            "date": "Dato",
+            "go": "Gå",
+            "searching": "Søger...",
+            "today": "I dag",
+            "weekAgo": "For en uge siden",
+            "monthAgo": "For en måned siden",
+            "yearAgo": "For et år siden",
+            "none": "Ingen beskeder den {{date}} eller senere",
+            "failed": "Kunne ikke nå beskedarkivet. Prøv igen, når du er online.",
+            "showingLater": "Ingen beskeder den {{date}}. Viser {{shown}}.",
+            "invalid": "Vælg en dag, der ikke ligger i fremtiden.",
+            "fromPill": "{{date}}. Gå til dato",
+            "showingLatest": "Ingen beskeder den {{date}} eller senere. Viser den nyeste besked."
+        },
         "copyLinkChoose": "Hvilket link vil du kopiere?",
         "openInBrowser": "Åbn i browser",
         "saveImage": "Gem billede",
@@ -587,19 +781,34 @@
             "verifiedTooltip": "Verificeret OpenPGP-nøgle",
             "tofuNewTooltip": "Ny kontakt. Bekræft fingeraftryk for fuld tillid",
             "unverifiedKeysetTooltip": "Denne kontakt har en ny nøgle, som ikke er blevet bekræftet.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Kryptering sat på pause",
+            "blockedTooltip": "Kontaktens nøgle er ændret. Løs det for at genoptage krypteringen",
             "sendBlockedEncryptionRequired": "Beskeden blev ikke sendt. Kryptering er påkrævet for denne samtale, men er ikke tilgængelig lige nu.",
             "sendBlockedKeyChanged": "Beskeden blev ikke sendt. Denne kontakts krypteringsnøgle er ændret. Gennemgå nøgleændringen, før du sender.",
             "sendBlockedKeyLocked": "Beskeden blev ikke sendt. Lås din krypteringsnøgle op for at sende denne besked.",
             "sendBlockedKeyConflict": "Beskeden blev ikke sendt. Løs konflikten med din krypteringsnøgle, før du sender.",
             "sendBlockedGeneric": "Beskeden blev ikke sendt. Kryptering mislykkedes.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Beskeden blev ikke sendt. Du stoler ikke på nogen af denne kontakts nøgler. Stol på en af dem, før du sender.",
+            "sendBlockedTrustPending": "Beskeden blev ikke sendt. Denne kontakts nøgler venter på dine tillidsbeslutninger fra en tidligere version eller fra dine andre enheder. Prøv igen om lidt.",
+            "heldKeys": {
+                "partial": "{{name}} har tilføjet en ny nøgle, efter du bekræftede kontakten. Den modtager ingen beskeder, før du stoler på den eller bekræfter den.",
+                "all": "{{name}} har tilføjet en ny nøgle, efter du bekræftede kontakten. Den modtager ingen beskeder, før du stoler på den eller bekræfter den. Indtil da kan du ikke sende beskeder.",
+                "distrusted": "Du stoler ikke på nogen af nøglerne til {{name}}. Du kan ikke sende beskeder, før du stoler på en af dem.",
+                "pendingPartial": "Nogle af nøglerne fra {{name}} modtager ingen beskeder, før denne enhed har dine tillidsbeslutninger fra en tidligere version eller fra dine andre enheder. Det forsøges igen automatisk.",
+                "pendingAll": "Nøglerne fra {{name}} modtager ingen beskeder, før denne enhed har dine tillidsbeslutninger fra en tidligere version eller fra dine andre enheder. Indtil da kan du ikke sende beskeder. Det forsøges igen automatisk.",
+                "review": "Gennemgå nøgler"
+            },
+            "plaintextForced": "Kryptering deaktiveret",
+            "plaintextForcedTooltip": "Du har deaktiveret kryptering for denne samtale, så beskeder sendes i klartekst",
             "keyLocked": "Kryptering låst",
             "keyLockedTooltip": "Kryptering låst. Klik for at låse op",
             "encryptedClickToUnlock": "Krypteret besked. Klik for at låse op",
             "encryptedCouldNotDecrypt": "Kunne ikke dekryptere denne besked",
+            "previewDecrypting": "Dekrypterer…",
+            "previewWaiting": "Krypteret besked · venter",
+            "previewLocked": "Krypteret besked · låst",
+            "previewDisabled": "Krypteret besked · deaktiveret",
+            "previewVerification": "Krypteret besked · afventer verificering",
             "encryptedDecrypting": "Krypteret besked, dekrypterer...",
             "encryptedDisabled": "Kryptering deaktiveret. Aktivér den i indstillingerne",
             "unsupportedMethodTooltip": "Krypteret med {{method}}, en metode, som denne enhed endnu ikke understøtter",
@@ -613,8 +822,8 @@
                 "fingerprint_mismatch": "Fingeraftrykket matcher ikke den annoncerede værdi",
                 "uid_mismatch": "Certifikatets identitet matcher ikke modpartens adresse"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Deaktiver kryptering for denne samtale",
+            "enableEncryption": "Genaktiver kryptering",
             "tooltip": {
                 "header": "Krypteret",
                 "protocol": {
@@ -656,22 +865,15 @@
             "confirmSuccess": "Fingeraftryk verificeret",
             "revokeAction": "Fjern verificering"
         },
-        "keyChangeBanner": {
-            "title": "{{name}}s krypteringsnøgle er ændret",
-            "body": "Det ser ud til, at denne kontakt har roteret sin krypteringsnøgle. Du kan verificere det nye fingeraftryk for at gendanne fuld tillid, eller acceptere det uden verificering for at fortsætte med basistillid.",
-            "reVerify": "Verificer igen",
-            "encryptionBlocked": "Kryptering er sat på pause for denne samtale, indtil du løser ændringen.",
-            "acceptWithoutVerifying": "Accepter uden verificering",
-            "acceptedWithoutVerifying": "Ny nøgle accepteret. Kontakten er ikke verificeret",
-            "acceptFailed": "Kunne ikke acceptere den nye nøgle. Prøv igen"
-        },
         "offlinePlaceholder": "Offline. Du kan sende, så snart forbindelsen er genoprettet.",
         "loadImage": "Indlæs billede",
         "loadVideo": "Indlæs video",
         "loadAudio": "Indlæs lyd",
         "loadFilePreview": "Indlæs forhåndsvisning",
         "showLinkImage": "Vis billede",
-        "emojiSuggestions": "Emoji-forslag"
+        "emojiSuggestions": "Emoji-forslag",
+        "saveMessage": "Gem besked",
+        "removeFromSaved": "Fjern fra gemte"
     },
     "dates": {
         "today": "I dag",
@@ -692,6 +894,9 @@
     "oxNotificationPreviewNeedsPassword": "Indtast din adgangskode, så notifikationsudvidelsen kan hente krypterede beskeder.",
     "oxNotificationPreviewKeyUnavailable": "Din OpenPGP-nøgle kan ikke bruges til forhåndsvisninger. Kontrollér, at OpenPGP er låst op, og at din nøgle har en krypteringsundernøgle, der ikke er udløbet.",
     "oxNotificationPreviewServerUnreachable": "Din server kunne ikke nås for at konfigurere forhåndsvisninger. Kontrollér din forbindelse, og prøv igen.",
+    "oxNotificationPreviewPolicyRefused": "Din server kunne ikke opfylde dit mindsteniveau for forbindelsen, så forhåndsvisninger blev ikke sat op. Notifikationerne forbliver generiske.",
+    "oxNotificationPreviewPolicyUnsupported": "Denne enhed kan ikke tilbyde dit mindste forbindelsesniveau, så forhåndsvisninger blev ikke oprettet. Notifikationer forbliver generiske.",
+    "oxNotificationPreviewCertificateUntrusted": "Serverens certifikat blev afvist, så forhåndsvisninger blev ikke oprettet. Notifikationer forbliver generiske.",
     "oxNotificationPreviewPasswordRefused": "Serveren afviste denne adgangskode.",
     "oxNotificationPreviewPasswordSubmit": "Slå forhåndsvisninger til",
         "title": "Indstillinger",
@@ -708,6 +913,20 @@
             "privacy": "Privatliv",
             "mcp": "Claude-integration",
             "advanced": "Avanceret"
+        },
+        "categoryDescriptions": {
+            "profile": "Din profil, din konto og tilsluttede enheder.",
+            "appearance": "Tema, tilstand, visningstæthed og accentfarve.",
+            "accessibility": "Tekststørrelse, læsebredde, bevægelse og gennemsigtighed.",
+            "language": "Brugerfladens sprog og regionale formater.",
+            "notifications": "Vælg hvordan og hvornår Fluux giver dig besked.",
+            "encryption": "Nøgler til end-to-end-kryptering af dine samtaler.",
+            "privacy": "Arkivering af beskeder på serveren og automatisk download af medier.",
+            "blocked": "Personer, der ikke kan skrive til dig eller se din status.",
+            "storage": "Medier gemt i cache på denne enhed og den plads, de bruger.",
+            "updates": "Hold Fluux opdateret.",
+            "mcp": "Indstillinger for den lokale Claude-bro.",
+            "advanced": "Udviklerværktøjer og diagnosticering."
         },
         "groups": {
             "general": "Generelt",
@@ -800,6 +1019,17 @@
         "notificationStatus": "Skrivebordsnotifikationer",
         "notificationStatusWeb": "Notifikationer",
         "notificationEnabled": "Aktiveret. Du vil modtage notifikationer",
+        "notificationDeniedMac": "Notifikationer blokeret i macOS. Aktivér dem i systemindstillingerne.",
+        "notificationUnknownMac": "Kunne ikke læse macOS-tilladelsen til notifikationer. Vend tilbage til denne side for at kontrollere igen.",
+        "notificationUnsupportedMac": "Tilladelse til notifikationer understøttes ikke i dette miljø.",
+        "badgesEnabled": "Appikonmærker aktiveret",
+        "badgesDisabledMac": "Appikonmærker deaktiveret i macOS. Aktivér dem i systemindstillingerne.",
+        "badgesUnsupported": "Appikonmærker understøttes ikke.",
+        "badgesUnknown": "Tilladelsen til appikonmærker er ukendt.",
+        "alertsEnabledMac": "Advarsler aktiveret i macOS",
+        "alertsDisabledMac": "Advarsler deaktiveret i macOS",
+        "alertsUnsupported": "Advarsler understøttes ikke",
+        "alertsUnknown": "macOS-indstillingerne for advarsler er ukendte",
         "notificationDenied": "Deaktiveret. Aktiver i systemindstillinger",
         "notificationDefault": "Ikke konfigureret. Klik for at aktivere",
         "notificationUnavailable": "Ikke tilgængelig i denne browser",
@@ -865,10 +1095,55 @@
             "indexRebuilt": "{{count}} beskeder indekseret",
             "logs": "Logfiler",
             "logsDescription": "Åbn mappen med Fluux-diagnoselogfiler.",
-            "openLogs": "Åbn logfilmappe"
+            "openLogs": "Åbn logfilmappe",
+            "saveDiagnostics": "Gem diagnostik…",
+            "saveDiagnosticsDescription": "Gemmer en tekstfil med dine systemoplysninger og de seneste 7 dages log. Chatadresser erstattes, og intet uploades. Rumnavne og kaldenavne kan stadig stå der. Gennemgå den, før du deler den.",
+            "diagnosticsSaved": "Diagnostik gemt",
+            "diagnosticsSaveFailed": "Diagnostikken kunne ikke gemmes"
         },
         "encryption": {
-            "experimental": "Eksperimentel",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Hver chat bruger én krypteringsmetode. Når begge er tilgængelige, foretrækkes OMEMO frem for OpenPGP, medmindre en chat er sat til en bestemt metode.",
+                "stateOff": "Fra",
+                "stateOn": "Til",
+                "stateLocked": "Låst",
+                "stateOnBackedUp": "Til, sikkerhedskopieret",
+                "stateOnNoBackup": "Til, ingen sikkerhedskopi endnu",
+                "stateOnBackupUnconfirmed": "Til, sikkerhedskopi ikke bekræftet",
+                "stateOnBackupChanged": "Til, sikkerhedskopi ændret",
+                "stateOnBackupOutOfDate": "Til, sikkerhedskopi forældet",
+                "stateWaiting": "Til, venter på forbindelse",
+                "stateNeedsAttention": "Kræver opmærksomhed",
+                "omemoNotUsed": "Ikke i brug endnu",
+                "omemoNotUsedDevices": "Ikke i brug endnu · enheder på din konto: {{devices}}",
+                "omemoDescription": "Gennemse og fjern de OMEMO-enheder, der er registreret på din konto."
+            },
+            "omemoDevices": {
+                "title": "Dine OMEMO-enheder",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP end-to-end-kryptering",
             "openpgpDescription": "Udgiv en offentlig nøgle til din server, og krypter 1:1-beskeder til kontakter, der også har en.",
             "statusLabel": "Status",
@@ -908,6 +1183,11 @@
             "backupLabel": "Nøglesikkerhedskopi",
             "backupDescription": "Udgiv en krypteret kopi af din nøgle på din XMPP-server. Beskyttet med en adgangssætning, kun du kender, og kun læsbar af din konto (access_model: whitelist). Lader dig læse krypteret historik på en ny enhed efter login og indtastning af adgangssætningen.",
             "backupAction": "Sikkerhedskopier til server",
+            "backupCheckAction": "Kontrollér med kode",
+            "backupCheckDialogTitle": "Kontrollér serverens sikkerhedskopi",
+            "backupCheckDialogBody": "Indtast sikkerhedskopiens kode. Den åbnes kun for at blive kontrolleret: intet gendannes, erstattes eller udgives.",
+            "backupCheckConfirm": "Kontrollér",
+            "backupCheckSuccess": "Sikkerhedskopi bekræftet",
             "backupDialogTitle": "Sikkerhedskopier din OpenPGP-nøgle",
             "backupDialogBody": "En adgangssætning er genereret for at beskytte din nøgle. Skriv den ned eller gem den i en adgangskodeadministrator. Du har brug for den for at gendanne nøglen på en anden enhed.",
             "backupDialogWarning": "Hvis du mister denne adgangssætning, kan sikkerhedskopien ikke gendannes, og din krypterede historik bliver ulæselig på en ny enhed. Gem den nu.",
@@ -929,6 +1209,8 @@
             "backupStatusInSync": "Denne nøgle er sikkerhedskopieret på serveren.",
             "backupStatusMismatch": "Der findes en sikkerhedskopi på serveren, men den matcher ikke enhedens nøgle.",
             "backupStatusUnconfirmed": "Der findes en sikkerhedskopi på denne server, men det er ikke bekræftet, at den indeholder denne nøgle.",
+            "backupStatusChanged": "Sikkerhedskopien er ændret. Indtast dens kode for at bekræfte den.",
+            "backupStatusOutOfDate": "Sikkerhedskopien er forældet. Den mangler en del af denne nøgle. Tag en ny sikkerhedskopi for at opdatere den.",
             "backupStatusUnknown": "Kunne ikke kontrollere, om der findes en sikkerhedskopi på denne server.",
             "backupStatusRetry": "Kontrollér igen",
             "statusRecoveryNeeded": "Den lokale nøgle kunne ikke låses op. Gendan en sikkerhedskopi for at gendanne denne kontos krypteringsidentitet.",
@@ -996,7 +1278,7 @@
             "rotatePluginUnavailable": "OpenPGP-modul ikke tilgængeligt",
             "trustStateCompromised": {
                 "title": "Integritetskontrol af tillidstilstand mislykkedes",
-                "description": "Lokale tillidsdata kan være blevet manipuleret. Stille gen-fastgørelse af nøgle er blokeret for at forhindre nøgleudskiftning.",
+                "description": "Lokale tillidsdata kan være blevet manipuleret. Kontrollér dine kontakters nøgler, før du fortsætter.",
                 "reestablishButton": "Genverificer og fortsæt"
             },
             "ownKeyConflict": {
@@ -1111,6 +1393,7 @@
             "toolLocations": "Hvor findes disse værktøjer?",
             "consoleLocation": "Åbn konsollen fra kommandopaletten, når denne tilstand er aktiveret.",
             "serverLocation": "Feltet til en brugerdefineret server vises på loginskærmen.",
+            "minimumLocation": "Det mindste forbindelsesniveau vises på loginskærmen og, efter login, under Forbindelse i Profil › Konto.",
             "title": "Avanceret",
             "warning": "Disse indstillinger er til avancerede brugere. Ændring af dem kan afbryde forbindelsen eller svække sikkerheden.",
             "empty": "Avancerede indstillinger vises her.",
@@ -1151,6 +1434,7 @@
         "whatsNew": "Nyheder",
         "keyboardShortcuts": "Tastaturgenveje",
         "about": "Om",
+        "helpAndInfo": "Hjælp og info",
         "reportIssue": "Rapporter et problem",
         "logOut": "Log ud",
         "logoutConfirm": "Er du sikker på, at du vil afbryde forbindelsen?",
@@ -1162,7 +1446,8 @@
         "added": "Tilføjet",
         "changed": "Ændret",
         "fixed": "Rettet",
-        "removed": "Fjernet"
+        "removed": "Fjernet",
+        "viewFull": "Se hele ændringsloggen"
     },
     "about": {
         "title": "Om",
@@ -1176,6 +1461,8 @@
         "copyVersionInfo": "Kopier versionsinformation"
     },
     "profile": {
+        "trustedCertificate": "Betroet certifikat",
+        "trustedCertificateDescription": "Du stolede på dette servercertifikat for {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Godkendelse",
         "deviceDetails": "Enhedsdetaljer",
         "sessionId": "Sessions-id",
@@ -1205,6 +1492,38 @@
         "priority": "Prioritet",
         "offlineNotice": "Profilredigering er utilgængelig offline",
         "connection": "Forbindelse",
+        "tls": {
+            "level0": "Niveau 0 · Krypteret med forældet algoritme",
+            "level1": "Niveau 1 · Klassisk TLS 1.2",
+            "level2": "Niveau 2 · Klassisk TLS 1.3",
+            "level3": "Niveau 3 · Hybrid postkvante-TLS 1.3",
+            "unknown": "Krypteret · ukendt niveau",
+            "outside-defined-levels": "Krypteret · uden for definerede niveauer",
+            "plaintext": "Ikke krypteret",
+            "encrypted": "Krypteret",
+            "identity-unverified": "Serverens identitet er ikke bekræftet",
+            "checking": "Kontrollerer forbindelsen",
+            "disconnected": "Ikke forbundet",
+            "details": "Forbindelsessikkerhed",
+            "unavailable": "Ikke tilgængelig",
+            "route": "Transport",
+            "route_websocket": "Browseradministreret WebSocket",
+            "route_direct-tls": "Indbygget TCP · direkte TLS",
+            "route_starttls": "Indbygget TCP · STARTTLS",
+            "version": "TLS-version",
+            "suite": "Krypteringspakke",
+            "group": "Nøgleudvekslingsgruppe",
+            "identity": "Serverens identitet",
+            "identity_pinned": "Certifikat, du stolede på",
+            "identity_verified": "Bekræftet",
+            "identity_bypassed": "Omgået",
+            "identity_unknown": "Ikke tilgængelig",
+            "identity_browser": "Administreret af browseren",
+            "retired-draft": "Tilbagetrukket udkast til nøgleudveksling; ikke nødvendigvis brudt",
+            "prohibited-rc4": "RC4-pakke forbudt af RFC 7465",
+            "hybridNote": "Niveau 3 dækker nøgleudveksling, ikke postkvantegodkendelse af serveren.",
+            "reportingOnly": "Den aktive forbindelses niveau er adskilt fra det valgte minimum."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Web-notifikationer",
@@ -1251,6 +1570,10 @@
             "description": "Vælg en samtale fra sidebjælken eller opret en fra din kontaktliste.",
             "action": "Start en samtale"
         },
+        "welcome": {
+            "title": "Velkommen til Fluux",
+            "description": "Start en samtale med en af dine kontakter, eller find en gruppechat, du kan deltage i."
+        },
         "rooms": {
             "title": "Chatrum",
             "description": "Deltag i et rum fra dine bogmærker eller opret en ny gruppechat for at begynde at chatte.",
@@ -1267,7 +1590,7 @@
         },
         "search": {
             "title": "Søgeresultater",
-            "description": "Vælg et resultat i sidebjælken for at se samtalen."
+            "description": "Forhåndsvisninger af beskeder vises her."
         }
     },
     "avatar": {
@@ -1289,6 +1612,18 @@
         "chooseDifferentSource": "Vælg anden kilde",
         "takePhoto": "Tag billede"
     },
+    "pins": {
+        "group": "Fastgjorte samtaler",
+        "pinChat": "Fastgør chat",
+        "unpinChat": "Frigør chat",
+        "pinRoom": "Fastgør rum",
+        "unpinRoom": "Frigør rum",
+        "pinned": "Fastgjort",
+        "unpin": "Frigør",
+        "moveLeft": "Flyt til venstre",
+        "moveRight": "Flyt til højre",
+        "more": "Flere fastgjorte samtaler"
+    },
     "shortcuts": {
         "title": "Tastaturgenveje",
         "navigation": "Navigation",
@@ -1300,12 +1635,15 @@
         "toggleLightDarkMode": "Skift lys/mørk tilstand",
         "javascriptConsole": "JavaScript-konsol (hvis aktiveret)",
         "nextUnread": "Næste ulæste samtale",
+        "openPinned": "Åbn fastgjort samtale",
+        "togglePin": "Fastgør eller frigør samtalen",
         "messagesView": "Beskeder",
         "roomsView": "Rum",
         "connectionsView": "Kontakter",
         "archiveView": "Arkiv",
         "eventsView": "Begivenheder",
         "adminView": "Administration",
+        "closeConversation": "Luk samtalen",
         "findInConversation": "Find i samtale",
         "nextMatch": "Næste match",
         "previousMatch": "Forrige match",
@@ -1326,6 +1664,9 @@
         "notSupported": "Filupload understøttes ikke af denne server",
         "fileTooLarge": "Filen er for stor (maks {{max}}MB)",
         "failed": "Upload mislykkedes",
+        "uploadingFile": "Uploader {{name}}",
+        "cancelUpload": "Annuller upload",
+        "timedOut": "Upload fik timeout",
         "dropToUpload": "Slip fil for at uploade"
     },
     "admin": {
@@ -1441,6 +1782,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Kladder",
+        "searchDrafts": "Find en kladde…",
+        "confirmResumeTitle": "Åbn kladde?",
+        "confirmResumeEdit": "Hvis du åbner kladden, kasseres de ikke-gemte ændringer i denne besked.",
+        "confirmResumeWhisper": "Hvis du åbner rummets kladde, kasseres privat tekst, der ikke er sendt.",
+        "confirmResumeWhisperFile": "Hvis du åbner rummets kladde, kasseres privat tekst, der ikke er sendt, og den vedhæftede fil.",
+        "confirmResumeAction": "Kassér og åbn kladde",
+        "moreMatches": "Flere resultater",
         "open": "Åbn kommandopalet",
         "placeholder": "Gå til...",
         "noResults": "Ingen resultater fundet",
@@ -1484,11 +1833,11 @@
         "members_by_default": "Nye brugere får automatisk deltagerrolle, så de kan tale i modererede rum.",
         "allow_private_messages_from_visitors": "Styrer om besøgende (brugere uden taleret) kan sende private beskeder.",
         "allow_query_users": "Tillad brugere at sende informationsforespørgsler (tjenesteopdagelse) til andre deltagere.",
-        "allow_visitor_status": "Tillad besøgende at inkludere en statusbesked med deres tilstedeværelse.",
-        "allow_visitor_nickchange": "Tillad besøgende at ændre deres kaldenavn i rummet.",
-        "allow_voice_requests": "Tillad besøgende i et modereret rum at anmode om taleret.",
+        "muc#roomconfig_allowvisitorstatus": "Tillad besøgende at inkludere en statusbesked med deres tilstedeværelse.",
+        "muc#roomconfig_allowvisitornickchange": "Tillad besøgende at ændre deres kaldenavn i rummet.",
+        "muc#roomconfig_allowvoicerequests": "Tillad besøgende i et modereret rum at anmode om taleret.",
         "allow_subscription": "Tillad brugere at abonnere på rumbeskeder uden at være til stede. Abonnenter modtager beskeder uden at deltage i rummet, nyttigt for mobilklienter eller notifikationer.",
-        "voice_request_min_interval": "Minimum ventetid (i sekunder) mellem taleanmodninger fra den samme besøgende.",
+        "muc#roomconfig_voicerequestmininterval": "Minimum ventetid (i sekunder) mellem taleanmodninger fra den samme besøgende.",
         "enable_hats": "Aktiver visning af badges ved siden af deltagernavne, der viser specielle roller eller tilhørsforhold.",
         "mam": "Aktiver beskedarkiv (MAM), så klienter kan hente tidligere beskeder ved tilslutning eller genforbindelse. Dette er historikken, deltagere ser i deres chatapp."
     },
@@ -1536,7 +1885,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} reagerede på '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} reagerede på din besked",
         "see": "Vis"
     },
     "commands": {
@@ -1621,6 +1970,65 @@
         "sent": "Beskeden er sendt. Du kan fjerne dette importerede element."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Søg efter afsendere…",
+            "noSenders": "Ingen matchende afsendere",
+            "title": "Filtre",
+            "from": "Fra",
+            "anyone": "Alle",
+            "me": "Mig",
+            "date": "Dato",
+            "anyTime": "Alle tidspunkter",
+            "custom": "Tilpasset periode",
+            "start": "Første dag",
+            "end": "Sidste dag",
+            "contains": "Indeholder",
+            "image": "Billeder",
+            "link": "Links",
+            "file": "Filer",
+            "poll": "Afstemninger",
+            "clear": "Ryd filtre",
+            "apply": "Anvend",
+            "localEmpty": "Ingen match i historikken på denne enhed.",
+            "archiveEmpty": "Ingen andre match i serverarkivet.",
+            "pageEmpty": "Ingen andre match på denne side. Indlæs flere for at undersøge ældre beskeder.",
+            "invalidRange": "Den første dag må ikke være efter den sidste.",
+            "invalidFilters": "Udfyld eller ret filtrene, før du søger.",
+            "incomplete": "Nogle ældre match kan mangle, fordi oplysninger om deres indhold ikke er tilgængelige på denne enhed.",
+            "unavailable": "Fluux kunne ikke forberede søgefiltrene på denne enhed."
+        },
+        "filtersBuilding": "Fluux forbereder afsender- og indholdsfiltre til historikken på denne enhed. Resultaterne vises, når det er klar.",
+        "needsWords": "Tilføj et ord, eller vælg en afsender eller indhold under Filtre for at søge inden for disse datoer",
+        "values": {
+            "mine": "Dine egne beskeder",
+            "link": "Beskeder med et link",
+            "image": "Beskeder med et billede",
+            "file": "Beskeder med en fil",
+            "poll": "Beskeder med en afstemning"
+        },
+        "chip": {
+            "from": "Fra {{name}}",
+            "mine": "Sendt af mig",
+            "link": "Med link",
+            "image": "Med billede",
+            "file": "Med fil",
+            "poll": "Med afstemning",
+            "list": "Søgefiltre",
+            "after": "Efter {{date}}",
+            "before": "Før {{date}}",
+            "on": "Dato: {{date}}",
+            "invalid": "Fluux forstår ikke {{filter}}",
+            "remove": "Fjern {{label}}"
+        },
+        "dates": {
+            "today": "I dag",
+            "yesterday": "I går",
+            "thisMonth": "Denne måned",
+            "thisYear": "I år"
+        },
+        "operators": {
+            "label": "Filtre"
+        },
         "filter": {
             "all": "Alle",
             "conversations": "Chats",
@@ -1640,7 +2048,9 @@
         "previewBanner": "Du ser en forhåndsvisning af et søgeresultat",
         "goToMessage": "Gå til besked",
         "loadingContext": "Indlæser beskeder…",
+        "previewCapNotice": "Forhåndsvisningen er begrænset til {{limit}} beskeder. Ældre beskeder findes i samtalen.",
         "errors": {
+            "serverNeedsWords": "Serverarkivet skal bruge ord for at søge, undtagen i en samtale mellem to",
             "failed": "Søgningen mislykkedes",
             "archiveRooms": "Serveren understøtter ikke arkivsøgning for rum",
             "archiveUnsupported": "Serveren understøtter ikke arkivsøgning. Prøv at søge inden for en samtale.",
@@ -1653,5 +2063,149 @@
         "edit": "{{nickname}} (redigeret): {{text}}",
         "retraction": "{{nickname}} slettede en besked",
         "messages": "{{nickname}}: {{count}} nye beskeder"
+    },
+    "saved": {
+        "title": "Gemte beskeder",
+        "marker": "Gemt",
+        "empty": "Ingen gemte beskeder",
+        "emptyHint": "Åbn en besked menu Mere, og vælg Gem besked for at beholde den her.",
+        "remove": "Fjern fra gemte",
+        "encrypted": "Krypteret besked",
+        "deleted": "Beskeden er slettet",
+        "tryAgain": "Prøv igen",
+        "full": "Listen over gemte beskeder er fuld ({{count}}). Fjern én for at gemme en anden.",
+        "refused": "Din server nægtede at gemme denne besked.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Gemt i denne samtale ({{count}}). Kun du kan se dem.",
+        "scopeLabel": "I {{name}}",
+        "clearScope": "Vis alle gemte beskeder",
+        "onlyYou": "Kun du kan se dine gemte beskeder",
+        "zeroTitle": "Behold de beskeder, der betyder noget",
+        "factPrivate": "Kun du ser dem, også i rum",
+        "factDevices": "Tilgængelige på alle dine enheder",
+        "factOriginal": "Ét klik tilbage til originalen",
+        "paneSavedOn": "Gemt {{date}}",
+        "panePosition": "{{index}} af {{total}}",
+        "copyOnly": "Samtalens historik findes ikke på denne enhed, så det er den kopi, du gemte."
+    },
+    "errorBoundary": {
+        "title": "Noget gik galt",
+        "description": "Denne del af Fluux kunne ikke vises. Resten af appen fungerer fortsat.",
+        "panel": "Dette panel kunne ikke vises.",
+        "message": "Denne besked kunne ikke vises.",
+        "retry": "Prøv igen",
+        "appDescription": "Fluux stødte på en uventet fejl. Genindlæsning løser det som regel.",
+        "renderLoopTitle": "Fluux stoppede en renderingsløkke",
+        "renderLoopDescription": "Fluux opdagede en renderingsløkke og stoppede den, før appen frøs. Det er en fejl. Diagnoseoplysningerne hjælper os med at rette den.",
+        "recentStateChanges": "Seneste tilstandsændringer ({{count}})",
+        "technicalDetails": "Tekniske detaljer",
+        "copyDiagnostic": "Kopiér diagnoseoplysninger",
+        "copyFailed": "Kopiering mislykkedes",
+        "reloadApp": "Genindlæs Fluux",
+        "forceReloadHint": "Hvis det bliver ved, så tryk på Cmd+Shift+R (Ctrl+Shift+R på Windows og Linux) for at gennemtvinge en genindlæsning."
+    },
+    "storageOutdated": {
+        "title": "Fluux er blevet opdateret i en anden fane",
+        "description": "Genindlæs denne fane for at bruge den nye version. Indtil da kan historik og søgning være langsommere.",
+        "reload": "Genindlæs"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Betingelser for deling",
+        "shareInRoom": "Del min læseposition",
+        "roomDescription": "Send kun i bekræftede, ikke-opførte, ikke-anonyme rum kun for medlemmer med færre end 20 tilstedeværende med stabile rumidentiteter. Krypterede beskeder er udelukket.",
+        "offHidesReaders": "Når deling slås fra, skjules andres positioner, og nye opdateringer stopper. Arkiverede positioner slettes ikke.",
+        "metadata": "Rummet modtager din læseposition og kan gemme den i arkivet. Personerne i rummet kan se den.",
+        "readThroughHere": "Læst hertil:",
+        "others_one": "+{{count}} anden",
+        "others_other": "+{{count}} andre",
+        "readerCount_one": "{{count}} læser",
+        "readerCount_other": "{{count}} læsere",
+        "exactPosition": "Personer med senere læsepositioner er ikke med på denne liste.",
+        "readThrough": "Læst til og med denne besked",
+        "readers": "Læst til og med denne besked: {{names}}",
+        "saveFailed": "Valget kunne ikke gemmes på denne enhed. Deling er slået fra her, men kan genoptages, når appen åbnes igen. Kontrollér adgangen til lageret.",
+        "sharedChoice": "Indstillingen synkroniseres mellem opdaterede apps på denne konto. Ældre apps kan bruge deres lokale indstilling.",
+        "syncFailed": "Deling er slået fra på denne enhed. Kontoens valg eller den seneste ændring kunne ikke bekræftes. Andre enheder kan stadig dele."
+    },
+    "connectionMinimum": {
+        "label": "Mindste forbindelsesniveau",
+        "none": "Intet minimum",
+        "atLeast": "Niveau {{level}} eller højere",
+        "only": "Kun niveau 3",
+        "saveReconnect": "Gem og forbind igen",
+        "description": "Gælder for denne konto på denne enhed.",
+        "invalid": "Det gemte minimum er ugyldigt eller understøttes ikke",
+        "notSaved": "Det valgte niveau blev ikke gemt, så det tidligere gælder stadig. Prøv igen.",
+        "accountAddress": "Der kan ikke gemmes et niveau for denne kontoadresse. Angiv den som name@example.com uden port eller sti.",
+        "refusal": {
+            "server": {
+                "title": "Serveren opfylder ikke dit minimumsniveau",
+                "body": "Der blev ikke sendt loginoplysninger. Hvis du vil beholde dit minimum, skal du oprette forbindelse igen eller redigere serveradressen. Hvis du vil bruge denne server alligevel, skal du vælge et lavere niveau."
+            },
+            "unavailable": {
+                "title": "Minimumsniveauet er ikke tilgængeligt på denne enhed",
+                "body": "Denne enhed kan ikke tilbyde det minimumsniveau, der er gemt for denne konto, så der blev ikke sendt loginoplysninger. Vælg et andet niveau, og opret derefter forbindelse."
+            },
+            "endpoint": {
+                "title": "Minimumsniveauet kræver en direkte forbindelse",
+                "body": "Et minimumsniveau virker kun via en direkte TLS- eller STARTTLS-forbindelse, ikke via en WebSocket-adresse, så der blev ikke sendt loginoplysninger. Lad serveradressen være tom, angiv en tls://- eller tcp://-adresse, eller vælg »Intet minimum«."
+            },
+            "changed": {
+                "title": "Minimumsniveauet blev ændret under login",
+                "body": "Dette login stoppede, før der blev sendt loginoplysninger. Opret forbindelse igen for at bruge det niveau, der nu er valgt."
+            },
+            "notSaved": {
+                "title": "Minimumsniveauet blev ikke gemt",
+                "body": "Din seneste ændring af minimumsniveauet kunne ikke gemmes, så det tidligere niveau gælder stadig. Der blev ikke sendt loginoplysninger. Vælg niveauet igen, eller opret forbindelse for at logge ind med det tidligere niveau."
+            },
+            "invalid": {
+                "title": "Dit minimumsniveau kunne ikke læses",
+                "body": "Det minimumsniveau, der er gemt for denne konto, kunne ikke læses, så der blev ikke sendt loginoplysninger. Vælg et niveau, og opret derefter forbindelse."
+            },
+            "setup": {
+                "title": "Forbindelsen kunne ikke forberedes",
+                "body": "Appen kunne ikke forberede en forbindelse på dit minimumsniveau, så der blev ikke sendt loginoplysninger. Opret forbindelse igen. Hvis det bliver ved med at mislykkes, skal du genstarte appen."
+            },
+            "account": {
+                "title": "Kontrollér din kontoadresse",
+                "body": "Denne kontoadresse kan ikke bruges til login, så der blev ikke sendt loginoplysninger. Angiv den som name@example.com uden port eller sti, og opret derefter forbindelse."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "Om TLS-niveauer",
+        "minimumTitle": "Om minimumsniveauer",
+        "rule": "Hvis du angiver et minimum, blokerer Fluux login, når forbindelsen ikke opfylder det.",
+        "scope": "Disse niveauer beskriver TLS mellem Fluux og din server, ikke ende-til-ende-kryptering af beskeder eller forbindelser mellem servere.",
+        "requirements": "Niveau 1–3 kræver en bekræftet serveridentitet, en godkendt krypteringspakke og en godkendt metode til nøgleudveksling. I computerappen tæller et certifikat, du har stolet på for kontoen, også med, selvom du ikke har sammenlignet dets fingeraftryk.",
+        "requirementsMobile": "Niveau 1–3 kræver en bekræftet serveridentitet, en godkendt krypteringspakke og en godkendt metode til nøgleudveksling. Et certifikat, du har stolet på for denne konto, efter at dets fingeraftryk matchede det fra serveradministratoren, tæller som bekræftet serveridentitet. Forbindelsen skal stadig opfylde niveauets krypteringskrav.",
+        "level": "Niveau {{level}}",
+        "level1": "TLS 1.2 med klassisk nøgleudveksling.",
+        "level2": "TLS 1.3 med klassisk nøgleudveksling.",
+        "level3": "TLS 1.3 med hybrid postkvante-nøgleudveksling (klassisk og ML-KEM).",
+        "level0": "Niveau 0 advarer om en forældet algoritme; det kan ikke vælges som minimum.",
+        "none": "Bevarer normal forhandling uden at tilføje et krav om TLS-niveau.",
+        "accept1": "Accepterer niveau 1, 2 og 3.",
+        "accept2": "Accepterer niveau 2 og 3.",
+        "accept3": "Accepterer kun niveau 3.",
+        "availability": "Nye valg afhænger af, hvad denne appversion kan håndhæve, ikke af det aktuelle forbindelsesniveau."
+    },
+    "preview": {
+        "pollClosed": "Afstemning lukket: {{title}}",
+        "photo": "Foto",
+        "video": "Video",
+        "audio": "Lyd",
+        "code": "Kode",
+        "text": "Tekst",
+        "pdf": "PDF",
+        "book": "Bog",
+        "spreadsheet": "Regneark",
+        "presentation": "Præsentation",
+        "document": "Dokument",
+        "archive": "Arkiv",
+        "file": "Fil"
     }
 }

@@ -132,6 +132,14 @@ export const NS_IGNORED_USERS = 'urn:xmpp:fluux:ignored-users:0'
 export const NS_CONVERSATIONS = 'urn:xmpp:fluux:conversations:0'
 export const NS_CONVERSATIONS_NOTIFY = 'urn:xmpp:fluux:conversations:0+notify'
 
+// Custom: Fluux saved messages (private PEP node, docs/XEP-SAVED_MESSAGES.md).
+export const NS_SAVED_MESSAGES = 'urn:xmpp:fluux:saved-messages:0'
+export const NS_SAVED_MESSAGES_NOTIFY = 'urn:xmpp:fluux:saved-messages:0+notify'
+
+// Custom: Fluux pinned conversations (private PEP node, docs/XEP-PINNED_CONVERSATIONS.md).
+export const NS_PINNED_CONVERSATIONS = 'urn:xmpp:fluux:pinned-conversations:0'
+export const NS_PINNED_CONVERSATIONS_NOTIFY = 'urn:xmpp:fluux:pinned-conversations:0+notify'
+
 // XEP-0334: Message Processing Hints
 export const NS_HINTS = 'urn:xmpp:hints'
 
@@ -157,6 +165,11 @@ export const NS_OPENPGP_IM = 'urn:xmpp:openpgp:im:0'
 // headlines when another device of the same account publishes.
 export const NS_FLUUX_VERIFICATIONS = 'urn:xmpp:fluux:verifications:0'
 export const NS_FLUUX_VERIFICATIONS_NOTIFY = 'urn:xmpp:fluux:verifications:0+notify'
+// Its successor, holding every verified key of each contact rather than one.
+// A client that finds it never reads the older node again, so an older client
+// still writing the older node cannot roll it back.
+export const NS_FLUUX_VERIFICATION_SETS = 'urn:xmpp:fluux:verifications:1'
+export const NS_FLUUX_VERIFICATION_SETS_NOTIFY = 'urn:xmpp:fluux:verifications:1+notify'
 
 // XEP-0422: Message Fastening
 export const NS_FASTEN = 'urn:xmpp:fasten:0'
@@ -169,6 +182,9 @@ export const NS_EASTER_EGG = 'urn:fluux:easter-egg:0'
 
 // Custom: Fluux Polls (reaction-based voting)
 export const NS_POLL = 'urn:fluux:poll:0'
+
+// Custom: Fluux forward quote. Names the XEP-0428 fallback for the quote and link a forward adds
+export const NS_FORWARD_QUOTE = 'urn:fluux:forward-quote:0'
 
 // XEP-0050: Ad-Hoc Commands
 export const NS_COMMANDS = 'http://jabber.org/protocol/commands'
@@ -184,6 +200,11 @@ export const NS_RSM = 'http://jabber.org/protocol/rsm'
 
 // XEP-0313: Message Archive Management
 export const NS_MAM = 'urn:xmpp:mam:2'
+
+// XEP-0431: Full Text Search in MAM
+export const NS_FULLTEXT = 'urn:xmpp:fulltext:0'
+/** Namespaced MAM form field defined by XEP-0431 (a bare `fulltext` var is rejected by ejabberd) */
+export const MAM_FULLTEXT_FIELD = `{${NS_FULLTEXT}}fulltext`
 
 // XEP-0077: In-Band Registration
 export const NS_REGISTER = 'jabber:iq:register'

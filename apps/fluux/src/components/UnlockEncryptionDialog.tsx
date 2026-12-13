@@ -4,8 +4,8 @@ import { Loader2 } from 'lucide-react'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { getBareJid } from '@fluux/sdk'
 import { KeyPickerDialog } from './KeyPickerDialog'
-import { KeyPickerRequiredError, NoRecoveryAvailableError } from '@/e2ee/recoveryErrors'
-import type { KeyBundle, BackupProbeResult, BackupContext, KeyInstallOptions } from '@/e2ee/OpenPGPPluginBase'
+import { KeyPickerRequiredError, NoRecoveryAvailableError } from '@fluux/openpgp-plugin'
+import type { KeyBundle, BackupProbeResult, BackupContext, KeyInstallOptions } from '@fluux/openpgp-plugin'
 import { platform } from '@/platform'
 import { ModalOverlay } from './ModalOverlay'
 import {
@@ -13,7 +13,7 @@ import {
   clearCachedPassphrase,
   getRememberPassphrasePreference,
   setRememberPassphrasePreference,
-} from '@/e2ee/webPassphraseCache'
+} from '@fluux/openpgp-plugin'
 
 interface UnlockEncryptionDialogProps {
   client: XMPPClient
@@ -251,7 +251,7 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
               if (error) setError(null)
             }}
             placeholder={t('settings.encryption.restorePassphrasePlaceholder')}
-            className="w-full px-3 py-2 mb-3 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text focus:outline-none focus:border-fluux-brand disabled:opacity-50"
+            className="w-full px-3 py-2 mb-3 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text disabled:opacity-50"
           />
 
           {mode === 'setup' && (
@@ -270,7 +270,7 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
                   if (error) setError(null)
                 }}
                 placeholder={t('settings.encryption.restorePassphrasePlaceholder')}
-                className="w-full px-3 py-2 mb-3 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text focus:outline-none focus:border-fluux-brand disabled:opacity-50"
+                className="w-full px-3 py-2 mb-3 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text disabled:opacity-50"
               />
             </>
           )}

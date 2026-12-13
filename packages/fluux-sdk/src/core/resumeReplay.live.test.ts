@@ -126,9 +126,8 @@ describe.skipIf(!accountsPath)(`resume replay against a live server (${mode}${en
       await aliceOther.send(xml('presence', {}, xml('priority', {}, '-1')))
     }
     // The server picks the resource it binds: a message to any other resource
-    // would reach Alice as a direct message, not as a carbon. The library sets
-    // `jid` once bound; the SDK's declaration of its client leaves it out.
-    const aliceOtherJid = (aliceOther as unknown as { jid?: { toString(): string } } | null)?.jid?.toString()
+    // would reach Alice as a direct message, not as a carbon.
+    const aliceOtherJid = aliceOther?.jid?.toString()
 
     globalThis.WebSocket = AliceWebSocket as typeof WebSocket
     const { XMPPClient } = await import('./XMPPClient')
@@ -268,7 +267,7 @@ describe.skipIf(!accountsPath)(`resume replay against a live server (${mode}${en
         // Every replayed message was stored with its decrypted text the first
         // time, never with the fallback, and the message cache holds the text.
         expect(storedFallbacks).toEqual([])
-        const rows = (await getMessages(accounts.bob.jid)).filter((m) => m.id.startsWith(`replay-${t0}-`))
+        const rows = (await getMessages('chat', accounts.bob.jid)).filter((m) => m.id.startsWith(`replay-${t0}-`))
         note('cache', { rows: rows.map((m) => ({ id: m.id, body: m.body, isOutgoing: m.isOutgoing, encryptedPayload: !!m.encryptedPayload })) })
         expect(rows.map((m) => m.body).sort()).toEqual([...delivered].sort())
         expect(rows).toHaveLength(expected)
@@ -289,7 +288,7 @@ describe.skipIf(!accountsPath)(`resume replay against a live server (${mode}${en
       note('end', { conversations: [...chatStore.getState().conversations.values()].map((c) => ({ id: c.id, unread: c.unreadCount, last: c.lastMessage?.body })) })
       if (encrypted) {
         // The cache as it stands at the end, for the transcript, even after a failure.
-        const rows = await getMessages(accounts.bob.jid).catch(() => [])
+        const rows = await getMessages('chat', accounts.bob.jid).catch(() => [])
         note('cache-at-end', { rows: rows.filter((m) => m.id.startsWith(`replay-${t0}-`)).map((m) => ({ id: m.id, body: m.body, encryptedPayload: !!m.encryptedPayload })) })
       }
       if (process.env.FLUUX_LIVE_TRANSCRIPT) {

@@ -4,15 +4,18 @@ import { useTranslation } from 'react-i18next'
 import { useRoster } from '@fluux/sdk'
 import { useModalInput } from '@/hooks'
 import { ModalShell } from './ModalShell'
+import { DialogFormActions } from './DialogFormActions'
 
 interface AddContactModalProps {
   onClose: () => void
+  /** Address to fill in, such as from an xmpp: subscribe link. */
+  initialJid?: string
 }
 
-export function AddContactModal({ onClose }: AddContactModalProps) {
+export function AddContactModal({ onClose, initialJid = '' }: AddContactModalProps) {
   const { t } = useTranslation()
   const { addContact } = useRoster()
-  const [jid, setJid] = useState('')
+  const [jid, setJid] = useState(initialJid)
   const [nick, setNick] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -63,7 +66,7 @@ export function AddContactModal({ onClose }: AddContactModalProps) {
             placeholder={t('login.jidPlaceholder')}
             disabled={sending}
             className="w-full px-3 py-2 bg-fluux-bg text-fluux-text rounded
-                       border border-transparent focus:border-fluux-brand
+                       border border-transparent
                        placeholder:text-fluux-muted disabled:opacity-50"
           />
         </div>
@@ -80,7 +83,7 @@ export function AddContactModal({ onClose }: AddContactModalProps) {
             placeholder={t('contacts.nicknamePlaceholder')}
             disabled={sending}
             className="w-full px-3 py-2 bg-fluux-bg text-fluux-text rounded
-                       border border-transparent focus:border-fluux-brand
+                       border border-transparent
                        placeholder:text-fluux-muted disabled:opacity-50"
           />
         </div>
@@ -92,23 +95,12 @@ export function AddContactModal({ onClose }: AddContactModalProps) {
           {t('contacts.subscriptionNote')}
         </p>
 
-        {/* Actions */}
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 px-4 py-2 text-fluux-text bg-fluux-bg rounded hover:bg-fluux-hover transition-colors"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="submit"
-            disabled={sending || !jid.trim()}
-            className="flex-1 px-4 py-2 text-fluux-text-on-accent bg-fluux-brand rounded hover:bg-fluux-brand/80 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {sending ? t('contacts.sending') : t('contacts.addContact')}
-          </button>
-        </div>
+        <DialogFormActions
+          cancelLabel={t('common.cancel')}
+          submitLabel={sending ? t('contacts.sending') : t('contacts.addContact')}
+          submitDisabled={sending || !jid.trim()}
+          onCancel={onClose}
+        />
       </form>
     </ModalShell>
   )

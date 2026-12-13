@@ -7,13 +7,18 @@ import type { Element } from '@xmpp/client'
 import { BaseModule, type ModuleDependencies } from './BaseModule'
 import { captureStorageScope } from '../../utils/storageScope'
 import { getBareJid, getLocalPart, getResource, isQuickChatJid } from '../jid'
-import { isMucJid } from '../../utils/xmppUri'
 import { generateUUID, generateStableMessageId } from '../../utils/uuid'
-import { toCodePointOffset, fromCodePointOffset } from '../../utils/xep0426'
+import { toCodePointOffset } from '../../utils/xep0426'
+import { roomMessageLinkReferences } from '../../utils/roomMessageLink'
+import { forwardedCopyQuoteRange } from '../../utils/forwardedCopyQuote'
+import { composeForward, composeForwardWithCopy, forwardQuote, forwardRequiresEncryption, isReadableSource } from '../../utils/forwardMessage'
+import { quoteAuthor } from '../../utils/quoteAuthor'
+import { isEncryptedSource } from '../../utils/encryptedSource'
 import {
   NS_CHATSTATES,
   NS_CARBONS,
   NS_FORWARD,
+  NS_FORWARD_QUOTE,
   NS_REACTIONS,
   NS_CORRECTION,
   NS_RETRACT,
@@ -44,6 +49,7 @@ import {
   deriveConversationContext,
   readStashedAuthoredAt,
   readStashedEncryptedPayload,
+  readStashedContentAvailability,
   readStashedSecurityContext,
   readStashedUnsupportedEncryption,
   recordUnclaimedEME,
@@ -56,8 +62,12 @@ import type {
   Message,
   ChatMessageTarget,
   MentionReference,
+  MessageReference,
+  ForwardedCopy,
   FileAttachment,
   SendMessageOptions,
+  ForwardMessageOptions,
+  QuotedMessage,
   ChatStateNotification,
   HistoryQueryOptions,
   HistoryResult,
@@ -71,7 +81,7 @@ import type {
   PollClosedData,
 } from '../types'
 import { getCorrectionStanzaIds, withCorrectionStanzaId, type StoredMessage, type StoredRoomMessage } from '../types/message-internal'
-import { parseMessageContent, parseOgpFastening, applyRetraction, applyCorrection, createOriginIdElement, parseStanzaId, hasRenderableContent, parseReactionsSignal, parseRetractionSignal, parseCorrectionSignal, correctionMarks } from './messagingUtils'
+import { isDelayStampedByOwnServer, parseMessageContent, parseForwardedCopy, forwardedCopyElement, parseMessageReferences, parseOgpFastening, applyRetraction, applyCorrection, createOriginIdElement, parseStanzaId, hasRenderableContent, parseReactionsSignal, parseRetractionSignal, parseCorrectionSignal, correctionMarks } from './messagingUtils'
 import { checkForMention } from '../mentionDetection'
 import { parsePollElement, parsePollClosedElement } from '../poll'
 import { logWarn } from '../logger'
@@ -79,6 +89,7 @@ import { parseXMPPError, formatXMPPError } from '../../utils/xmppError'
 import { archiveReference, senderReference } from '../../utils/messageIdentity'
 import type { MAM } from './MAM'
 import type { CorrectionReceipts } from './CorrectionReceipts'
+import { hasInboundRecovery, holdInboundRecovery, shareInboundRecovery } from './inboundRecovery'
 import type { StanzaClaim } from '../stanzaRouting'
 
 /**
@@ -100,15 +111,13 @@ import type { StanzaClaim } from '../stanzaRouting'
  * await client.messages.sendMessage('room@conference.example.com', 'Hello room!')
  * ```
  *
- * @example Sending a reply
+ * @example Replying to a direct message
  * ```typescript
- * await client.messages.sendMessage('user@example.com', 'I agree!', {
- *   replyTo: {
- *     id: 'original-message-id',
- *     to: 'user@example.com',
- *     fallback: { author: 'User', body: 'What do you think?' }
- *   }
- * })
+ * async function replyToMessage(original: Message) {
+ *   await client.messages.sendMessage(original.conversationId, 'I agree!', {
+ *     replyTo: { message: original }
+ *   })
+ * }
  * ```
  *
  * @example Typing indicators
@@ -174,12 +183,42 @@ interface MessageEnvelopeContext {
   delayEl?: Element
 }
 
+/**
+ * XEP-0428: mark a forward's generated quote and link (offsets are UTF-16 in the sent text).
+ * With a structured copy the target is the copy's own namespace, so any client that reads the
+ * copy knows what the marked text stands for; without one it is Fluux's private quote marker.
+ */
+function forwardFallbackElement(fullBody: string, shift: number, range: { begin: number; end: number }, target: string = NS_FORWARD_QUOTE): Element {
+  return xml('fallback', { xmlns: NS_FALLBACK, for: target },
+    xml('body', {
+      start: String(toCodePointOffset(fullBody, shift + range.begin)),
+      end: String(toCodePointOffset(fullBody, shift + range.end)),
+    }))
+}
+
+/** Error conditions a reader device answers when it does not accept a forwarded copy. */
+const FORWARD_REFUSALS = new Set(['not-allowed', 'feature-not-implemented', 'bad-request'])
+
+/** The original's ids, kept on a forwarded copy so a reader can find the original again; never routed. */
+type ForwardedCopyIds = { id?: string; stanzaId?: string; stanzaIdBy?: string }
+
+/** The stored form of a copy: the author is a room nickname or a bare address, never a routing address. */
+function forwardedCopyFor(copy: { from: string; text: string; timestamp?: number; fromEncrypted?: boolean; type?: 'chat' | 'groupchat' } & ForwardedCopyIds): ForwardedCopy | undefined {
+  const parsed = parseForwardedCopy(xml('message', {}, forwardedCopyElement(copy, { id: copy.id, stanzaId: copy.stanzaId, stanzaIdBy: copy.stanzaIdBy })))
+  // The requirement is kept on the stored copy so a retry or an edit enforces it too.
+  return parsed && copy.fromEncrypted ? { ...parsed, fromEncrypted: true } : parsed
+}
+
 export class Chat extends BaseModule {
   private mamModule: MAM
   private correctionReceipts: CorrectionReceipts
   // Live encrypted messages still being decrypted: they reach the store only
   // when their decrypt ends.
   private liveDecrypts = new Set<Promise<void>>()
+  // Stanzas that arrived while a resumed stream replayed its queue. Read at
+  // receipt, since a decrypt can end after the replay window closes; a decrypt
+  // re-enters with the same stanza object.
+  private replayedStanzas = new WeakSet<Element>()
 
   constructor(deps: ModuleDependencies, mamModule: MAM) {
     super(deps)
@@ -201,6 +240,7 @@ export class Chat extends BaseModule {
   }
 
   private handleMessage(stanza: Element): boolean {
+    if (this.deps.stores?.connection?.isReceivingReplay?.()) this.replayedStanzas.add(stanza)
     const { handled } = this.handleMessageInternal(stanza)
     return handled
   }
@@ -213,10 +253,19 @@ export class Chat extends BaseModule {
     context: MessageEnvelopeContext = {},
   ): { handled: boolean; message?: Message | RoomMessage | null } {
     const { isCarbonCopy = false, isSentCarbon = false, delayEl } = context
-    const carbonSent = stanza.getChild('sent', NS_CARBONS)
-    const carbonReceived = stanza.getChild('received', NS_CARBONS)
+    // XEP-0280 §7/§11: a carbon is trusted only when its wrapper comes from the
+    // user's own bare address (or has no sender, as a server may omit it), and a
+    // carbon is never unwrapped from inside another carbon. Anything else would
+    // let any account forge, retract or edit messages by wrapping them.
+    const carbonSent = isCarbonCopy ? undefined : stanza.getChild('sent', NS_CARBONS)
+    const carbonReceived = isCarbonCopy ? undefined : stanza.getChild('received', NS_CARBONS)
 
     if (carbonSent || carbonReceived) {
+      const outerFrom = stanza.attrs.from as string | undefined
+      const ownBare = getBareJid(this.deps.getCurrentJid() ?? '').toLowerCase()
+      if (outerFrom && outerFrom.toLowerCase() !== ownBare) {
+        return { handled: true }
+      }
       const forwarded = (carbonSent || carbonReceived)!.getChild('forwarded', NS_FORWARD)
       const forwardedMessage = forwarded?.getChild('message')
       if (forwardedMessage) {
@@ -226,6 +275,8 @@ export class Chat extends BaseModule {
         const forwardedDelay = forwarded?.getChild('delay', NS_DELAY)
           ?? stanza.getChild('delay', NS_DELAY)
           ?? delayEl
+        if (this.replayedStanzas.has(stanza)) this.replayedStanzas.add(forwardedMessage)
+        shareInboundRecovery(stanza, forwardedMessage)
         return this.handleMessageInternal(forwardedMessage, {
           isCarbonCopy: true,
           isSentCarbon: !!carbonSent,
@@ -315,7 +366,7 @@ export class Chat extends BaseModule {
         // Consume even if it matches no stored message — the body is just the
         // XEP-0428 fallback notice, never shown as a new whisper.
         this.handleIncomingRetraction(
-          whisperRetraction.targetId, from!, bareFrom, bareTo, 'groupchat', isSentCarbon,
+          stanza, whisperRetraction.targetId, from!, bareFrom, bareTo, 'groupchat', isSentCarbon,
           stanza.getChild('occupant-id', NS_OCCUPANT_ID)?.attrs.id,
         )
         return { handled: true }
@@ -323,6 +374,7 @@ export class Chat extends BaseModule {
 
       const receiveWhisper = (whisper: RoomMessage | null) => {
         if (!whisper) return null
+        shareInboundRecovery(stanza, whisper)
         this.deps.emitSDK('room:whisper', {
           roomJid: whisper.roomJid,
           message: whisper,
@@ -338,7 +390,8 @@ export class Chat extends BaseModule {
         const correctWhisper = () => this.handleIncomingCorrection(
           stanza, whisperCorrection.targetId!, from!, bareFrom, bareTo, body, 'groupchat', isSentCarbon, delayEl,
         )
-        const pending = this.deps.stores?.room.waitForMessageArrivals?.(bareFrom)
+        const recover = holdInboundRecovery(stanza)
+        const pending = this.deps.stores?.room.waitForMessageArrivals?.(bareFrom, recover)
         if (pending) {
           const fallback = this.parseRoomWhisper(stanza, from!, bareFrom, body, isSentCarbon)
           const scope = captureStorageScope()
@@ -347,10 +400,13 @@ export class Chat extends BaseModule {
           void pending.then(current => {
             if (!current || !scope.isCurrent() || jid !== this.deps.getCurrentJid() || manager !== this.deps.getE2EEManager?.()) return
             if (!correctWhisper()) receiveWhisper(fallback)
+            recover?.()
           })
           return { handled: true }
         }
-        if (correctWhisper()) return { handled: true }
+        const handled = correctWhisper()
+        recover?.()
+        if (handled) return { handled: true }
       }
 
       // Genuine new whisper (body or media), or a correction that matched no stored
@@ -386,11 +442,9 @@ export class Chat extends BaseModule {
     const moderation = parseModerationSignal(stanza)
     if (moderation) {
       if (type === 'groupchat' && !getResource(from)) {
-        this.deps.emitSDK('room:message-updated', {
-          roomJid: from,
-          messageId: moderation.targetId,
-          updates: { isRetracted: true, retractedAt: new Date(), ...moderation.moderation },
-        })
+        const updates = { isRetracted: true, retractedAt: new Date(), ...moderation.moderation }
+        shareInboundRecovery(stanza, updates)
+        this.deps.emitSDK('room:message-updated', { roomJid: from, messageId: moderation.targetId, updates })
       }
       return { handled: true }
     }
@@ -427,6 +481,7 @@ export class Chat extends BaseModule {
     const retraction = parseRetractionSignal(stanza)
     if (retraction?.targetId) {
       this.handleIncomingRetraction(
+        stanza,
         retraction.targetId,
         from,
         bareFrom,
@@ -467,7 +522,8 @@ export class Chat extends BaseModule {
 
     // Process actual message
     // Poll messages have their body stripped by fallback processing, so also check for poll elements
-    if (body || stanza.getChild('x', NS_OOB) || stanza.getChild('poll', NS_POLL) || stanza.getChild('poll-closed', NS_POLL)) {
+    // A forwarded copy can stand without an outer body.
+    if (body || stanza.getChild('x', NS_OOB) || stanza.getChild('poll', NS_POLL) || stanza.getChild('poll-closed', NS_POLL) || (type !== 'groupchat' && parseForwardedCopy(stanza))) {
       let message: Message | RoomMessage | null
       if (type === 'groupchat') {
         message = this.processRoomMessage(stanza, from, bareFrom, body || '', isCarbonCopy, isSentCarbon)
@@ -558,6 +614,7 @@ export class Chat extends BaseModule {
       ? this.deps.stores?.connection?.beginUpdate?.(room ? [`room:${peer}`, 'rooms'] : [`chat:${peer}`, 'messages'])
       : undefined
     const finish = this.correctionReceipts.begin(stanza)
+    const recover = holdInboundRecovery(stanza)
     try {
       await decryptStanzaInPlace(stanza, manager, peer, 'live', {
         isSelfOutgoing, entityKind: this.badgeEntityKind(stanza),
@@ -565,6 +622,7 @@ export class Chat extends BaseModule {
       if (!scope.isCurrent() || jid !== this.deps.getCurrentJid() || manager !== this.deps.getE2EEManager?.()) return
       this.handleMessageInternal(stanza, context)
       if (room && delayed) await this.deps.stores?.room.waitForMessageArrivals?.(peer)
+      recover?.()
     } finally {
       endUpdate?.()
       finish()
@@ -586,6 +644,7 @@ export class Chat extends BaseModule {
       trust: stash.trust,
       ...(stash.notes && { notes: stash.notes }),
       ...(stash.fingerprint && { fingerprint: stash.fingerprint }),
+      ...(stash.authenticatedDevice && { authenticatedDevice: stash.authenticatedDevice }),
     }
   }
 
@@ -665,7 +724,8 @@ export class Chat extends BaseModule {
           if (typeof c === 'string') continue
           const el = c as Element
           const key = `${el.name}|${el.attrs?.xmlns ?? ''}`
-          if (protectedChildKeys.has(key)) {
+          const keyForFallback = el.name === 'fallback' ? `${key}|${el.attrs?.for ?? ''}` : key
+          if (protectedChildKeys.has(key) || protectedChildKeys.has(keyForFallback)) {
             protectedChildren.push(el)
             protectedIndices.push(i)
           }
@@ -696,7 +756,8 @@ export class Chat extends BaseModule {
         // names the feature namespace, which is now confidential.
         if (protectedIndices.length > 0 && protectedChildKeys) {
           const protectedNamespaces = new Set(
-            [...protectedChildKeys].map(key => key.split('|')[1]).filter(ns => ns.length > 0),
+            [...protectedChildKeys].filter(key => key.split('|').length === 2)
+              .map(key => key.split('|')[1]).filter(ns => ns.length > 0),
           )
           for (let i = children.length - 1; i >= 0; i--) {
             const c = children[i]
@@ -752,8 +813,9 @@ export class Chat extends BaseModule {
       // mid-flight failure occurred (openConversation, encrypt, or similar
       // — all run inside encryptOutbound and surface here). This is
       // NOT a policy question: encryption was expected for this peer, so we
-      // must never silently downgrade to plaintext — pin-mismatch, key-locked
-      // and own-key-conflict all surface here, and leaking the body at the
+      // must never silently downgrade to plaintext — a contact's keys waiting
+      // for a decision or all refused, key-locked and own-key-conflict all
+      // surface here, and leaking the body at the
       // exact moment tampering is suspected is the worst outcome. Re-throw so
       // the UI can prompt to unlock / verify / resolve. A forced-plaintext
       // conversation selects no plugin and never reaches this catch.
@@ -800,6 +862,22 @@ export class Chat extends BaseModule {
       (c): c is Element => typeof c !== 'string' && (c as Element).name === 'body',
     )
     if (bodyIdx >= 0) children[bodyIdx] = xml('body', {}, strippedBody)
+    const removedCodePoints = toCodePointOffset(fullBody, fallbackEnd)
+    for (const child of children) {
+      if (child.name !== 'reference' || child.attrs.xmlns !== NS_REFERENCE) continue
+      for (const attribute of ['begin', 'end']) {
+        if (child.attrs[attribute] !== undefined) child.attrs[attribute] = String(Number(child.attrs[attribute]) - removedCodePoints)
+      }
+    }
+    // The forward marker is in the same frame as the references: move it with them.
+    for (const child of children) {
+      if (child.name !== 'fallback' || (child.attrs.for !== NS_FORWARD_QUOTE && child.attrs.for !== NS_FORWARD)) continue
+      const range = child.getChild('body', NS_FALLBACK)
+      if (!range) continue
+      for (const attribute of ['start', 'end']) {
+        if (range.attrs[attribute] !== undefined) range.attrs[attribute] = String(Number(range.attrs[attribute]) - removedCodePoints)
+      }
+    }
 
     const replyFallbackIdx = children.findIndex(
       (c) =>
@@ -848,7 +926,17 @@ export class Chat extends BaseModule {
    * plaintext by explicit product decision (see docs/ENCRYPTION.md).
    */
   private static readonly E2EE_PROTECTED_CHILD_KEYS: ReadonlySet<string> =
-    new Set([`x|${NS_OOB}`, `file|${NS_FILE_METADATA}`])
+    new Set([
+      `x|${NS_OOB}`, `file|${NS_FILE_METADATA}`, `reference|${NS_REFERENCE}`,
+      // A forward's quote and link ride in the payload, so the marker that tells a
+      // reader to hide them must travel with them. Keyed by `for` so reply and OOB
+      // fallbacks keep their current handling.
+      `fallback|${NS_FALLBACK}|${NS_FORWARD_QUOTE}`,
+      // The same for the marker of a structured copy: it names the text the copy replaces.
+      `fallback|${NS_FALLBACK}|${NS_FORWARD}`,
+      // A standalone forwarded copy holds the forwarded text, so it rides in the payload too.
+      `forwarded|${NS_FORWARD}`,
+    ])
 
   /** XEP-0444 reactions ride inside the envelope; the reacted-to id rides with them. */
   private static readonly E2EE_REACTION_KEYS: ReadonlySet<string> = new Set([
@@ -879,6 +967,8 @@ export class Chat extends BaseModule {
    * @param body - Message text content
    * @param options - Reply, mentions and attachment. See {@link SendMessageOptions}.
    * @returns The message ID
+   * @throws When the replied-to room message is a whisper, which only the private room route may
+   * answer, or does not say whether it is one
    *
    * @example Simple message
    * ```typescript
@@ -898,16 +988,37 @@ export class Chat extends BaseModule {
    * ```
    */
   async sendMessage(to: string, body: string, options?: SendMessageOptions): Promise<string> {
-    const { replyTo, references, attachment } = options ?? {}
+    const { replyTo, attachment } = options ?? {}
+    const quoted = replyTo?.message
+    if (quoted?.type === 'groupchat' && quoted.isPrivate !== false) {
+      // A public quote and reply reference would show the room what was said to one occupant, so
+      // a room row that does not say it is public is not taken for one.
+      throw new Error('Only a room message marked as public can be quoted in a public message')
+    }
+    const reply = replyTo?.message ? { id: replyTo.message.id, to: replyTo.message.from, stanzaId: replyTo.message.stanzaId } : replyTo
+    const references = [...(options?.references ?? [])]
+    if (options?.forwarded && this.conversationKind(to) !== 'chat') {
+      // A room's support says nothing about every present and future reader: rooms get the quoted copy.
+      throw new Error('A forwarded copy can only be sent to a one-to-one chat')
+    }
+    const forwarded = options?.forwarded ? forwardedCopyFor(options.forwarded) : undefined
+    // The marked quote must lie inside the body the caller passed; otherwise nothing is marked.
+    const copyFallback = options?.forwarded?.fallback
+    const validCopyFallback = copyFallback && copyFallback.begin >= 0 && copyFallback.begin < copyFallback.end && copyFallback.end <= body.length
+      ? copyFallback : undefined
+    if (forwarded && validCopyFallback) forwarded.fallback = { ...validCopyFallback, text: body.slice(validCopyFallback.begin, validCopyFallback.end) }
+    for (const ref of roomMessageLinkReferences(body)) {
+      if (!references.some(existing => existing.type === 'data' && existing.uri === ref.uri)) references.push(ref)
+    }
     const type = this.conversationKind(to)
     const id = generateUUID()
     const recipient = type === 'chat' ? getBareJid(to) : to
 
     let fullBody = body
     let fallbackEnd = 0
-    if (replyTo?.fallback) {
-      const quotedLines = replyTo.fallback.body.split('\n').map(line => `> ${line}`).join('\n')
-      const fallbackText = `> ${replyTo.fallback.author} wrote:\n${quotedLines}\n`
+    if (quoted) {
+      const quotedLines = quoted.body.split('\n').map(line => `> ${line}`).join('\n')
+      const fallbackText = `> ${quoteAuthor(quoted, this.deps.stores?.connection.getOwnNickname())} wrote:\n${quotedLines}\n`
       fallbackEnd = fallbackText.length
       fullBody = fallbackText + body
     }
@@ -935,15 +1046,15 @@ export class Chat extends BaseModule {
       xml('active', { xmlns: NS_CHATSTATES })
     ]
 
-    if (replyTo) {
+    if (reply) {
       // For MUC, prefer stanzaId (server-assigned, stable) for the reply reference
-      const replyReferenceId = type === 'groupchat' && replyTo.stanzaId
-        ? replyTo.stanzaId : this.getMessageReferenceId(to, replyTo.id, type)
+      const replyReferenceId = type === 'groupchat' && reply.stanzaId
+        ? reply.stanzaId : this.getMessageReferenceId(to, reply.id, type)
       const replyAttrs: Record<string, string> = { xmlns: NS_REPLY, id: replyReferenceId }
-      if (replyTo.to) replyAttrs.to = replyTo.to
+      if (reply.to) replyAttrs.to = reply.to
       children.push(xml('reply', replyAttrs))
 
-      if (replyTo.fallback) {
+      if (quoted) {
         children.push(
           xml('fallback', { xmlns: NS_FALLBACK, for: NS_REPLY },
             xml('body', { start: '0', end: String(toCodePointOffset(fullBody, fallbackEnd)) })
@@ -960,12 +1071,15 @@ export class Chat extends BaseModule {
         // Shift into that frame before converting to code points.
         children.push(xml('reference', {
           xmlns: NS_REFERENCE,
-          begin: String(toCodePointOffset(fullBody, fallbackEnd + ref.begin)),
-          end: String(toCodePointOffset(fullBody, fallbackEnd + ref.end)),
+          ...(ref.begin !== undefined && ref.end !== undefined ? {
+            begin: String(toCodePointOffset(fullBody, fallbackEnd + ref.begin)),
+            end: String(toCodePointOffset(fullBody, fallbackEnd + ref.end)),
+          } : {}),
           type: ref.type,
           uri: ref.uri,
         }))
-        if (!ref.uri.includes('/')) hasMentionAll = true
+        if (ref.type === 'mention' && !ref.uri.includes('/')) hasMentionAll = true
+        if (ref.type === 'data' && ref.forwardFallback) children.push(forwardFallbackElement(fullBody, fallbackEnd, ref.forwardFallback))
       }
       if (hasMentionAll) children.push(xml('mention-all', { xmlns: NS_MENTION_ALL }))
     }
@@ -973,6 +1087,11 @@ export class Chat extends BaseModule {
     if (attachment) {
       children.push(...attachmentElements(attachment, fullBody, oobFallbackStart, oobFallbackEnd,
         (url, encryption) => this.attachmentWireUrl(url, encryption)))
+    }
+
+    if (forwarded && options?.forwarded) {
+      children.push(forwardedCopyElement(options.forwarded, { id: options.forwarded.id, stanzaId: options.forwarded.stanzaId, stanzaIdBy: options.forwarded.stanzaIdBy }))
+      if (validCopyFallback) children.push(forwardFallbackElement(fullBody, fallbackEnd, validCopyFallback, NS_FORWARD))
     }
 
     // XEP-0359: Include origin-id for echo deduplication
@@ -994,9 +1113,9 @@ export class Chat extends BaseModule {
         : undefined
 
     // Never let a quote decrypted from an encrypted message ride in a
-    // cleartext body. Only relevant for 1:1 chat (MUC has no E2EE) and only
-    // when the send actually went out unencrypted (no security context).
-    if (type === 'chat' && !outgoingSecurityContext && replyTo?.fallback?.fromEncrypted) {
+    // cleartext body, whether it goes to a chat or a room. The source's own
+    // protection decides, not its kind: a room row can be encrypted too.
+    if (!outgoingSecurityContext && quoted && isEncryptedSource(quoted)) {
       this.stripEncryptedReplyQuoteFromCleartext(children, {
         fullBody,
         fallbackEnd,
@@ -1004,6 +1123,12 @@ export class Chat extends BaseModule {
         oobFallbackStart,
         oobFallbackEnd,
       })
+    }
+
+    // Guard: a forward whose source arrived encrypted carries that plaintext in its
+    // body and copy; it never leaves unencrypted, whatever made the encryption step skip.
+    if (options?.forwarded?.fromEncrypted && !outgoingSecurityContext) {
+      throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
     }
 
     // Guard: an encrypted attachment's aesgcm:// OOB URL carries the AES
@@ -1031,7 +1156,9 @@ export class Chat extends BaseModule {
         body: body === attachment?.url ? '' : body,
         timestamp: new Date(),
         isOutgoing: true,
-        ...(replyTo && { replyTo: { id: replyTo.id, to: replyTo.to } }),
+        ...(references.length && { references }),
+        ...(forwarded && { forwarded }),
+        ...(reply && { replyTo: { id: reply.id, to: reply.to } }),
         ...(attachment && { attachment }),
         ...(outgoingSecurityContext && { securityContext: outgoingSecurityContext }),
       }
@@ -1041,6 +1168,47 @@ export class Chat extends BaseModule {
     return id
   }
 
+
+  /**
+   * Forward a message to a one-to-one chat or a room.
+   *
+   * The sent body is the comment, a quote of the source under the name its author published, and
+   * the room link when given; the quote and link are marked as XEP-0428 fallback. A one-to-one
+   * chat also gets a structured copy (XEP-0297) the quote stands in for; a room gets the quote
+   * alone. A source that cannot be read, or has nothing to quote, goes out as the link only, and
+   * an unreadable source's file is not sent.
+   *
+   * @param to - Recipient JID (user for chat, room for groupchat)
+   * @param source - The message being forwarded
+   * @param options - Comment, room link and file. See {@link ForwardMessageOptions}.
+   * @returns The message ID
+   * @throws For a whisper, a room message that does not say it is public or a failed message, when there is neither a quote nor a link, and when
+   * the quote or file of content that arrived encrypted would go to a room or leave unencrypted
+   *
+   * @example Forwarding a direct message
+   * ```typescript
+   * async function forwardToContact(original: Message, recipient: string) {
+   *   await client.messages.forwardMessage(recipient, original, { comment: 'See this' })
+   * }
+   * ```
+   */
+  async forwardMessage(to: string, source: QuotedMessage, { comment = '', link, attachment }: ForwardMessageOptions = {}): Promise<string> {
+    if (source.deliveryError || (source.type === 'groupchat' && source.isPrivate !== false)) {
+      throw new Error('A whisper, a room message not marked as public or a failed message cannot be forwarded')
+    }
+    const file = isReadableSource(source) ? attachment : undefined
+    const quote = forwardQuote(source, file, this.deps.stores?.connection.getOwnNickname())
+    if (!quote && !link) throw new Error('There is nothing to forward')
+    // A chat gets one stanza for every reader, quote and copy together; no device is asked.
+    const copied = this.conversationKind(to) === 'chat' ? composeForwardWithCopy(comment, link, quote) : null
+    // Only a marked copy makes sendMessage refuse an unencrypted send; a room takes none.
+    // A link alone repeats nothing of the source, so it may go anywhere.
+    if (forwardRequiresEncryption(source) && !copied && (quote || file)) {
+      throw new Error('An encrypted message can only be forwarded into an encrypted chat')
+    }
+    const { body, references, forwarded } = copied ?? { ...composeForward(comment, link, quote), forwarded: undefined }
+    return this.sendMessage(to, body, { references, ...(forwarded && { forwarded }), ...(file && { attachment: file }) })
+  }
 
   /**
    * Resend a previously failed message.
@@ -1059,7 +1227,31 @@ export class Chat extends BaseModule {
     to: string,
     body: string,
     messageId: string,
-    attachment?: FileAttachment
+    attachment?: FileAttachment,
+    storedReferences?: MessageReference[],
+    storedForwarded?: ForwardedCopy,
+    /** The row first went out encrypted: a retry never sends its file unencrypted. */
+    wasEncrypted?: boolean,
+  ): Promise<void> {
+    // Before the first await: the caller has just cleared the error, so this record now stands for it.
+    const finishRetry = this.deps.beginMessageRetry?.(getBareJid(to), messageId)
+    let sent = false
+    try {
+      await this.sendRetry(to, body, messageId, attachment, storedReferences, storedForwarded, wasEncrypted)
+      sent = true
+    } finally {
+      finishRetry?.(sent)
+    }
+  }
+
+  private async sendRetry(
+    to: string,
+    body: string,
+    messageId: string,
+    attachment?: FileAttachment,
+    storedReferences?: MessageReference[],
+    storedForwarded?: ForwardedCopy,
+    wasEncrypted?: boolean,
   ): Promise<void> {
     const recipient = getBareJid(to)
 
@@ -1082,6 +1274,25 @@ export class Chat extends BaseModule {
       xml('body', {}, fullBody),
       xml('active', { xmlns: NS_CHATSTATES })
     ]
+
+    // The stored forward marker survives a retry, so a reader still hides the quote only when it can show the source.
+    const resendReferences = roomMessageLinkReferences(body).map(ref => {
+      const stored = storedReferences?.find(item => item.type === 'data' && item.uri === ref.uri && item.begin === ref.begin)
+      return stored?.type === 'data' && stored.forwardFallback ? { ...ref, forwardFallback: stored.forwardFallback } : ref
+    })
+    for (const ref of resendReferences) {
+      children.push(xml('reference', { xmlns: NS_REFERENCE, type: ref.type, uri: ref.uri,
+        begin: String(toCodePointOffset(fullBody, ref.begin!)), end: String(toCodePointOffset(fullBody, ref.end!)) }))
+      if (ref.forwardFallback) children.push(forwardFallbackElement(fullBody, 0, ref.forwardFallback))
+    }
+
+    // A retry keeps the structured copy inside the same protection as the first send.
+    if (storedForwarded) {
+      children.push(forwardedCopyElement({ from: storedForwarded.from ?? storedForwarded.author, text: storedForwarded.text, timestamp: storedForwarded.timestamp, type: storedForwarded.type }, { id: storedForwarded.id, stanzaId: storedForwarded.stanzaId, stanzaIdBy: storedForwarded.stanzaIdBy }))
+      if (storedForwarded.fallback && body.slice(storedForwarded.fallback.begin, storedForwarded.fallback.end) === storedForwarded.fallback.text) {
+        children.push(forwardFallbackElement(fullBody, 0, storedForwarded.fallback, NS_FORWARD))
+      }
+    }
 
     if (attachment) {
       const oobUrl = this.attachmentWireUrl(attachment.url, attachment.encryption)
@@ -1120,7 +1331,11 @@ export class Chat extends BaseModule {
       children,
       Chat.E2EE_PROTECTED_CHILD_KEYS,
     )
-    if (attachment?.encryption && !resendSecurityContext) {
+    // A forward of an encrypted source is never retried unencrypted, even if encryption was turned off since.
+    if (storedForwarded?.fromEncrypted && !resendSecurityContext) {
+      throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
+    }
+    if ((attachment?.encryption || (attachment && wasEncrypted)) && !resendSecurityContext) {
       throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
     }
 
@@ -1272,6 +1487,37 @@ export class Chat extends BaseModule {
   }
 
   /**
+   * The generated quote of the forward being edited, when the new body still ends with it after a
+   * comment (or is only it): where it now sits, the copy it stands for and, for a link-only
+   * forward, which room link in the new body is the marked one.
+   */
+  private keptForwardQuote(
+    row: Partial<Pick<Message, 'forwarded' | 'body' | 'references'>> | undefined,
+    newBody: string,
+  ): { range: { begin: number; end: number }; copy?: ForwardedCopy; linkIndex?: number } | undefined {
+    if (!row || typeof row.body !== 'string') return undefined
+    const copy = row.forwarded
+    let range = copy ? forwardedCopyQuoteRange({ body: row.body, forwarded: copy }) : undefined
+    let uri: string | undefined
+    if (!range) {
+      const marked = row.references?.find(ref => ref.type === 'data' && ref.forwardFallback)
+      if (marked?.type !== 'data' || !marked.forwardFallback) return undefined
+      range = marked.forwardFallback
+      uri = marked.uri
+    }
+    // Only a quote that closes the body is kept: it is what a comment is written above.
+    if (range.begin >= range.end || range.end !== row.body.length) return undefined
+    const quote = row.body.slice(range.begin, range.end)
+    if (!newBody.endsWith(quote)) return undefined
+    const begin = newBody.length - quote.length
+    if (begin > 0 && newBody[begin - 1] !== '\n') return undefined
+    const kept = { begin, end: newBody.length }
+    if (uri === undefined) return copy ? { range: kept, copy } : undefined
+    const linkIndex = roomMessageLinkReferences(newBody).findIndex(ref => ref.uri === uri && ref.begin! >= begin)
+    return linkIndex < 0 ? undefined : { range: kept, linkIndex }
+  }
+
+  /**
    * Send a message correction (edit) for a previously sent message (XEP-0308).
    *
    * Allows correcting typos or updating content in a message you previously sent.
@@ -1280,7 +1526,9 @@ export class Chat extends BaseModule {
    *
    * @param to - Recipient JID (user for chat, room for groupchat)
    * @param target - Message ID or selected chat identity; see {@link ChatMessageTarget}
-   * @param newBody - The corrected message text
+   * @param newBody - The corrected message text. For a forward, put the comment first and keep the
+   *   stored quote and link at the end after a newline; the correction then keeps the forward's
+   *   marker and copy.
    * @param attachment - Optional replacement file attachment
    *
    * @example
@@ -1325,6 +1573,10 @@ export class Chat extends BaseModule {
     const original = type === 'groupchat'
       ? this.deps.stores?.room.getMessage(to, originalMessageId)
       : this.deps.stores?.chat.getMessage(to, target)
+    // An edit opened on a row that has since left the resident window still carries the row it
+    // was opened on; read the forward's requirement from it when the store has no row.
+    const editedRow = original ?? (type === 'chat' && typeof target !== 'string'
+      ? target as Partial<Pick<Message, 'forwarded' | 'securityContext' | 'body' | 'references'>> : undefined)
     const referenceId = isWhisper
       ? whisper.referenceId
       : senderReference({ originId: original?.originId, id: originalMessageId })
@@ -1388,6 +1640,23 @@ export class Chat extends BaseModule {
       }
     }
 
+    for (const ref of roomMessageLinkReferences(newBody)) {
+      children.push(xml('reference', { xmlns: NS_REFERENCE, type: ref.type, uri: ref.uri,
+        begin: String(toCodePointOffset(bodyText, ref.begin!)), end: String(toCodePointOffset(bodyText, ref.end!)) }))
+    }
+
+    // A forward's generated quote and link stay on its correction: an editor that shows only the
+    // comment sends the comment followed by the stored quote, and the marker and copy go with it.
+    const keptQuote = attachment ? undefined : this.keptForwardQuote(editedRow, newBody)
+    if (keptQuote?.copy) {
+      const { copy } = keptQuote
+      children.push(forwardedCopyElement({ from: copy.from ?? copy.author, text: copy.text, timestamp: copy.timestamp, type: copy.type },
+        { id: copy.id, stanzaId: copy.stanzaId, stanzaIdBy: copy.stanzaIdBy }))
+      children.push(forwardFallbackElement(bodyText, 0, keptQuote.range, NS_FORWARD))
+    } else if (keptQuote?.linkIndex !== undefined) {
+      children.push(forwardFallbackElement(bodyText, 0, keptQuote.range))
+    }
+
     const correctionStanzaId = generateUUID()
     children.push(createOriginIdElement(correctionStanzaId))
 
@@ -1407,7 +1676,12 @@ export class Chat extends BaseModule {
           Chat.E2EE_PROTECTED_CHILD_KEYS,
         )
       : undefined
-    if (attachment?.encryption && !correctionSecurityContext) {
+    // The comment of an encrypted-source forward sits beside its quote: an edit stays encrypted too.
+    // A copy restored from a carbon or archive has lost the flag but was decrypted: it counts as protected too.
+    if (type === 'chat' && editedRow?.forwarded && (editedRow.forwarded.fromEncrypted || editedRow.securityContext) && !correctionSecurityContext) {
+      throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
+    }
+    if ((attachment?.encryption || (attachment && type === 'chat' && editedRow?.securityContext)) && !correctionSecurityContext) {
       throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
     }
 
@@ -1421,6 +1695,8 @@ export class Chat extends BaseModule {
     if (original || type === 'chat' && typeof target !== 'string') {
       const updates = {
         body: newBody, isEdited: true, originalBody: original?.originalBody ?? original?.body, attachment,
+        references: roomMessageLinkReferences(newBody).map((ref, index) => index === keptQuote?.linkIndex ? { ...ref, forwardFallback: keptQuote.range } : ref),
+        ...(keptQuote?.copy && { forwarded: { ...keptQuote.copy, fallback: { ...keptQuote.range, text: newBody.slice(keptQuote.range.begin, keptQuote.range.end) } } }),
         encryptedPayload: undefined,
         ...(correctionSecurityContext && { securityContext: correctionSecurityContext }),
         correctionTimestamp: undefined, correctionTimestampSource: undefined, liveCorrection: true,
@@ -1726,9 +2002,28 @@ export class Chat extends BaseModule {
     return this.mamModule.queryRoomArchive(options)
   }
 
+  /** Resolve a reader-built quote without changing the room timeline. */
+  async readRoomMessagePreview(roomJid: string, stanzaId: string, signal?: AbortSignal) {
+    return this.mamModule.readRoomMessagePreview(roomJid, stanzaId, signal)
+  }
+
+  /** Resolve a detached quote update against canonical room/cache/archive identity. */
+  async resolveRoomMessagePreviewTarget(message: RoomMessage, reference: string, signal?: AbortSignal) {
+    return this.mamModule.resolveRoomMessagePreviewTarget(message, reference, signal)
+  }
+
   /** Resolve a joined room's message link from resident history, cache, then bounded archive context. */
   async locateRoomMessage(roomJid: string, stanzaId: string) {
     return this.mamModule.locateRoomMessage(roomJid, stanzaId)
+  }
+
+  /**
+   * Locate a one-to-one message (resident window, cache, then the account
+   * archive by exact id, or by time when the entry has no archive id).
+   * A failed query is `unknown`, never `absent`.
+   */
+  async locateChatMessage(conversationId: string, ref: { id?: string; stanzaId?: string; stanzaIdBy?: string; originId?: string; sentAt?: number; from?: string }) {
+    return this.mamModule.locateChatMessage(conversationId, ref)
   }
 
   /** Reconcile a conversation's cached history with the server archive. */
@@ -1803,6 +2098,16 @@ export class Chat extends BaseModule {
     // but the server already delivered the message to other available
     // resources. Marking the message as failed would be a false alarm.
     const messageId = stanza.attrs.id
+    // A reader device that cannot take a forwarded copy (Converse.js answers not-allowed) refuses
+    // only its own copy: the other readers got the message, so it is partly delivered, not failed.
+    if (messageId && getResource(from) && FORWARD_REFUSALS.has(error.condition)
+      && this.deps.stores?.chat.getMessage(bareFrom, messageId)?.forwarded) {
+      this.deps.emitSDK('console:event', {
+        message: `A device of ${bareFrom} refused the forwarded copy (${error.condition}); the message was delivered to the other readers`,
+        category: 'error',
+      })
+      return
+    }
     if (messageId && error.condition !== 'recipient-unavailable') {
       this.deps.emitSDK('chat:message-error', {
         conversationId: bareFrom,
@@ -1870,7 +2175,7 @@ export class Chat extends BaseModule {
     conversationId: string,
     at: string,
     size = 50,
-  ): Promise<{ messages: (Message | RoomMessage)[] }> {
+  ): Promise<{ messages: (Message | RoomMessage)[]; complete: boolean }> {
     return this.mamModule.fetchContext(conversationId, this.conversationKind(conversationId) === 'groupchat', at, size)
   }
 
@@ -2035,21 +2340,27 @@ export class Chat extends BaseModule {
       const senderOccupantId = stanza.getChild('occupant-id', NS_OCCUPANT_ID)?.attrs.id
       const original = candidate && this.isSameMucAuthor(candidate, from, senderOccupantId) ? candidate : undefined
       if (!original && !onMissing) return false
-      const updates = this.correctionUpdates(stanza, body, original, delayEl, correctionStanzaId, correctionExpectedBy)
-      if (updates) this.deps.emitSDK('room:message-updated', {
-        roomJid: conversationId, messageId: originalId, updates,
-        correctionActor: { actorJid: from, actorOccupantId: senderOccupantId }, ...(!original && { onCorrectionMissing }),
-        onCorrectionResolved: this.mamModule.correctionCompletion(conversationId, true, updates.correctionRevision),
-      })
+      const updates = this.correctionUpdates(stanza, body, original, delayEl, correctionStanzaId, correctionExpectedBy, true)
+      if (updates) {
+        shareInboundRecovery(stanza, updates)
+        this.deps.emitSDK('room:message-updated', {
+          roomJid: conversationId, messageId: originalId, updates,
+          correctionActor: { actorJid: from, actorOccupantId: senderOccupantId }, ...(!original && { onCorrectionMissing }),
+          onCorrectionResolved: this.mamModule.correctionCompletion(conversationId, true, updates.correctionRevision),
+        })
+      }
     } else {
       const candidate = this.deps.stores.chat.getMessage(conversationId, originalId)
       const original = candidate?.from === bareFrom ? candidate : undefined
       if (!original && !onMissing) return false
       const updates = this.correctionUpdates(stanza, body, original, delayEl, correctionStanzaId, correctionExpectedBy)
-      if (updates) this.deps.emitSDK('chat:message-updated', {
-        conversationId, messageId: originalId, updates, correctionActor: { actorJid: bareFrom }, ...(!original && { onCorrectionMissing }),
-        onCorrectionResolved: this.mamModule.correctionCompletion(conversationId, false, updates.correctionRevision),
-      })
+      if (updates) {
+        shareInboundRecovery(stanza, updates)
+        this.deps.emitSDK('chat:message-updated', {
+          conversationId, messageId: originalId, updates, correctionActor: { actorJid: bareFrom }, ...(!original && { onCorrectionMissing }),
+          onCorrectionResolved: this.mamModule.correctionCompletion(conversationId, false, updates.correctionRevision),
+        })
+      }
     }
     return true
   }
@@ -2068,12 +2379,14 @@ export class Chat extends BaseModule {
     delayEl: Element | undefined,
     correctionStanzaId: string | undefined,
     expectedStanzaIdBy: string,
+    room = false,
   ): (Partial<StoredMessage> & Partial<StoredRoomMessage>) | undefined {
     const authoredAt = readStashedAuthoredAt(stanza)
     const correctionData = this.correctionReceipts.withOrder(stanza, applyCorrection(stanza, body, original?.originalBody ?? original?.body ?? '', {
       ...(delayEl && { delayEl }),
       ...(authoredAt && { authoredAt }),
       expectedStanzaIdBy,
+      room,
     }))
     if (correctionStanzaId) {
       correctionData.correctionStanzaIds = withCorrectionStanzaId(original ? getCorrectionStanzaIds(original) : undefined, correctionStanzaId)
@@ -2092,7 +2405,7 @@ export class Chat extends BaseModule {
    * IS loaded but was written by someone else is an unauthorized retraction and
    * is dropped outright.
    */
-  private handleIncomingRetraction(originalId: string, from: string, bareFrom: string, bareTo: string | undefined, type: string, isSentCarbon: boolean, senderOccupantId?: string): void {
+  private handleIncomingRetraction(stanza: Element, originalId: string, from: string, bareFrom: string, bareTo: string | undefined, type: string, isSentCarbon: boolean, senderOccupantId?: string): void {
     const myBareJid = getBareJid(this.deps.getCurrentJid() ?? '')
     const isOutgoing = isSentCarbon || bareFrom === myBareJid
     const conversationId = isOutgoing ? bareTo : bareFrom
@@ -2103,22 +2416,32 @@ export class Chat extends BaseModule {
       const original = this.deps.stores?.room.getMessage(conversationId, originalId)
       const retractionData = applyRetraction(!!original && this.isSameMucAuthor(original, from, senderOccupantId))
       if (retractionData) {
+        shareInboundRecovery(stanza, retractionData)
         this.deps.emitSDK('room:message-updated', { roomJid: conversationId, messageId: originalId, updates: retractionData })
       } else if (!original) {
-        this.deps.emitSDK('room:retraction-pending', {
+        const pending = {
           roomJid: conversationId,
           targetId: originalId,
           actorJid: from,
           ...(senderOccupantId ? { actorOccupantId: senderOccupantId } : {}),
-        })
+        }
+        shareInboundRecovery(stanza, pending)
+        this.deps.emitSDK('room:retraction-pending', pending)
       }
     } else {
       const original = this.deps.stores?.chat.getMessage(conversationId, originalId)
       const retractionData = applyRetraction(!!original && original.from === bareFrom)
-      if (retractionData) {
-        this.deps.emitSDK('chat:message-updated', { conversationId, messageId: originalId, updates: retractionData })
+      if (retractionData && original) {
+        shareInboundRecovery(stanza, retractionData)
+        // The row may leave memory while the binding waits behind earlier arrivals.
+        const target = hasInboundRecovery(stanza)
+          ? { id: original.id, stanzaId: original.stanzaId, originId: original.originId, from: original.from }
+          : undefined
+        this.deps.emitSDK('chat:message-updated', { conversationId, messageId: originalId, updates: retractionData, ...(target && { target }) })
       } else if (!original) {
-        this.deps.emitSDK('chat:retraction-pending', { conversationId, targetId: originalId, actorJid: bareFrom })
+        const pending = { conversationId, targetId: originalId, actorJid: bareFrom }
+        shareInboundRecovery(stanza, pending)
+        this.deps.emitSDK('chat:retraction-pending', pending)
       }
     }
   }
@@ -2221,6 +2544,7 @@ export class Chat extends BaseModule {
       processedBody: parsed.processedBody,
       attachment: parsed.attachment,
       hasEncryptedContent: !!encryptedPayload || !!unsupportedEncryption,
+      hasForwarded: !!parsed.forwarded,
     })) {
       return null
     }
@@ -2235,6 +2559,8 @@ export class Chat extends BaseModule {
       conversationId,
       from: bareFrom,
       body: parsed.processedBody,
+      ...(parsed.references && { references: parsed.references }),
+      ...(parsed.forwarded && { forwarded: parsed.forwarded }),
       timestamp: parsed.timestamp,
       isOutgoing,
       ...(parsed.isDelayed && { isDelayed: true }),
@@ -2243,14 +2569,15 @@ export class Chat extends BaseModule {
       ...(parsed.attachment && { attachment: parsed.attachment }),
       ...(isCorrection && this.correctionReceipts.withOrder(stanza, correctionMarks(parsed))),
       ...(securityContext && { securityContext }),
+      contentAvailability: readStashedContentAvailability(stanza),
       ...(encryptedPayload && { encryptedPayload }),
       ...(unsupportedEncryption && { unsupportedEncryption }),
     }
     badgeMessageKey(message, stanza)
 
     if (!isOutgoing && this.deps.stores) {
-      // Skip stranger message handling for MUC JIDs - they should never be treated as contacts
-      if (!this.deps.stores.roster.hasContact(conversationId) && !isMucJid(conversationId)) {
+      // Skip stranger message handling for rooms - they should never be treated as contacts
+      if (!this.deps.stores.roster.hasContact(conversationId) && !this.isKnownRoomAddress(conversationId)) {
         // SDK event only - binding calls store.addStrangerMessage
         this.deps.emitSDK('events:stranger-message', { from: conversationId, body: parsed.processedBody })
         return message
@@ -2264,8 +2591,15 @@ export class Chat extends BaseModule {
       this.deps.emitSDK('chat:conversation', { conversation })
     }
 
+    // A resumed stream's resend can repeat a copy the client already stored,
+    // so the chat store checks such a resend against the local archive.
+    const resentAfterResume = !!message.isDelayed && !isOutgoing
+      && this.replayedStanzas.has(stanza)
+      && isDelayStampedByOwnServer(stanza, this.deps.getCurrentJid(), delayEl)
+
     // SDK event only - binding calls store.addMessage
-    this.deps.emitSDK('chat:message', { message, isLiveArrival: true })
+    shareInboundRecovery(stanza, message)
+    this.deps.emitSDK('chat:message', { message, isLiveArrival: true, ...(resentAfterResume && { resentAfterResume: true }) })
     return message
   }
 
@@ -2324,6 +2658,7 @@ export class Chat extends BaseModule {
       from,
       nick,
       body: parsed.processedBody,
+      ...(parsed.references && { references: parsed.references }),
       timestamp: parsed.timestamp,
       receivedAt: new Date(),
       isOutgoing,
@@ -2334,6 +2669,7 @@ export class Chat extends BaseModule {
       ...(isCorrection && this.correctionReceipts.withOrder(stanza, correctionMarks(parsed))),
       occupantId: occupantId || undefined,
       ...(securityContext && { securityContext }),
+      contentAvailability: readStashedContentAvailability(stanza),
       ...(encryptedPayload && { encryptedPayload }),
       ...(unsupportedEncryption && { unsupportedEncryption }),
     }
@@ -2382,9 +2718,19 @@ export class Chat extends BaseModule {
         message.isMention = true
         message.isMentionAll = isMentionAll
       }
-      if (mentions.length > 0) message.mentions = mentions
+      if (mentions.length > 0) message.mentions = mentions.filter((ref): ref is MentionReference => ref.type === 'mention')
     }
 
+    // A resumed stream's replay that carries a delay stamped only by the
+    // account's own server is the resend of a live message this client never
+    // acknowledged. The user has not seen it, so it counts unread like the live
+    // message it was. It still is not an arrival: it is not notified, and keeps
+    // its delay for deduplication.
+    const missedLive = !!message.isDelayed && !message.isOutgoing
+      && this.replayedStanzas.has(stanza)
+      && isDelayStampedByOwnServer(stanza, this.deps.getCurrentJid())
+
+    shareInboundRecovery(stanza, message)
     // SDK event only - binding calls store.addMessage
     this.deps.emitSDK('room:message', {
       roomJid,
@@ -2397,6 +2743,7 @@ export class Chat extends BaseModule {
       isLiveArrival: !message.isDelayed,
       incrementUnread: !message.isOutgoing,
       incrementMentions: message.isMention,
+      ...(missedLive && { treatDelayedAsNew: true }),
     })
     this.trackRoomRetrievalIntegration(message)
     return message
@@ -2461,6 +2808,7 @@ export class Chat extends BaseModule {
       from,
       nick,
       body: parsed.processedBody,
+      ...(parsed.references && { references: parsed.references }),
       timestamp: parsed.timestamp,
       receivedAt: new Date(),
       isOutgoing,
@@ -2561,24 +2909,8 @@ export class Chat extends BaseModule {
     })
   }
 
-  private parseMentions(stanza: Element): MentionReference[] {
-    const refs = stanza.getChildren('reference', NS_REFERENCE)
-    // XEP-0372 offsets index the body in code points (XEP-0426). Convert against
-    // the raw <body/>, not the fallback-stripped one: the sender counted the body
-    // as it appears on the wire, and consumers highlight against that same text.
-    const wireBody = stanza.getChildText('body') ?? ''
-    return refs.flatMap(ref => {
-      if (ref.attrs.type !== 'mention') return []
-      const begin = parseInt(ref.attrs.begin, 10)
-      const end = parseInt(ref.attrs.end, 10)
-      if (isNaN(begin) || isNaN(end)) return []
-      return [{
-        begin: fromCodePointOffset(wireBody, begin),
-        end: fromCodePointOffset(wireBody, end),
-        type: 'mention' as const,
-        uri: ref.attrs.uri,
-      }]
-    })
+  private parseMentions(stanza: Element): MessageReference[] {
+    return parseMessageReferences(stanza) ?? []
   }
 
   private checkForMentionAll(body: string, hasMentionAllElement: boolean): boolean {

@@ -12,15 +12,22 @@ import { latestJumpVisible } from './fabVisibility'
  * Scroll behavior is handled by useMessageListScroll under
  * docs/2026-07-23-scroll-positioning-contract.md.
  */
-import { findMessageRowIndex, type MessageRowRef } from '@fluux/sdk'
-import { useMemo, useRef, useEffect, useLayoutEffect, useCallback, type ReactNode } from 'react'
+import { findMessageRowIndex } from '@fluux/sdk'
+import { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useImperativeHandle, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { BaseMessage, GapInterval } from '@fluux/sdk'
+import type { BaseMessage } from '@fluux/sdk'
 import { useMessageCopyFormatter, useMessageRangeSelection } from '@/hooks'
+import { useMessageCopy } from '@/hooks/useMessageCopy'
+import { markUserScrollIntent } from '@/utils/scrollbarReveal'
+import { measureElementViewport } from '@/utils/viewportMetrics'
+import { useStaticContextLanding } from './useStaticContextLanding'
+import type { MessageListHandle, MessageListProps } from './messageListBoundary'
 import { useViewportObserver } from '@/hooks/useViewportObserver'
+import { useFocusedVisibleRows } from '@/hooks/useFocusedVisibleRows'
 import { useRenderCostProbe } from '@/hooks/useRenderCostProbe'
 import { countAnomalyMetric } from '@/utils/anomalyMetric'
 import { detectRenderLoop, notifyUserInput } from '@/utils/renderLoopDetector'
+import { RegionErrorBoundary } from '../RegionErrorBoundary'
 import { DateSeparator } from './DateSeparator'
 import { NewMessageMarker } from './NewMessageMarker'
 import { HistoryUnavailableMarker } from './HistoryUnavailableMarker'
@@ -35,13 +42,13 @@ import { LiveEdgeGrowthContext, type RunKeepingLiveEdge } from './liveEdgeGrowth
 import { AT_BOTTOM_THRESHOLD } from '@/utils/scrollStateManager'
 import { formatUnreadCount } from '@/utils/formatUnreadCount'
 import { MessageWidthProvider } from './messageWidthContext'
-import { OwnGroupWidthProvider } from './messageGroupWidth'
+import { RowLayoutContext } from './rowLayoutContext'
 import { isFeatureEnabled } from '@/utils/featureFlags'
 import { useSettingsStore } from '@/stores/settingsStore'
-import type { CopyMessageMeta } from '@/utils/buildCopyText'
 import { buildMessageListItems, type RenderItem } from './messageListItems'
 import { fabAnimationClass } from './fabAnimationClass'
 import { FloatingDateHeader } from './FloatingDateHeader'
+import { refreshDatePillsCoveredByFind } from './datePillFocus'
 import { JumpToLastReadPill } from './JumpToLastReadPill'
 import { getTopVisibleDate } from './getTopVisibleDate'
 import { useTanstackMessageVirtualizer } from './tanstackMessageVirtualizer'
@@ -49,7 +56,6 @@ import { VirtualizerSpacer } from './VirtualizerSpacer'
 import {
   setActiveMessageListController,
   getActiveMessageListController,
-  type ActiveMessageListController,
 } from './activeMessageListController'
 import { MessageTargetProvider } from './messageTargetContext'
 import { useRowMetrics } from './useRowMetrics'
@@ -71,135 +77,20 @@ import { VirtualRowSizeHistory } from './virtualRowGrowth'
 import { Loader2, ChevronUp, ChevronDown, MessageCircle } from 'lucide-react'
 import { Tooltip } from '../Tooltip'
 import { MessageSelectionBar } from './MessageSelectionBar'
-import { findResidentRowIndex, messageRowId, messageRowKey, messageRowKeys } from './messageRowIdentity'
+import { findResidentRowIndex, lastVisibleRowId, messageRowId, messageRowKey, messageRowKeys, messageRowReceipt } from './messageRowIdentity'
 import { useArrivalJump } from './useArrivalJump'
+import { useArrivalOverlap } from './useArrivalOverlap'
+import { ForwardMessageProvider } from './forwardMessageContext'
+
+// Selection is row-identified; an id-less row falls back to its client id.
+const EMPTY_TYPING_USERS: string[] = []
+const getMessageId = (message: BaseMessage) => messageRowId(message) ?? message.id
 
 // ============================================================================
 // TYPES
 // ============================================================================
 
-export interface MessageListProps<T extends BaseMessage> {
-  /** Messages to display */
-  messages: T[]
-  /** Unique identifier for this conversation/room */
-  conversationId: string
-  /** SDK message-event progress; remains unchanged during local read/scroll work. */
-  messageIngressVersion?: number
-  interiorPlacementVersion?: number
-  /** Row reference of the first unread message (for the new-message marker). */
-  firstNewMessageRow?: MessageRowRef
-  /** Divider derived while a synced XEP-0490 read position is still unresolved — rendered muted */
-  firstNewMessageIsProvisional?: boolean
-  /**
-   * How many messages sit under the divider (`firstNewMessageCount` from `useRoomActive` /
-   * `useChatActive`). Labels the divider and the jump-to-last-read pill, which point at the same
-   * rows. Undefined falls back to `unreadCount`.
-   */
-  firstNewMessageCount?: number
-  /** ID of a specific message to scroll to (e.g., from activity log click) */
-  targetMessageId?: string | MessageRowRef | null
-  /** Called after scrolling to target message (to clear the store value) */
-  onTargetMessageConsumed?: () => void
-  /** Callback to clear the first-new row marker (used by the viewport observer). */
-  clearFirstNewMessageId?: () => void
-  /** Persisted read pointer for this conversation — the badge counts unread below it. */
-  readPointerRow?: MessageRowRef
-  /**
-   * The ONE canonical unread count (the store's pointer-derived
-   * `unreadCount` — `meta.unreadCount` / `room.unreadCount`), shown by the FAB badge through the
-   * shared `formatUnreadCount`. The divider and jump-to-last-read pill use `firstNewMessageCount`
-   * and fall back to this count when it is undefined. No surface recomputes its own count from
-   * the resident message array or the viewport — scrolling is navigation, not read state.
-   * Undefined behaves like 0 (no badge, generic un-counted divider label) for callers that don't
-   * track unread (e.g. read-only preview lists).
-   */
-  unreadCount?: number
-  /** Users currently typing */
-  typingUsers?: string[]
-  /** Format function for typing user display */
-  formatTypingUser?: (user: string) => string
-  /**
-   * Render function for each message.
-   * The onMediaLoad callback should be passed to image/video components to enable
-   * batched scroll correction when media loads.
-   */
-  renderMessage: (message: T, index: number, groupMessages: T[], showNewMarker: boolean, onMediaLoad: () => void) => ReactNode
-  /** Extra content to render after all messages */
-  extraContent?: ReactNode
-  /** Content to show when messages array is empty */
-  emptyState?: ReactNode
-  /** If true, show a placeholder while loading */
-  isLoading?: boolean
-  /** Content to show while loading */
-  loadingState?: ReactNode
-  /** Ref to the scroll container element (for keyboard navigation) */
-  scrollerRef?: React.RefObject<HTMLElement | null>
-  /** Ref to track if scroll is at bottom (shared with keyboard navigation) */
-  isAtBottomRef?: React.MutableRefObject<boolean>
-  /**
-   * Reports live-edge evidence from real measured geometry, or revokes previous
-   * follow-edge evidence when a deliberate interaction holds the view. A true
-   * report is never an assumed default — see the scroll hook's callback contract. The
-   * caller (ChatView/RoomView) forwards this straight to
-   * `reportViewport(key, generation, ...)`, closing over the activation
-   * generation captured for that render.
-   */
-  onLiveEdgeMeasured?: (atEdge: boolean) => void
-  /** Callback when user scrolls to top (for lazy loading older messages) */
-  onScrollToTop?: () => void
-  /**
-   * Hydrate the resident message window with the cache slice CONTAINING a specific message.
-   * Used by scroll-position restore (and search/target navigation) when the saved anchor / target
-   * is older than the latest-N slice loaded on activation, so the existing anchor restore can land.
-   */
-  onLoadAround?: (anchorRow: MessageRowRef, signal?: AbortSignal) => Promise<unknown> | void
-  /** If true, show loading indicator at top while fetching older messages */
-  isLoadingOlder?: boolean
-  /** Sliding window: load the next-newer cache slice when the reader scrolls back down to the
-   *  bottom of a slid-up window. Fired only when windowAtLiveEdge is false. */
-  onLoadNewer?: () => void
-  /** If true, a newer-slice load is already in flight (throttles the load-newer trigger) */
-  isLoadingNewer?: boolean
-  /** Sliding window: whether the resident window includes the newest message. false = slid up
-   *  (enables the load-newer trigger); absent/true = at the live edge (unchanged behavior). */
-  windowAtLiveEdge?: boolean
-  /** Sliding window: reset the resident window to the newest slice (jump-to-latest). Invoked by the
-   *  scroll-to-bottom FAB when the window is slid up, before scrolling to the bottom. */
-  onJumpToLatest?: () => Promise<unknown> | void
-  /** If true, all history has been fetched - disable scroll-to-top trigger */
-  isHistoryComplete?: boolean
-  /**
-   * Set when the last archive fetch failed. Shown at the top of the list, above
-   * the retry button, so a reader who scrolls up learns the thread may be
-   * missing messages rather than assuming it starts there.
-   */
-  historyUnavailable?: boolean
-  /** Callback when the bottom-most visible row changes; receives its row handle. */
-  onMessageSeen?: (rowId: string) => void
-  /** Disables all auto-scroll behaviors. Used by read-only preview views
-   *  (search context, activity context) that manage their own scroll positioning. */
-  staticMode?: boolean
-  /** Static previews may override row handles, React keys and deduplication.
-   *  The returned ID must be unique within the preview and match its scroll targets. */
-  getStaticMessageId?: (message: T) => string
-  /** ID of the last message sent by the user (for send animation) */
-  lastSentMessageId?: string | null
-  /** Recorded history gaps, oldest first. One marker is shown per gap whose
-   *  upper edge this window holds. */
-  gaps?: readonly GapInterval[]
-  /** Load the missing messages of the gap starting at `gapStart` */
-  onCatchUpHistory?: (gapStart: number) => void
-  /** If true, show loading indicator on the gap marker */
-  isCatchingUp?: boolean
-  /**
-   * Maps a message to its clipboard metadata, faithful to the rendered bubble (the
-   * caller resolves the display name / time the same way it builds each row). Only
-   * consumed on the virtualized path: a multi-message copy is reconstructed from the
-   * in-memory array so the rows carry correct dates/names (the virtualized DOM splits
-   * date separators into separate windowed items the pure-DOM copy can't follow).
-   */
-  formatMessageForCopy?: (message: T) => CopyMessageMeta
-}
+export type { MessageListProps } from './messageListBoundary'
 
 /**
  * Tag a conversation's cached heights with the real content width they were measured at, in
@@ -217,48 +108,62 @@ function noteRealWidthBucket(conversationId: string, realWidthPx: number | undef
 // ============================================================================
 
 export function MessageList<T extends BaseMessage>({
-  messages,
-  getStaticMessageId,
   conversationId,
-  messageIngressVersion,
-  interiorPlacementVersion = 0,
-  firstNewMessageRow,
-  firstNewMessageIsProvisional = false,
-  firstNewMessageCount,
-  clearFirstNewMessageId,
-  readPointerRow,
-  unreadCount,
-  targetMessageId,
-  onTargetMessageConsumed,
-  typingUsers = [],
-  formatTypingUser,
+  timeline,
+  readMarkers,
+  target,
+  handleRef,
   renderMessage,
-  extraContent,
-  emptyState,
-  isLoading,
-  loadingState,
-  scrollerRef: externalScrollerRef,
-  isAtBottomRef: externalIsAtBottomRef,
-  onLiveEdgeMeasured,
-  onScrollToTop,
-  onLoadAround,
-  isLoadingOlder,
-  onLoadNewer,
-  isLoadingNewer,
-  windowAtLiveEdge,
-  onJumpToLatest,
-  isHistoryComplete,
-  historyUnavailable,
-  onMessageSeen,
-  staticMode,
-  lastSentMessageId,
-  gaps,
-  onCatchUpHistory,
-  isCatchingUp,
   formatMessageForCopy,
+  typing,
+  lastSentMessageId,
+  loading: loadingState,
+  emptyState,
+  extraContent,
+  staticRows,
 }: MessageListProps<T>) {
+  const {
+    messages,
+    ingressVersion: messageIngressVersion,
+    interiorPlacementVersion = 0,
+  } = timeline
+  const {
+    onLoadOlder: onScrollToTop,
+    isLoadingOlder,
+    isComplete: isHistoryComplete,
+    unavailable: historyUnavailable,
+    onLoadAround,
+  } = timeline.history ?? {}
+  const {
+    atLiveEdge: windowAtLiveEdge,
+    onLoadNewer,
+    isLoadingNewer,
+    onJumpToLatest,
+    onJumpToDate,
+  } = timeline.window ?? {}
+  const { intervals: gaps, onCatchUp: onCatchUpHistory, isCatchingUp } = timeline.gaps ?? {}
+  const {
+    firstNewRow: firstNewMessageRow,
+    firstNewIsProvisional: firstNewMessageIsProvisional = false,
+    firstNewCount: firstNewMessageCount,
+    readPointerRow,
+    openingReadAnchor,
+    unreadCount,
+    onSeen: onMessageSeen,
+    onFocusedVisibleRows,
+    onClear: clearFirstNewMessageId,
+    onLiveEdgeMeasured,
+  } = readMarkers ?? {}
+  const { id: targetMessageId, onConsumed: onTargetMessageConsumed } = target ?? {}
+  const typingUsers = typing?.users ?? EMPTY_TYPING_USERS
+  const formatTypingUser = typing?.format
+  const staticMode = !!staticRows
+  const getStaticMessageId = staticRows?.getId
+  // The loading placeholder replaces the list only while the first load runs.
+  const isLoading = !!loadingState
   // Detect render loops before they freeze the UI
   detectRenderLoop('MessageList', messageIngressVersion)
+  useArrivalOverlap(conversationId)
 
   // The numerator of the render rates, counted in the render body rather than an
   // effect. An effect with no dependency array would survive dead-code elimination
@@ -282,7 +187,8 @@ export function MessageList<T extends BaseMessage>({
   // splits the cost into React commit vs browser layout/paint in fluux.log.
   useRenderCostProbe('MessageList', () => `rows=${messages.length}, conversation=${conversationId}`)
 
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const copyLocale = i18n?.resolvedLanguage || 'en'
 
   // --------------------------------------------------------------------------
   // MESSAGE PROCESSING
@@ -317,6 +223,8 @@ export function MessageList<T extends BaseMessage>({
   const firstMessageId = deduplicatedMessages[0]
     ? messageRowId(deduplicatedMessages[0])
     : undefined
+  const lastResidentMessage = deduplicatedMessages[deduplicatedMessages.length - 1]
+  const lastMessageRowKey = lastResidentMessage ? rowKeys.get(lastResidentMessage) : undefined
   const lastMessage = messages[messages.length - 1]
   const lastMessageId = lastMessage ? messageRowId(lastMessage) : undefined
   // The SDK names the divider's ROW, so this resolves the RESIDENT row it means —
@@ -339,6 +247,13 @@ export function MessageList<T extends BaseMessage>({
     const index = findMessageRowIndex(deduplicatedMessages, readPointerRow)
     return messageRowId(index === -1 ? readPointerRow : deduplicatedMessages[index])
   }, [deduplicatedMessages, readPointerRow])
+  const syncedAnchor = useMemo(() => {
+    if (!openingReadAnchor) return undefined
+    const index = findMessageRowIndex(deduplicatedMessages, openingReadAnchor.row)
+    if (index === -1) return undefined
+    const message = deduplicatedMessages[index]
+    return { conversationId: openingReadAnchor.conversationId, messageId: getMessageId(message) }
+  }, [deduplicatedMessages, openingReadAnchor])
   // Signature of every in-place row-height change across the window — a reaction, a link-preview or
   // attachment fastening, a correction, a retraction. Drives an instant bottom re-pin while the
   // reader is sticked to the bottom, so the growth is absorbed above (previous messages scroll up)
@@ -360,7 +275,7 @@ export function MessageList<T extends BaseMessage>({
   // VIRTUALIZATION (behind the enableMessageVirtualization flag, default ON)
   // --------------------------------------------------------------------------
 
-  const showLoading = !!(isLoading && loadingState)
+  const showLoading = isLoading
   const showEmpty = !showLoading && messages.length === 0
   const hasContent = !showLoading && !showEmpty
   const showHeader = hasContent && (!!isHistoryComplete || !!onScrollToTop)
@@ -397,12 +312,17 @@ export function MessageList<T extends BaseMessage>({
   // A new real content width retags the height cache at once (virtualized path only). The adapter
   // samples after a measurement batch, so those rows were already measured at the new width; a
   // changed tag wipes them with the stale heights, and their settled heights are recorded again.
+  // Font scale changes invalidate row-height assumptions.
+  const scalePct = useSettingsStore((s) => s.fontSize)
+  const metricsCallbacksRef = useRef({ refresh: (_first: boolean) => {}, reassert: () => {} })
   const { metricsRef: rowMetricsRef, realWidthPxRef: rowRealWidthPxRef, sample: sampleRowMetrics } = useRowMetrics(scrollContainerRef, first => {
-    virtualizer.refreshEstimates?.(first)
-    if (first) reassertUnreadMarker()
+    metricsCallbacksRef.current.refresh(first)
+    if (first) metricsCallbacksRef.current.reassert()
   }, realWidthPx => {
     if (!virtualized) return
-    const { conversationId: cid, scalePct: scale, virtualItems: items } = onMeasuredParamsRef.current
+    const cid = conversationId
+    const scale = scalePct
+    const items = virtualItems
     const scroller = scrollContainerRef.current
     if (!noteRealWidthBucket(cid, realWidthPx) || !scroller) return
     for (const [key, height] of collectSettledRowHeights(scroller, items, scale)) {
@@ -413,9 +333,6 @@ export function MessageList<T extends BaseMessage>({
   // --------------------------------------------------------------------------
   // PERSISTENT HEIGHT CACHE (virtualized path only)
   // --------------------------------------------------------------------------
-  // Current font scale (a number; e.g. 100, 125). Subscribe so widthBucket changes
-  // when the user adjusts font size — different scale = different heights.
-  const scalePct = useSettingsStore((s) => s.fontSize)
 
   // Per-index estimate: drives the virtualizer's initial size guess so prepend-restore lands
   // accurately instead of snapping. Only used when virtualized (passed unconditionally since the
@@ -441,26 +358,22 @@ export function MessageList<T extends BaseMessage>({
   // Build the initialMeasurements seed from the persistent cache. Only when virtualized —
   // flag-OFF path is unchanged. Entries are keyed id@scale; width validity is a per-conversation
   // tag (a changed real width wipes the map), so everything present is valid to seed.
-  // Use a ref so it is evaluated once at mount without needing eslint-disable on empty deps.
-  // MOUNT-SCOPED: this builds the seed exactly once per mount and relies on MessageList
-  // remounting on every conversation switch (the cache is the whole point — it survives that
-  // remount). It will NOT rebuild if MessageList is ever reused across conversations without a
-  // remount; that is not the case today.
-  const initialMeasurementsRef = useRef<ReadonlyMap<string, number> | undefined>(undefined)
-  const initialMeasurementsBuiltRef = useRef(false)
-  if (!initialMeasurementsBuiltRef.current && virtualized) {
-    initialMeasurementsBuiltRef.current = true
+  // Build once when virtualization first becomes active in this mount.
+  // MessageList remounts on conversation changes; an inactive flag may turn on later.
+  const [measurementSeed, setMeasurementSeed] = useState<{ value?: ReadonlyMap<string, number> } | null>(null)
+  let initialMeasurements = measurementSeed?.value
+  if (virtualized && measurementSeed === null) {
     // One-shot per page load: fill the module cache from the persisted snapshot so the
     // FIRST mount after a reload seeds real heights (the in-memory cache alone dies with
     // the page, which made every conversation re-open on estimates → the reload blink).
     hydrateHeightCache()
     const stored = getCachedHeights(conversationId)
+    const result = new Map<string, number>()
     if (stored.size > 0) {
       const suffix = `@${scalePct}`
       // For each stored key at the current scale, extract the item key (strip `@scale`) and
       // include it if it is a key in virtualItems.
       const virtualKeys = new Set(virtualItems.map((item) => item.key))
-      const result = new Map<string, number>()
       for (const [k, size] of stored) {
         if (k.endsWith(suffix)) {
           const messageId = k.slice(0, k.length - suffix.length)
@@ -469,18 +382,20 @@ export function MessageList<T extends BaseMessage>({
           }
         }
       }
-      if (result.size > 0) initialMeasurementsRef.current = result
     }
     estimateDebugLog('seed', {
       conversationId,
       bucket: getConversationWidthBucket(conversationId),
       scale: scalePct,
-      seeded: initialMeasurementsRef.current?.size ?? 0,
+      seeded: result.size,
       candidates: stored.size,
       rows: virtualItems.length,
     })
+    // The adapter consumes the seed on this pass, before React re-renders
+    // with the saved state. Its measurement cache cannot be seeded afterward.
+    initialMeasurements = result.size ? result : undefined
+    setMeasurementSeed({ value: initialMeasurements })
   }
-  const initialMeasurements = initialMeasurementsRef.current
 
   // Write-back: record each row's measured height to the persistent cache. A repeated measurement
   // for the same row also carries the authoritative delta from @tanstack's ResizeObserver. Positive
@@ -495,12 +410,20 @@ export function MessageList<T extends BaseMessage>({
     heightDelta: number,
   ) => void>(() => {})
   const onMeasuredParamsRef = useRef({ conversationId, scalePct, rowMetricsRef, rowRealWidthPxRef, indexById, virtualItems })
-  onMeasuredParamsRef.current = { conversationId, scalePct, rowMetricsRef, rowRealWidthPxRef, indexById, virtualItems }
+  useLayoutEffect(() => {
+    onMeasuredParamsRef.current = { conversationId, scalePct, rowMetricsRef, rowRealWidthPxRef, indexById, virtualItems }
+  })
   const onMeasured = useMemo(
     () =>
       virtualized
         ? (key: string, size: number) => {
-            const { conversationId: cid, scalePct: scale, rowMetricsRef: metricsRef, indexById: idMap, virtualItems: items } = onMeasuredParamsRef.current
+            // Row ref callbacks run before layout effects. Capture this render
+            // so newly mounted rows use the current window, not the last commit.
+            const cid = conversationId
+            const scale = scalePct
+            const metricsRef = rowMetricsRef
+            const idMap = indexById
+            const items = virtualItems
             const idx = idMap.get(key)
             const item = idx != null ? items[idx] : undefined
             const measuredGrowth = measuredRowSizesRef.current.observe(cid, scale, key, size)
@@ -527,14 +450,14 @@ export function MessageList<T extends BaseMessage>({
               })
               // The re-entry blink signal: a row whose SEEDED height disagrees with what it
               // measures on mount reflows after the first paint and re-asserts the bottom pin.
-              const seeded = initialMeasurementsRef.current?.get(key)
+              const seeded = initialMeasurements?.get(key)
               if (seeded !== undefined && seeded !== size) {
                 estimateDebugLog('seed-mismatch', key, { seeded, measured: size })
               }
             }
           }
         : undefined,
-    [virtualized],
+    [virtualized, initialMeasurements, conversationId, scalePct, rowMetricsRef, indexById, virtualItems],
   )
 
   const virtualizer = useTanstackMessageVirtualizer({ items: virtualItems, indexById, scrollRef: scrollContainerRef, estimateSize, sampleEstimateMetrics: sampleRowMetrics, initialMeasurements, onMeasured })
@@ -585,17 +508,20 @@ export function MessageList<T extends BaseMessage>({
     }
   }, [virtualized])
 
-  // Ref-backed so FloatingDateHeader subscribes once. Reads the live virtualizer
-  // window + scrollTop each call; returns null to suppress (separator at top / no
-  // date above). MessageList itself does not re-render on scroll.
+  // Read the live virtualizer window from a stable callback so changes to the
+  // rows do not restart the date listener. A separator at the top hides the pill.
   const getTopVisibleDateRef = useRef<() => string | null>(() => null)
-  getTopVisibleDateRef.current = () => {
-    const v = activeVirtualizer
-    const scroller = scrollContainerRef.current
-    if (!v || !scroller) return null
-    return getTopVisibleDate(v.getVirtualItems(), virtualItems, scroller.scrollTop)
-  }
+  useLayoutEffect(() => {
+    getTopVisibleDateRef.current = () => {
+      const v = activeVirtualizer
+      const scroller = scrollContainerRef.current
+      if (!v || !scroller) return null
+      return getTopVisibleDate(v.getVirtualItems(), virtualItems, scroller.scrollTop)
+    }
+  }, [activeVirtualizer, virtualItems])
   const getTopDate = useCallback(() => getTopVisibleDateRef.current(), [])
+  const unreadDividerLabelRef = useRef<HTMLSpanElement>(null)
+  const refreshUnreadOverlapRef = useRef<(() => void) | null>(null)
 
   // Expose virtualizer offset lookup for Playwright test assertions (invariant-1).
   // Allows tests to check anchor position without requiring the row to be in the DOM window.
@@ -622,9 +548,11 @@ export function MessageList<T extends BaseMessage>({
     [groupedMessages, gaps, onCatchUpHistory],
   )
 
+  const typingBandRef = useRef<HTMLDivElement>(null)
   const cancelInteractionRef = useRef<() => void>(() => {})
   const {
     beginInteractionHold,
+    activateInteractionQuickReaction,
     releaseInteractionHold,
     setInteractionMenuOpen,
     interactionMenuOpen,
@@ -635,6 +563,7 @@ export function MessageList<T extends BaseMessage>({
     handleWheel,
     handleLoadEarlier,
     handleMediaLoad,
+    handleRowLayoutChange,
     handleVirtualRowMeasuredGrowth,
     scrollToBottom,
     holdLiveEdgePin,
@@ -644,6 +573,8 @@ export function MessageList<T extends BaseMessage>({
     scrollToMarker,
     lastUserInputAt,
     observeKeyboardNavigation,
+    isAtBottom,
+    assumeAwayFromBottomForKeyboard,
     reassertUnreadMarker,
   } = useMessageListScroll({
     conversationId,
@@ -653,11 +584,10 @@ export function MessageList<T extends BaseMessage>({
     residentRowIndex: (rowId) => findResidentRowIndex(deduplicatedMessages, rowId),
     firstNewMessageId: firstNewRowId,
     readPointerId,
+    syncedAnchor,
     clearFirstNewMessageId,
     targetMessageId,
     onTargetMessageConsumed,
-    externalScrollerRef,
-    externalIsAtBottomRef,
     onLiveEdgeMeasured,
     onScrollToTop,
     onLoadAround,
@@ -668,8 +598,10 @@ export function MessageList<T extends BaseMessage>({
     isHistoryComplete,
     rowGrowthSignature,
     hasTypingIndicator: typingUsers.length > 0,
+    typingBandRef,
     lastMessageIsOutgoing: lastMessage?.isOutgoing ?? false,
     lastMessageId,
+    lastMessageRowKey,
     staticMode,
     virtualizer: activeVirtualizer,
     onInteractionEnd: () => cancelInteractionRef.current(),
@@ -679,11 +611,12 @@ export function MessageList<T extends BaseMessage>({
     conversationId,
     enabled: !staticMode,
     begin: beginInteractionHold,
+    activateQuickReaction: activateInteractionQuickReaction,
     release: releaseInteractionHold,
     menuChanged: setInteractionMenuOpen,
   })
-  cancelInteractionRef.current = interaction.cancel
-  // A reader at the live edge who makes a row taller (Wrap lines) stays at the edge. The hover
+  useLayoutEffect(() => { cancelInteractionRef.current = interaction.cancel }, [interaction.cancel])
+  // A reader at the live edge who makes a row taller (Wrap lines) stays at the edge. The action
   // hold would otherwise keep the clicked control in place and leave the reader above the grown row.
   const runKeepingLiveEdge = useCallback<RunKeepingLiveEdge>((grow) => {
     const el = scrollContainerRef.current
@@ -694,7 +627,10 @@ export function MessageList<T extends BaseMessage>({
     // gives way if the reader or the list took control in between.
     if (pin) requestAnimationFrame(() => requestAnimationFrame(pin))
   }, [staticMode, holdLiveEdgePin])
-  handleVirtualRowMeasuredGrowthRef.current = handleVirtualRowMeasuredGrowth
+  useLayoutEffect(() => {
+    handleVirtualRowMeasuredGrowthRef.current = handleVirtualRowMeasuredGrowth
+    metricsCallbacksRef.current = { refresh: first => virtualizer.refreshEstimates?.(first), reassert: reassertUnreadMarker }
+  }, [handleVirtualRowMeasuredGrowth, virtualizer, reassertUnreadMarker])
 
   // Combined ref setter for scroll container
   const setScrollContainerRef = useCallback((element: HTMLDivElement | null) => {
@@ -702,24 +638,50 @@ export function MessageList<T extends BaseMessage>({
     setScrollContainerRefFromHook(element)
   }, [setScrollContainerRefFromHook])
 
-  // Register this list so code with no enclosing list (PollBanner above the list, find-on-page at
-  // the layout level) and ChatLayout's Escape handler can reach the LIVE conversation. Previews are
-  // excluded on purpose: several static lists can be mounted at once, and this registry holds only
-  // one, so letting them register would make routing depend on which list rendered most recently.
-  // Callers rendered INSIDE a list route by containment instead (see messageTargetContext).
+  // The command handle: one stable object per mounted list that answers from live refs however
+  // often the callbacks change identity. The owning view holds it through `handleRef`, and the live
+  // list registers this same object for code with no enclosing list (PollBanner above the list,
+  // find-on-page at the layout level) and ChatLayout's Escape handler.
+  const handleLatestRef = useRef({
+    requestMessageTarget, scrollToBottom, observeKeyboardNavigation, isAtBottom,
+    assumeAwayFromBottomForKeyboard, conversationId,
+  })
+  useLayoutEffect(() => {
+    handleLatestRef.current = {
+      requestMessageTarget, scrollToBottom, observeKeyboardNavigation, isAtBottom,
+      assumeAwayFromBottomForKeyboard, conversationId,
+    }
+  })
+  const handle = useMemo((): MessageListHandle => ({
+    requestMessageTarget: id => handleLatestRef.current.requestMessageTarget(id),
+    scrollToBottom: () => handleLatestRef.current.scrollToBottom(),
+    noteKeyboardNavigation: (phase = 'start') => {
+      const latest = handleLatestRef.current
+      if (phase === 'scrolled') {
+        latest.observeKeyboardNavigation(latest.conversationId)
+        return
+      }
+      markUserScrollIntent(scrollContainerRef.current)
+      latest.assumeAwayFromBottomForKeyboard()
+    },
+    isAtBottom: () => handleLatestRef.current.isAtBottom(),
+    lastVisibleRowId: () => lastVisibleRowId(scrollContainerRef.current),
+    contains: node => !!node && !!scrollContainerRef.current?.contains(node),
+    measureViewport: () => measureElementViewport(scrollContainerRef.current),
+  }), [scrollContainerRef])
+  useImperativeHandle(handleRef, () => handle, [handle])
+
+  // Previews are excluded on purpose: several static lists can be mounted at once, and this registry
+  // holds only one, so letting them register would make routing depend on which list rendered most
+  // recently. Callers rendered INSIDE a list route by containment instead (see messageTargetContext).
   // Identity-checked cleanup ensures a fast conversation switch cannot clear the new registration.
   useEffect(() => {
     if (staticMode) return
-    const controller: ActiveMessageListController = {
-      requestMessageTarget,
-      scrollToBottom,
-      observeKeyboardNavigation,
-    }
-    setActiveMessageListController(controller)
+    setActiveMessageListController(handle)
     return () => {
-      if (getActiveMessageListController() === controller) setActiveMessageListController(null)
+      if (getActiveMessageListController() === handle) setActiveMessageListController(null)
     }
-  }, [requestMessageTarget, scrollToBottom, observeKeyboardNavigation, staticMode])
+  }, [handle, staticMode])
 
   useArrivalJump({
     conversationId,
@@ -760,10 +722,13 @@ export function MessageList<T extends BaseMessage>({
   // VIEWPORT OBSERVER (tracks the bottom-most visible row for the read pointer)
   // --------------------------------------------------------------------------
 
+  const onVisibleRows = useFocusedVisibleRows(scrollContainerRef, messages, onFocusedVisibleRows, !staticMode && !isLoading, conversationId)
+
   useViewportObserver({
     scrollContainerRef,
     conversationId,
     onMessageSeen,
+    onVisibleRows: !staticMode && onFocusedVisibleRows ? onVisibleRows : undefined,
     enabled: !isLoading && messages.length > 0,
   })
 
@@ -773,13 +738,20 @@ export function MessageList<T extends BaseMessage>({
 
   // Store-backed copy is virtualized-only: when off-screen rows are unmounted, a
   // spanning selection is reconstructed from `deduplicatedMessages` via the caller's
-  // faithful formatter. Passing `undefined` on the flag-OFF path keeps the legacy
-  // pure-DOM copy behavior byte-for-byte unchanged.
+  // faithful formatter. The non-virtualized list collects the same metadata from the DOM.
   useMessageCopyFormatter({
     containerRef: scrollContainerRef,
+    locale: copyLocale,
+    enabled: !staticMode,
     messages: virtualized ? deduplicatedMessages : undefined,
     formatForCopy: virtualized ? formatMessageForCopy : undefined,
   })
+
+  // Multi-message copy with sender headers. Live lists only: previews keep the browser's copy.
+  useMessageCopy(scrollContainerRef, !staticMode)
+
+  // A static preview lands its target row itself, outside the positioning controller.
+  useStaticContextLanding(scrollContainerRef, staticRows?.landOn)
 
   // Virtualization-friendly bulk copy: Cmd/Ctrl+A selects the whole loaded conversation,
   // Shift-click defines a range; copy reconstructs from the in-memory array via the caller's
@@ -789,9 +761,9 @@ export function MessageList<T extends BaseMessage>({
       containerRef: scrollContainerRef,
       messages: deduplicatedMessages,
       formatForCopy: formatMessageForCopy,
-      // Selection is row-identified; an id-less row falls back to its client id.
-      getMessageId: (m) => messageRowId(m) ?? m.id,
+      getMessageId,
       conversationId,
+      locale: copyLocale,
       enabled: !staticMode,
     })
 
@@ -841,7 +813,7 @@ export function MessageList<T extends BaseMessage>({
       case 'date':
         return (
           <div data-row-kind="date" data-date-separator={item.date}>
-            <DateSeparator date={item.date} />
+            <DateSeparator date={item.date} onSelect={onJumpToDate} />
           </div>
         )
       case 'message': {
@@ -852,6 +824,9 @@ export function MessageList<T extends BaseMessage>({
             className={rowClass(rowId)}
             data-message-id={msg.id}
             data-message-row-id={rowId}
+            data-message-row-key={rowKeys.get(msg)}
+            data-message-from={msg.from}
+            data-message-received-at={messageRowReceipt(msg)}
             data-message-row-alias={msg.localRowRef && messageRowId(msg.localRowRef)}
             data-stanza-id={msg.stanzaId}
             data-origin-id={msg.originId}
@@ -863,9 +838,9 @@ export function MessageList<T extends BaseMessage>({
               <HistoryGapMarker onLoadMore={() => onCatchUpHistory(gapMarkers.get(msg)!)} isLoading={isCatchingUp ?? false} />
             )}
             {item.isFirstNew && (
-              <NewMessageMarker count={dividerCount} provisional={firstNewMessageIsProvisional} />
+              <NewMessageMarker count={dividerCount} provisional={firstNewMessageIsProvisional} labelRef={unreadDividerLabelRef} />
             )}
-            {renderMessage(msg, item.indexInGroup, item.groupMessages, item.isFirstNew, handleMediaLoad)}
+            <RegionErrorBoundary region="message" variant="message" resetKey={msg}>{renderMessage(msg, item.indexInGroup, item.groupMessages, item.isFirstNew, handleMediaLoad)}</RegionErrorBoundary>
           </div>
         )
       }
@@ -902,9 +877,9 @@ export function MessageList<T extends BaseMessage>({
   const dividerCount = dividerSourceCount > 0 ? dividerSourceCount : undefined
   // Track whether the FAB has ever been shown in this mount so the exit animation (whose first
   // keyframe is fully-visible) never runs on a fresh open-at-bottom, which would flash the FAB.
-  // MessageList is remounted per conversation via `key`, so this ref resets on every open.
-  const hasFabBeenVisibleRef = useRef(false)
-  if (fabVisible) hasFabBeenVisibleRef.current = true
+  // MessageList is remounted per conversation via `key`, so this state resets on every open.
+  const [hasFabBeenVisible, setHasFabBeenVisible] = useState(false)
+  if (fabVisible && !hasFabBeenVisible) setHasFabBeenVisible(true)
   const handleJumpToBottom = () => {
     releaseInteractionHold(false)
     if (windowSlidUp && onJumpToLatest) {
@@ -918,12 +893,21 @@ export function MessageList<T extends BaseMessage>({
     }
   }
 
+  // Committed row offsets can move the unread label or an inline date pill without scrolling.
+  useLayoutEffect(() => {
+    if (virtualized) {
+      refreshUnreadOverlapRef.current?.()
+      refreshDatePillsCoveredByFind(scrollContainerRef.current)
+    }
+  })
+
   return (
+    <ForwardMessageProvider conversationId={conversationId}>
     <LiveEdgeGrowthContext.Provider value={runKeepingLiveEdge}>
+    <RowLayoutContext.Provider value={virtualized || staticMode ? undefined : handleRowLayoutChange}>
     <MessageInteractionContext.Provider value={interaction.context}>
     <MessageTargetProvider value={requestMessageTarget}>
     <MessageWidthProvider containerRef={scrollContainerRef}>
-    <OwnGroupWidthProvider>
     <div className="relative flex-1 flex flex-col min-h-0">
       {/* Scrollable message container - always mounted to preserve scroll position */}
       <div
@@ -935,6 +919,8 @@ export function MessageList<T extends BaseMessage>({
         data-message-list
         data-message-interaction={interaction.heldMessageId ?? undefined}
       >
+        {hasContent && <div aria-hidden="true" data-scroll-fade="top" className="message-scroll-fade-top" />}
+
         {/* Loading state */}
         {showLoading && loadingState}
 
@@ -1003,7 +989,7 @@ export function MessageList<T extends BaseMessage>({
           {groupedMessages.map((group, groupIndex) => (
             <div key={`${group.date}-${groupIndex}`}>
               <div data-date-separator={group.date}>
-                <DateSeparator date={group.date} />
+                <DateSeparator date={group.date} onSelect={onJumpToDate} />
               </div>
               {group.messages.map((msg, idx) => {
                 const rowId = staticMode && getStaticMessageId ? getStaticMessageId(msg) : messageRowId(msg) ?? msg.id
@@ -1022,6 +1008,9 @@ export function MessageList<T extends BaseMessage>({
                     className={rowClass(rowId)}
                     data-message-id={msg.id}
                     data-message-row-id={rowId}
+                    data-message-row-key={rowKeys.get(msg)}
+                    data-message-from={msg.from}
+                    data-message-received-at={messageRowReceipt(msg)}
                     data-message-row-alias={msg.localRowRef && messageRowId(msg.localRowRef)}
                     data-stanza-id={msg.stanzaId}
                     data-origin-id={msg.originId}
@@ -1034,7 +1023,7 @@ export function MessageList<T extends BaseMessage>({
                     {showNewMarker && (
                       <NewMessageMarker count={dividerCount} provisional={firstNewMessageIsProvisional} />
                     )}
-                    {renderMessage(msg, idx, group.messages, showNewMarker, handleMediaLoad)}
+                    <RegionErrorBoundary region="message" variant="message" resetKey={msg}>{renderMessage(msg, idx, group.messages, showNewMarker, handleMediaLoad)}</RegionErrorBoundary>
                   </div>
                 )
               })}
@@ -1049,11 +1038,20 @@ export function MessageList<T extends BaseMessage>({
           <div className="pb-2" />
         </div>
         ))}
+
+        {hasContent && <div aria-hidden="true" data-scroll-fade className="message-scroll-fade" />}
       </div>
 
-      {/* Floating date pill — appears while scrolling the virtualized list */}
+      {/* At the top-center slot the date yields to the inline unread label or the jump pill. */}
       {virtualized && hasContent && (
-        <FloatingDateHeader scrollerRef={scrollContainerRef} getTopDate={getTopDate} />
+        <FloatingDateHeader
+          scrollerRef={scrollContainerRef}
+          getTopDate={getTopDate}
+          unreadDividerLabelRef={firstNewRowId ? unreadDividerLabelRef : undefined}
+          refreshUnreadOverlapRef={refreshUnreadOverlapRef}
+          suppressed={!!firstNewRowId && markerAboveViewport}
+          onSelect={onJumpToDate}
+        />
       )}
 
       {/* Jump-to-last-read pill — shown while the "New messages" divider sits above the viewport.
@@ -1081,32 +1079,30 @@ export function MessageList<T extends BaseMessage>({
           already clipped the last line. As real layout the band cannot be scrolled into: the
           scrollport simply ends above it.
 
-          Geometry is unchanged from the overlay: pt-2 above the pill + the footer's pb-2 inside the
-          scroller put ~16px between the last message and the pill whenever the scroller is at the
-          live edge — half that clearance lives in the scroll CONTENT, so it sits below the fold as
-          soon as it is not — and pb-0.5 leaves it just off the composer. Sizing the band from the
-          pill (rather than a fixed height) keeps that true if the pill's height changes, which is
-          what lets the label take a second line: a crowded room or a wordier locale wraps instead
-          of being cut off (issue #1151). Two lines is the cap — beyond that the band would take
-          enough of the message area that clipping is the better trade.
+          At the live edge, the scroll footer's pb-2 and the last row's bottom padding add space
+          above the pill, so most of the band's padding goes below it, toward the composer card.
+          In history the footer scrolls below the fold, leaving only pt-0.5 and the bottom fade
+          between the clipped messages and the pill. Sizing the band from the pill lets crowded
+          rooms or wordier locales wrap to two lines (issue #1151) without a fixed band height.
+          Longer labels are clipped so the band cannot take more space from the message area.
           max-w keeps it clear of the bottom-end FAB, which still floats at its own bottom-4 and so
           does not move when the band appears. */}
-      {typingUsers.length > 0 && (
-        <div className="shrink-0 px-4 pt-2 pb-0.5 pointer-events-none">
+      <div ref={typingBandRef} data-typing-band className={typingUsers.length > 0 ? "shrink-0 px-4 pt-0.5 pb-3.5 pointer-events-none" : "shrink-0"}>
+        {typingUsers.length > 0 && (
           <div
             data-typing-pill
             className="inline-block max-w-[calc(100%-4rem)] rounded-full bg-fluux-float border border-fluux-border shadow-lg px-3 py-1.5 animate-toast-in"
           >
             <TypingIndicator typingUsers={typingUsers} formatUser={formatTypingUser} variant="compact" maxLines={2} />
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Scroll to bottom FAB with spring animation */}
       <div
         data-fab-container="scroll-to-bottom"
         hidden={interactionMenuOpen}
-        className={`absolute bottom-4 end-4 z-40 ${fabAnimationClass(fabVisible, hasFabBeenVisibleRef.current)}`}
+        className={`absolute bottom-4 end-4 z-40 ${fabAnimationClass(fabVisible, hasFabBeenVisible)}`}
         inert={!fabVisible}
       >
         <Tooltip content={t('chat.scrollToBottom') + ` (${isMac ? '⌘↓' : 'Ctrl+↓'})`} position="left">
@@ -1129,10 +1125,11 @@ export function MessageList<T extends BaseMessage>({
       </div>
       <MessageSelectionBar count={selectionCount} onCopy={copySelected} onClear={clearSelection} />
     </div>
-    </OwnGroupWidthProvider>
     </MessageWidthProvider>
     </MessageTargetProvider>
     </MessageInteractionContext.Provider>
+    </RowLayoutContext.Provider>
     </LiveEdgeGrowthContext.Provider>
+    </ForwardMessageProvider>
   )
 }

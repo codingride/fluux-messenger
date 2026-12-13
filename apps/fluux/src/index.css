@@ -26,7 +26,7 @@
     cursor: pointer;
   }
 
-  /* Headings (view titles, headers, section labels) use the Inter Tight display
+  /* Headings (view titles, headers, section labels) use the Inter Display
      face. Preflight resets headings to inherit, so this sets the default; an
      explicit font-* utility on a heading still wins (utilities layer > base). */
   h1, h2, h3, h4, h5, h6 {
@@ -34,7 +34,11 @@
   }
 }
 
-/* Inter font - self-hosted for privacy (no Google Fonts connection) */
+/* Inter font - self-hosted for privacy (no Google Fonts connection).
+   Every Inter and Inter Display file has the serif capital I and tailed l baked
+   into its character map by scripts/fonts/bake-inter.py, so names like "Ilia"
+   and "llia" stay distinct and the canvas height predictor measures the same
+   glyphs the page draws. Do not copy release files in directly. */
 @font-face {
   font-family: 'Inter';
   font-style: normal;
@@ -67,32 +71,67 @@
   src: url('/fonts/Inter-Bold.woff2') format('woff2');
 }
 
-/* Inter Tight — display font, self-hosted */
+/* Inter italics: true italic letterforms instead of a browser-slanted roman. */
 @font-face {
-  font-family: 'Inter Tight';
+  font-family: 'Inter';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/Inter-Italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/Inter-MediumItalic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/Inter-SemiBoldItalic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/Inter-BoldItalic.woff2') format('woff2');
+}
+
+/* Inter Display — display font, self-hosted. The large-size cut of Inter from the
+   same release, so it covers every script Inter does: a heading never switches
+   face mid-word (fontCoverage.test.ts guards this). */
+@font-face {
+  font-family: 'Inter Display';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('/fonts/InterTight-Medium.woff2') format('woff2');
+  src: url('/fonts/InterDisplay-Medium.woff2') format('woff2');
 }
 
 @font-face {
-  font-family: 'Inter Tight';
+  font-family: 'Inter Display';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('/fonts/InterTight-SemiBold.woff2') format('woff2');
+  src: url('/fonts/InterDisplay-SemiBold.woff2') format('woff2');
 }
 
 @font-face {
-  font-family: 'Inter Tight';
+  font-family: 'Inter Display';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('/fonts/InterTight-Bold.woff2') format('woff2');
+  src: url('/fonts/InterDisplay-Bold.woff2') format('woff2');
 }
 
-/* JetBrains Mono — code face, self-hosted (SIL OFL 1.1, see fonts/OFL.txt).
+/* JetBrains Mono — code face, self-hosted (SIL OFL 1.1, see fonts/JetBrainsMono-OFL.txt).
    First entry in --fluux-font-mono; the stack still ends in ui-monospace so a
    theme that overrides the family keeps a working fallback. */
 @font-face {
@@ -138,17 +177,17 @@
   /* ── Tier 1: Foundation ── */
 
   /* Neutral ramp (00 = darkest, 100 = lightest) */
-  --fluux-base-00: #090D18;
-  --fluux-base-05: #0A0F1E;
-  --fluux-base-10: #0B1020;
-  --fluux-base-20: #0E1326;
-  --fluux-base-30: #0F1528;
-  --fluux-base-40: #141B30;
-  --fluux-base-50: #1A2238;
-  --fluux-base-60: #2A3553;
-  --fluux-base-70: #5E6B8A;
-  --fluux-base-80: #97A4C4;
-  --fluux-base-90: #E9EDF7;
+  --fluux-base-00: #11131B;
+  --fluux-base-05: #141721;
+  --fluux-base-10: #181B27;
+  --fluux-base-20: #1C202E;
+  --fluux-base-30: #212535;
+  --fluux-base-40: #272C3F;
+  --fluux-base-50: #2D344A;
+  --fluux-base-60: #3F4866;
+  --fluux-base-70: #6170A2;
+  --fluux-base-80: #A1AAC8;
+  --fluux-base-90: #DFE2EC;
   --fluux-base-100: #F4F6FC;
 
   /* Accent (HSL components for composability) */
@@ -197,6 +236,17 @@
   --fluux-scrim-blur: 10px;
   --fluux-glass-border: rgba(255, 255, 255, 0.12);
   --fluux-shadow-overlay: 0 24px 70px rgba(0, 0, 0, 0.55);
+  /* Inset content panel lifted off the chrome frame. The frame and panel are
+     adjacent ramp steps, so on dark canvases a shadow alone barely reads: the
+     panel also carries a brighter hairline and a top-edge highlight. */
+  --fluux-shadow-panel: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.32), 0 12px 36px rgba(0, 0, 0, 0.42);
+  --fluux-panel-shadow-image: url('./assets/panel-shadow-dark.svg');
+  --fluux-panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --fluux-panel-border: rgba(255, 255, 255, 0.11);
+  /* How far the chrome frame recedes below the theme sidebar tone so the inset
+     content panel stands forward. Dark only: in light mode the white panel on
+     the grey frame already separates. */
+  --fluux-chrome-shade: 12%;
 
   /* Named palette colors */
   --fluux-color-red: #da373c;
@@ -223,7 +273,7 @@
 
   /* Typography primitives */
   --fluux-font-ui: 'Inter', system-ui, sans-serif;
-  --fluux-font-display: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --fluux-font-display: 'Inter Display', 'Inter', system-ui, sans-serif;
   --fluux-font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   /* Radius */
@@ -256,9 +306,15 @@
      lifted to clear WCAG AA on the message rows it renders on — the raw ramp
      value reached only ~3.2:1 on the hover row. Still lighter than text-muted,
      so the tier distinction holds. .light overrides below. */
-  --fluux-text-faint: #7885A3;
+  --fluux-text-faint: #8892B6;
   --fluux-text-on-accent: #ffffff;
+  /* Accent AS TEXT/icon (text-fluux-brand). Equal to the fill everywhere except
+     Aurora dark's default periwinkle: see the rule after this block. */
   --fluux-text-accent: var(--fluux-bg-accent);
+  /* Accent text on an accent tint (text-fluux-brand-on-tint over bg-fluux-brand/20).
+     The tint lowers the contrast the accent was tuned for, so the text moves toward
+     white here and toward black in .light, keeping AA in every built-in theme. */
+  --fluux-text-accent-on-tint: color-mix(in srgb, var(--fluux-text-accent) 45%, #fff);
   --fluux-text-link: var(--fluux-color-blue);
   /* Own-message ("you") name. The raw brand accent (hsl(231 100% 71%)) only
      reaches ~2.8:1 on the dark message background, so a dedicated brand-indigo
@@ -267,8 +323,8 @@
   --fluux-text-self: #A9B4FF;
   /* Encryption lock/shield icon color. Tuned to clear the 3:1 non-text contrast
      floor (WCAG 1.4.11) on the composer card (--fluux-base-40). Dark: #38E0C4
-     reaches 10.27:1 on #141B30. Light override below uses #0D8872 (3.58:1 on
-     #E4E8F3). The global --fluux-accent-2 is NOT used here because its light
+     reaches 8.3:1 on #272C3F. Light override below uses #0D8872 (3.72:1 on
+     #E9ECF5). The global --fluux-accent-2 is NOT used here because its light
      value (#11A88C) only reaches ~2.45:1 on the card — below the 3:1 floor. */
   --fluux-text-encryption: #38E0C4;
   /* Error as text/icon (delivery failures, inline error labels). Split from the
@@ -277,7 +333,7 @@
      ~3.74:1 as red text on the dark message rows. This lighter red clears WCAG
      AA as text on the chat/hover surfaces. Dark default here; .light overrides
      below. (Aurora audit follow-up — the deferred dark error-as-text item.) */
-  --fluux-text-error: #EB5C63;
+  --fluux-text-error: #F2777D;
 
   /* Status (named by purpose, not color) */
   --fluux-status-success: var(--fluux-color-green);
@@ -326,11 +382,9 @@
   --fluux-scrollbar-thumb-sidebar: var(--fluux-scrollbar-thumb);
   --fluux-scrollbar-thumb-sidebar-hover: var(--fluux-scrollbar-thumb-hover);
 
-  /* Focus ring — drives the universal `.user-interacted *:focus` outline, so this
-     one token governs keyboard-focus visibility app-wide. Solid accent: at 0.5
-     alpha it was only ~1.9:1 and failed the WCAG 1.4.11 non-text minimum (3:1);
-     solid clears 3:1 on every surface in both modes. */
-  --fluux-focus-ring: hsl(var(--fluux-accent-h), var(--fluux-accent-s), var(--fluux-accent-l));
+  /* Pre-hook focus fallback. useTheme guards this solid accent against resolved
+     surfaces on each theme, mode or accent change to preserve 3:1 contrast. */
+  --fluux-focus-ring: hsl(var(--fluux-accent-h), var(--fluux-accent-s), calc(var(--fluux-accent-l) + 8%));
 
   /* Shadows */
   --fluux-shadow-color: rgba(0, 0, 0, 0.3);
@@ -340,8 +394,12 @@
   --syntax-background: transparent;
   --syntax-token-constant: var(--fluux-color-blue);
   --syntax-token-string: var(--fluux-color-green);
-  --syntax-token-comment: var(--fluux-base-60);
-  --syntax-token-keyword: var(--fluux-color-purple);
+  /* Comments use the faint text tier (~5:1 on the chat canvas); base-60 sat
+     at ~1.6:1 and made comments unreadable. Keywords use the Aurora violet:
+     the shared --fluux-color-purple only reached ~3.9:1 on dark. .light keeps
+     the previous mapping below. */
+  --syntax-token-comment: var(--fluux-text-faint);
+  --syntax-token-keyword: var(--fluux-aurora-4);
   --syntax-token-parameter: var(--fluux-base-90);
   --syntax-token-function: var(--fluux-color-blue);
   --syntax-token-string-expression: var(--fluux-color-green);
@@ -428,7 +486,8 @@
   --fluux-presence-online: var(--fluux-status-success);
   --fluux-presence-away: #FF8C00;
   --fluux-presence-dnd: #FF6B70;
-  --fluux-presence-offline: var(--fluux-base-60);
+  /* base-70 clears the 3:1 non-text floor on dark surfaces; base-60 was ~1.6:1. */
+  --fluux-presence-offline: var(--fluux-base-70);
 
   /* Buttons */
   --fluux-button-primary-bg: var(--fluux-interactive-accent);
@@ -469,6 +528,15 @@
      so they must target the host element directly. */
 }
 
+/* Aurora dark's default periwinkle is a white-text fill (4.7:1). That fill is
+   too deep to read as text or an icon on the canvas (3.3:1), so accent text
+   takes the same hue 12 points lighter: 5.7:1 on chat, 4.6:1 on a hovered
+   row. A chosen accent preset is luminous enough to serve as both, so
+   useTheme sets --fluux-text-accent back to the fill inline. */
+:root[data-theme='fluux']:not(.light) {
+  --fluux-text-accent: hsl(var(--fluux-accent-h), var(--fluux-accent-s), calc(var(--fluux-accent-l) + 12%));
+}
+
 /* Away has a shape cue so red-green colour vision does not have to distinguish
    the orange fill from online green at conversation-list sizes. */
 .presence-away {
@@ -492,18 +560,21 @@
   --fluux-base-00: #FFFFFF;
   --fluux-base-05: #F4F6FC;
   --fluux-base-10: #E7EAF4;
-  --fluux-base-20: #EEF0F8;
+  --fluux-base-20: #F1F3F9;
   --fluux-base-30: #FFFFFF;
-  --fluux-base-40: #E4E8F3;
-  --fluux-base-50: #DDE2F0;
+  --fluux-base-40: #E9ECF5;
+  --fluux-base-50: #E2E6F1;
   --fluux-base-60: #C2C9DC;
   --fluux-base-70: #79839E;
   --fluux-base-80: #5C6685;
   --fluux-base-90: #1B2233;
   --fluux-base-100: #0E1426;
 
-  /* Accent darkened for AA on light surfaces (white text on accent fills) */
-  --fluux-accent-l: 60%;
+  /* Accent for light surfaces: 85% saturation reads as periwinkle rather than
+     electric blue, and the 58% lightness keeps white text on it at ~5.7:1.
+     Matches the Periwinkle accent preset. */
+  --fluux-accent-s: 85%;
+  --fluux-accent-l: 58%;
 
   /* Palette overrides for light context */
   --fluux-color-blue: #0969da;
@@ -520,6 +591,9 @@
   --fluux-status-warning: #89600A;
   --fluux-presence-away: #A64B00;
   --fluux-presence-dnd: #C8252A;
+  /* base-70: base-60 reached only ~1.7:1 on white. */
+  --fluux-presence-offline: var(--fluux-base-70);
+  --fluux-focus-ring: hsl(var(--fluux-accent-h), var(--fluux-accent-s), var(--fluux-accent-l));
   --fluux-status-error: #C8252A;
 
   /* Own-message ("you") name — brand-indigo darkened for WCAG AA on the white
@@ -531,6 +605,12 @@
      (the shared --fluux-color-blue only reached ~4.2:1 there). Overrides just the
      link token; other blue uses (status-info, syntax) keep --fluux-color-blue. */
   --fluux-text-link: #0860C6;
+  --fluux-text-accent-on-tint: color-mix(in srgb, var(--fluux-text-accent) 65%, #000);
+  /* Syntax: comments use the faint tier (base-60 sat at ~1.7:1 on white);
+     keywords use a deeper violet that clears AA on the message hover row too
+     (the shared purple fell to ~3.7:1 there). */
+  --syntax-token-comment: var(--fluux-text-faint);
+  --syntax-token-keyword: #6246D6;
 
   /* Error as text/icon — darkened so it clears WCAG AA on the white message
      surface and its hover row (light status-error #C8252A reached only ~4.56:1
@@ -547,7 +627,7 @@
   --fluux-private-hover: hsla(270, 70%, 55%, 0.18);
 
   /* Semantic overrides where cascade from foundation isn't sufficient */
-  --fluux-bg-secondary: #DDE2F0;
+  --fluux-bg-secondary: #E9ECF5;
   --fluux-sidebar-item-active: hsla(var(--fluux-accent-h), var(--fluux-accent-s), var(--fluux-accent-l), 0.14);
   /* Black-alpha hairline on the light canvas, bumped for a clearer edge (~1.5:1). */
   --fluux-border-color: rgba(0, 0, 0, 0.18);
@@ -561,18 +641,19 @@
      gentle accent nudge (kept low so the card's muted preview text stays legible
      — the selected frame carries the actual separation guarantee). Issue #1008. */
   --fluux-quote-selected-overlay: hsla(var(--fluux-accent-h), var(--fluux-accent-s), var(--fluux-accent-l), 0.14);
-  --fluux-scrollbar-thumb: #c4c9ce;
-  --fluux-scrollbar-thumb-hover: #a8adb3;
+  /* Tinted with the Aurora ramp hue instead of a neutral grey. */
+  --fluux-scrollbar-thumb: #C5CBDA;
+  --fluux-scrollbar-thumb-hover: #A9B0C4;
   /* Sidebar sits on a grayer surface than the white content area, so its thumb is
      nudged one step more prominent (the main thumb's hover shade) to keep equal
      visual weight — the convention the builtin light themes follow. */
   --fluux-scrollbar-thumb-sidebar: var(--fluux-scrollbar-thumb-hover);
-  --fluux-scrollbar-thumb-sidebar-hover: #8f949b;
+  --fluux-scrollbar-thumb-sidebar-hover: #8E96AD;
 
   /* ── Aurora identity (light) ── */
   --fluux-accent-2: #11A88C;
-  /* Encryption lock icon — #11A88C only reaches ~2.45:1 on the card bg #E4E8F3;
-     this darker teal clears 3.58:1 (non-text floor is 3:1, target 3.5+). */
+  /* Encryption lock icon — #11A88C only reaches ~2.5:1 on the card bg #E9ECF5;
+     this darker teal clears 3.72:1 (non-text floor is 3:1, target 3.5+). */
   --fluux-text-encryption: #0D8872;
   --fluux-grad: linear-gradient(135deg, #11A88C, #5B6CF0, #7C6CF0);
   /* Aurora light quartet (light) — muted dawn (D2): champagne whisper at the
@@ -592,11 +673,19 @@
   --fluux-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --fluux-glass-specular-sheen: linear-gradient(115deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.1) 42%);
   --fluux-shadow-overlay: 0 20px 50px rgba(20, 27, 48, 0.18);
+  --fluux-shadow-panel: 0 1px 2px rgba(20, 27, 48, 0.06), 0 6px 22px rgba(20, 27, 48, 0.07);
+  --fluux-panel-shadow-image: url('./assets/panel-shadow-light.svg');
+  --fluux-panel-highlight: none;
+  --fluux-panel-border: rgba(0, 0, 0, 0.07);
+  --fluux-chrome-shade: 0%;
 
   /* Divider flips to black-alpha on the light canvas. The rail is derived by
      compositing --fluux-rail-overlay over --fluux-sidebar-bg at render time;
      no fixed rail token is needed in light mode. */
   --fluux-surface-divider: rgba(0, 0, 0, 0.07);
+  /* A faint ink-tinted shade for the icon rail: plain black at 0.14 turned the
+     lavender sidebar tone into a muddy grey. Still darker than the sidebar. */
+  --fluux-rail-overlay: rgba(20, 27, 64, 0.06);
 }
 
 /* Keep the whole form reachable when the keyboard leaves too little room for
@@ -664,12 +753,18 @@
      WebKit (Safari < 18, older WebKitGTK, the Tauri WKWebView) exposes only the
      prefixed one, so gating on the unprefixed property alone would silently drop
      the whole frost there. A touch more translucency (15%) + saturation gives the
-     panel its own life; the scrim frost below carries most of the glass feel. */
+     panel its own life; the scrim frost below carries most of the glass feel.
+     ORDER MATTERS: every backdrop-filter pair in these rules puts the -webkit-
+     declaration FIRST. The production CSS minifier (Lightning CSS) keeps only
+     the prefixed copy when it follows the unprefixed one, and Chromium and
+     Firefox ignore the prefix, so the frost (and the `none` opt-outs) would
+     silently vanish from built CSS there. The built-demo e2e suite
+     e2e/modal-glass.ts reads the computed result. */
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background: color-mix(in srgb, red, blue)) {
     .fluux-glass {
       background-color: color-mix(in srgb, var(--fluux-chat-bg), transparent 15%);
-      backdrop-filter: blur(var(--fluux-glass-blur)) saturate(1.4);
       -webkit-backdrop-filter: blur(var(--fluux-glass-blur)) saturate(1.4);
+      backdrop-filter: blur(var(--fluux-glass-blur)) saturate(1.4);
     }
     /* Linux keeps the SOLID surface. WebKitGTK advertises backdrop-filter +
        color-mix (so this @supports gate passes), but its compositor frequently
@@ -682,16 +777,16 @@
        also (0,3,0) and, being later, still wins the tie on Linux. */
     :root[data-platform="linux"] .fluux-glass {
       background-color: var(--fluux-chat-bg);
-      backdrop-filter: none;
       -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
     /* Liquid tier: deeper translucency + specular edges + diagonal sheen.
        Scoped away from Linux; reduced-transparency reverts below. */
     :root:not([data-platform="linux"]) .fluux-glass {
       background-color: color-mix(in srgb, var(--fluux-chat-bg), transparent 40%);
       background-image: var(--fluux-glass-specular-sheen);
-      backdrop-filter: blur(var(--fluux-glass-blur-strong)) saturate(1.65);
       -webkit-backdrop-filter: blur(var(--fluux-glass-blur-strong)) saturate(1.65);
+      backdrop-filter: blur(var(--fluux-glass-blur-strong)) saturate(1.65);
       box-shadow: var(--fluux-glass-specular), var(--fluux-shadow-overlay);
     }
     :root:not([data-platform="linux"]):where(.light) .fluux-glass {
@@ -716,8 +811,8 @@
   :root[data-transparency="reduced"] .fluux-glass {
     background-color: var(--fluux-chat-bg);
     background-image: none;
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: var(--fluux-shadow-overlay);
   }
 
@@ -730,17 +825,18 @@
      unmistakably as glass even in a dark theme where a darkened-but-sharp
      backdrop looks like a plain solid panel. The scrim sits behind the opaque
      panel, so this never touches panel text contrast. saturate() keeps the
-     blurred colours lively. -webkit- prefix included for WebKit (see above). */
+     blurred colours lively. -webkit- prefix included for WebKit, and written
+     before the unprefixed declaration so the minifier keeps both (see above). */
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .modal-scrim {
-      backdrop-filter: blur(var(--fluux-scrim-blur)) saturate(1.2);
       -webkit-backdrop-filter: blur(var(--fluux-scrim-blur)) saturate(1.2);
+      backdrop-filter: blur(var(--fluux-scrim-blur)) saturate(1.2);
     }
   }
   /* Reduce-transparency: drop the scrim frost too (a11y opt-out → solid, no blur). */
   [data-transparency="reduced"] .modal-scrim {
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
@@ -775,14 +871,25 @@ em-emoji-picker {
   line-height: inherit;
 }
 
-/* Custom scrollbar styling — thin, subtle, always visible.
-   A previous auto-hide attempt (transparent thumb revealed on :hover /
-   [data-scrolling]) did not work in the engine the desktop app actually runs,
-   WebKit (Tauri WKWebView / WebKitGTK): WebKit drops grouped ::-webkit-scrollbar
-   selector lists and does not repaint the scrollbar when JS toggles an
-   attribute, so the thumb stayed invisible and the scrollbar appeared to vanish.
-   A thin (6px) muted thumb that is always present is the reliable cross-engine
-   result; it brightens on hover for affordance. */
+/* Custom scrollbar styling — a thin 6px strip that is always reserved, with a
+   thumb that is hidden at rest and shown while the user scrolls.
+   The strip's width never changes, so the layout does not grow and shrink as
+   scrolling starts and stops. Only the thumb colour changes.
+   WebKit (Tauri WKWebView / WebKitGTK) drops grouped ::-webkit-scrollbar
+   selector lists and does not repaint a scrollbar when only a pseudo-element
+   rule starts to match. Every reveal rule is therefore ungrouped, and the same
+   state also changes the box's own computed style (--fluux-scroll-reveal, a
+   registered non-inherited property, so rows inside the list are not restyled),
+   which makes WebKit repaint the bar.
+   utils/scrollbarReveal.ts sets [data-scrolling] on user scrolls and when the
+   pointer is over the strip, and <html data-scrollbars="always"> when the
+   system asks for scroll bars to be always shown (macOS "Always"). */
+@property --fluux-scroll-reveal {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -793,8 +900,24 @@ em-emoji-picker {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
+  background: transparent;
   border-radius: 3px;
+}
+
+[data-scrolling] {
+  --fluux-scroll-reveal: 1;
+}
+
+[data-scrolling]::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+}
+
+:root[data-scrollbars="always"] * {
+  --fluux-scroll-reveal: 1;
+}
+
+:root[data-scrollbars="always"] ::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -806,6 +929,12 @@ em-emoji-picker {
  * row re-render. Comfortable is the default. */
 .sidebar-row { padding-block: 8px; column-gap: 12px; }
 [data-density="compact"] .sidebar-row { padding-block: 4px; column-gap: 8px; }
+
+/* Give narrow rows their preview line back before times crowd out drafts or typing. */
+.sidebar-row-content { container: sidebar-row-content / inline-size; }
+@container sidebar-row-content (max-width: 6rem) {
+  .sidebar-row-time { display: none; }
+}
 
 /* Command palette result rows + section labels. Same convention as the sidebar:
  * horizontal padding stays a utility (px-4); the density-varying vertical
@@ -883,12 +1012,130 @@ em-emoji-picker {
 /* Divider between the sidebar column and the main message view. */
 .chrome-sidebar { border-inline-end: 1px solid var(--fluux-surface-divider); }
 
+/* Accept on a pending sidebar item: an accent outline with a light accent tint
+   rather than a solid fill, so it reads as the primary action without
+   outshining the conversation rows. The label keeps the normal text colour,
+   which is AA on the sidebar in every theme; accent-coloured text is not. */
+/* Accent tint for a selected or own state (your reaction, a selected tab) over any surface.
+   color-mix because Tailwind's /opacity modifier generates no rule for these var() colors. */
+.fluux-accent-tint { background-color: color-mix(in srgb, var(--fluux-bg-accent) 16%, transparent); }
+.fluux-accent-tint:hover { background-color: color-mix(in srgb, var(--fluux-bg-accent) 24%, transparent); }
+
+/* Reaction chips under a message: the chat surface with a hairline, like the date pills. An own
+   reaction adds .fluux-accent-tint and a border drawn from the accent. */
+.reaction-chip {
+  border: 1px solid var(--fluux-border);
+  background-color: var(--fluux-chat-bg);
+}
+.reaction-chip:hover { background-color: var(--fluux-bg-hover); }
+.reaction-chip.fluux-accent-tint {
+  border-color: color-mix(in srgb, var(--fluux-bg-accent) 50%, var(--fluux-border));
+  background-color: color-mix(in srgb, var(--fluux-bg-accent) 16%, var(--fluux-chat-bg));
+}
+.reaction-chip.fluux-accent-tint:hover {
+  background-color: color-mix(in srgb, var(--fluux-bg-accent) 24%, var(--fluux-chat-bg));
+}
+
+.request-accept {
+  border: 1px solid color-mix(in srgb, var(--fluux-bg-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--fluux-bg-accent) 12%, transparent);
+}
+.request-accept:hover { background: color-mix(in srgb, var(--fluux-bg-accent) 22%, transparent); }
+
+/* Derived on the root, where theme variables and the light class live, so the
+   value is already resolved when it is re-assigned below without a cycle. */
+:root {
+  --fluux-sidebar-base: var(--fluux-sidebar-bg);
+  --fluux-frame-bg: color-mix(in srgb, #000 var(--fluux-chrome-shade), var(--fluux-sidebar-bg));
+}
+/* Inset content panel. From md up, the rail, sidebar and app bar form one
+   chrome frame and the main pane floats inside it as a rounded card. The frame
+   colour is the sidebar surface, so the gap reads as chrome, not as a seam. Its
+   own border replaces the sidebar divider, which would otherwise double up
+   across the gap. Below md the single-pane layout stays edge to edge. */
+@media (min-width: 768px) {
+  /* The frame re-points the sidebar token rather than painting an overlay, so
+     everything derived from it (rail overlay, badge and presence cutout rings)
+     stays matched to the surface it sits on. The panel restores the theme tone
+     for views inside it that paint the sidebar colour. */
+  .chrome-shell { --fluux-sidebar-bg: var(--fluux-frame-bg); }
+  .chrome-shell .content-panel { --fluux-sidebar-bg: var(--fluux-sidebar-base); }
+  .chrome-frame { background: var(--fluux-sidebar-bg); }
+  .chrome-frame .chrome-sidebar { border-inline-end-color: transparent; }
+  .content-panel {
+    margin-inline-end: 8px;
+    margin-block-end: 8px;
+    border: 1px solid var(--fluux-panel-border);
+    border-radius: var(--fluux-radius-l);
+    box-shadow: var(--fluux-shadow-panel);
+    overflow: hidden;
+  }
+  :root[data-tauri="true"][data-platform="linux"] .content-panel {
+    /* WebKitGTK repaints the large blur during the adjacent search spinner's
+       animation, delaying IndexedDB callbacks. Cache the outer shadow as an
+       image; the 72px gutter contains its blur and the slices keep corners fixed. */
+    border-image: var(--fluux-panel-shadow-image) 144 / 144px / 72px stretch;
+    outline: 1px solid var(--fluux-panel-border);
+    outline-offset: -1px;
+    box-shadow: var(--fluux-panel-highlight);
+  }
+}
+
+/* Grouped card surface for settings, profile and admin pages: rows grouped in
+   one filled card, separated by hairlines. The fill is mixed from the page's own
+   text and canvas colours rather than taken from a ramp step, because the theme
+   ramps are not monotonic in light mode; mixing toward the text colour always
+   lifts the card slightly off the canvas in the readable direction, in every
+   theme and both modes, and moves text contrast by only a few percent. */
+:root {
+  --fluux-card-bg: color-mix(in srgb, var(--fluux-text-normal) 4%, var(--fluux-chat-bg));
+  --fluux-card-hover: color-mix(in srgb, var(--fluux-text-normal) 8%, var(--fluux-chat-bg));
+}
+.fluux-card {
+  background: var(--fluux-card-bg);
+  border: 1px solid var(--fluux-surface-divider);
+  border-radius: var(--fluux-radius-l);
+}
+.fluux-card-row-hover:hover:not(:disabled) { background: var(--fluux-card-hover); }
+
+/* Type hierarchy for chrome titles. Pane titles name the sidebar section
+   ("Messages", "Rooms"); view titles head the main pane (a conversation, a
+   settings category, a contact). Both use the display face so they separate
+   from the Inter body text by more than weight alone. */
+.type-pane-title {
+  font-family: var(--fluux-font-display);
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+[data-density="compact"] .type-pane-title { font-size: 1.125rem; line-height: 1.5rem; }
+.type-view-title {
+  font-family: var(--fluux-font-display);
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* Section titles head a group of controls on a settings or detail page
+   ("Mode", "Theme", "Sounds"). One step below the view title, above the 14px
+   row labels they introduce. Dense list group labels in the sidebar and member
+   panel keep their small uppercase style instead. */
+.type-section-title {
+  font-family: var(--fluux-font-display);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
 [data-density="compact"] .icon-rail { width: 48px; }
 [data-density="compact"] .icon-rail-btn { width: 36px; height: 36px; }
 [data-density="compact"] .icon-rail-btn svg { width: 18px; height: 18px; }
 
 /* Sidebar scrollbar — keeps its own (theme-specific) thumb color. */
-.sidebar-scroll::-webkit-scrollbar-thumb { background: var(--fluux-scrollbar-thumb-sidebar); }
+.sidebar-scroll[data-scrolling]::-webkit-scrollbar-thumb { background: var(--fluux-scrollbar-thumb-sidebar); }
+:root[data-scrollbars="always"] .sidebar-scroll::-webkit-scrollbar-thumb { background: var(--fluux-scrollbar-thumb-sidebar); }
 .sidebar-scroll::-webkit-scrollbar-thumb:hover { background: var(--fluux-scrollbar-thumb-sidebar-hover); }
 
 /* Smooth scrolling */
@@ -1014,6 +1261,70 @@ html, body {
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
   }
+
+  /* The native iPhone app (data-edge-top, set in main.tsx) lets every screen paint
+     under the status bar: #root keeps only its side padding, and each top-level
+     surface adds the inset to its own top padding with .edge-top, the way the
+     bottom edge already works. The two halves must change together, or content
+     would sit under the clock. */
+  :root[data-edge-top] #root {
+    padding-top: 0;
+  }
+  :root[data-edge-top] .edge-top {
+    /* --edge-top-min keeps a surface's own top padding where the inset is 0
+       (landscape) instead of replacing it. */
+    padding-top: max(var(--edge-top-min, 0px), env(safe-area-inset-top));
+  }
+  /* Only the rail adds the inset to its own pt-3; every other surface takes the
+     generic rule above. */
+  :root[data-edge-top] .icon-rail.edge-top {
+    padding-top: calc(0.75rem + env(safe-area-inset-top));
+  }
+
+  /* Sign-in: the glow is part of the screen's own background rather than a fixed
+     layer inside the scroller (on iPhone WebKit that layer stops at the inset
+     line). A scroller's background stays with its box, so the glow stays put
+     while the form scrolls. */
+  :root[data-edge-top] .login-glow-layer {
+    display: none;
+  }
+  :root[data-edge-top] .login-surface {
+    background-image: radial-gradient(60% 100% at 50% 0%, color-mix(in srgb, var(--fluux-bg-accent), transparent 88%), transparent 70%);
+    background-size: 100% 20rem;
+    background-repeat: no-repeat;
+  }
+
+  /* A light frost over the status bar while sign-in content scrolls under the
+     clock; clear at scroll top so the glow shows through. It sticks to the top
+     edge of the scroller and pulls itself back over the scroller's own top
+     padding, so it takes no room. -webkit-backdrop-filter comes first so the
+     minifier keeps both (see .fluux-glass). */
+  .login-frost {
+    display: none;
+  }
+  :root[data-edge-top] .login-frost {
+    display: block;
+    position: sticky;
+    /* Sticky offsets are measured from the scroller's padding edge. */
+    top: calc(-1 * env(safe-area-inset-top));
+    z-index: 20;
+    height: env(safe-area-inset-top);
+    margin-top: calc(-1 * env(safe-area-inset-top));
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--fluux-duration-fast) var(--fluux-ease-standard);
+    background-color: color-mix(in srgb, var(--fluux-bg), transparent 45%);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  :root[data-edge-top] .login-frost[data-scrolled="true"] {
+    opacity: 1;
+  }
+  :root[data-edge-top][data-transparency="reduced"] .login-frost {
+    background-color: var(--fluux-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* A half-open foldable iPhone in landscape (useHingePosture): the rail and the
@@ -1063,16 +1374,20 @@ html, body {
 
 @supports (padding-bottom: env(safe-area-inset-bottom)) {
   .pb-safe {
-    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(1rem + var(--composer-safe-area-bottom, env(safe-area-inset-bottom)));
   }
 
   .pb-safe-2 {
-    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(0.5rem + var(--composer-safe-area-bottom, env(safe-area-inset-bottom)));
   }
 
   .pb-safe-3 {
     padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
   }
+}
+
+[data-date-pill][data-find-covered] {
+  visibility: hidden;
 }
 
 /* Utility: guarantee a comfortable >=44px touch hit area for icon-only or */
@@ -1081,6 +1396,12 @@ html, body {
 /* (coarse pointer / no hover) does the minimum box grow and the icon centre. */
 /* Apply to small icon buttons (modal close, header actions, menu rows, etc.). */
 @media (hover: none), (pointer: coarse) {
+  /* The 44px date hit target still fits the existing 48px estimated date row. */
+  .date-separator:has([data-date-pill]) {
+    padding-top: 0.125rem;
+    padding-bottom: 0.125rem;
+  }
+
   .tap-target {
     display: inline-flex;
     align-items: center;
@@ -1156,79 +1477,110 @@ html, body {
   outline: none;
 }
 
-/* Focus ring system - only show after user has interacted */
-/* The 'user-interacted' class is added to html on first mouse/keyboard input */
-/* Exclude .no-focus-ring elements (large containers that shouldn't show focus) */
-.user-interacted *:focus:not(html):not(body):not(#root):not(.no-focus-ring) {
+/* One keyboard indicator, enabled only after the first real input. Explicit
+ * pointer modality also clears Chromium's retained :focus-visible on a button
+ * that was already focused. Text inputs keep their native clicked indicator. */
+.user-interacted:not([data-focus-modality="pointer"]) :focus-visible:where(:not(html):not(body):not(#root):not(.no-focus-ring)),
+.user-interacted[data-focus-modality="pointer"] :is(input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="password"], input[type="number"], textarea, [contenteditable="true"]):focus-visible:where(:not(.no-focus-ring)),
+.user-interacted:not([data-focus-modality="pointer"]) .keyboard-focus-row {
   outline: 2px solid var(--fluux-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Flush rows must keep their indicator inside scrolling/clipped containers. */
+.user-interacted :is(.focus-ring-inset, .sidebar-row, .command-row, [role^="menuitem"], [role="option"], .window-control, .xmpp-console-entry):focus-visible,
+.user-interacted:not([data-focus-modality="pointer"]) .keyboard-focus-row {
   outline-offset: -2px;
 }
 
-/* Focus zone styling - only show after user interaction.
- * Uses an `outline` (not an inset box-shadow) so the ring repaints reliably when
- * the zone loses focus. In WKWebView (Tauri) an inset box-shadow is not always
- * repainted away on blur — WebKit resets activeElement to <body> on window
- * blur→refocus, and the stale ring lingered on a pane that no longer held
- * keyboard focus, which read as a focus ring on an unfocused area. Outlines
- * repaint on every focus/blur transition. Same 1px accent weight and inset
- * treatment as the XMPP console-log ring below, so the sidebar / message / room
- * focus edge stays calm rather than a heavier 2px solid outline. */
-.user-interacted .focus-zone:focus {
-  /* Inset because these zones are flush panels (no room for an outset ring); the
-     solid 1px line keeps the keyboard-focus indicator visible for accessibility.
-     A small radius softens the corners so the edge reads as gently rounded. */
-  outline: 1px solid var(--fluux-brand) !important;
-  outline-offset: -1px !important;
+/* Panes keep their quiet inside edge. Outlines repaint reliably on WebKit blur,
+ * unlike inset shadows, and paint above scrolling content. */
+.user-interacted :is(.focus-zone, .xmpp-console-log):focus-visible {
+  outline-width: 1px;
+  outline-offset: -1px;
   border-radius: 4px;
 }
 
-/* XMPP console log: the focus ring is an outline (not an inset box-shadow) so it
- * sits ABOVE the scrolling entries. An inset ring would be painted under the
- * rows (the content scrolls on top of it), which is the overlap we want to avoid.
- * Same 1px accent weight as the focus zones, inset so it stays within the panel. */
-.user-interacted .xmpp-console-log:focus {
-  outline: 1px solid var(--fluux-brand) !important;
-  outline-offset: -1px !important;
+.user-interacted .xmpp-console-entry:focus-visible {
+  border-radius: 6px;
 }
 
-/* XMPP console entries: per-row keyboard-focus ring. The app-wide focus rule
- * (.user-interacted *:focus) insets the outline 2px, which on these dense,
- * square rows leaves only a hair of clearance above the first line — and WebKit
- * strokes outlines on a rounded path, so on some platforms the top line's glyphs
- * poke past the ring. Scope a calmer ring here: a defined corner radius (the
- * outline now follows a known curve instead of WebKit's implicit one) and just a
- * 1px inset so the ring hugs the row edge, keeping the full row padding as
- * clearance between the ring and the content. */
-.user-interacted .xmpp-console-entry:focus {
-  outline: 2px solid var(--fluux-focus-ring) !important;
-  outline-offset: -1px !important;
-  border-radius: 6px;
+@media (forced-colors: active) {
+  .user-interacted {
+    /* Override the token, not a lower-specificity outline declaration. This
+       reaches keyboard rows and clicked text fields through the same rule. */
+    --fluux-focus-ring: Highlight !important;
+  }
 }
 
 /*
  * Aurora composer card. The bar that wraps the context sections + input row.
  * Background is applied as a utility (bg-fluux-hover) on the element; this class
- * owns the hairline border, radius, and the signature accent focus-edge. The
- * focus-edge is pure :focus-within (no React focus state) so it never touches
- * the typing render path. No overflow:hidden here — the attach/emoji popups are
+ * owns the hairline border, radius, the panel shadow that lifts it off the
+ * message list, and the signature accent focus-edge. The focus-edge is pure
+ * :focus-within (no React focus state) so it never touches the typing render
+ * path, and it keeps the lift underneath the ring. The card stays opaque with no
+ * backdrop blur: messages never scroll behind it (.message-scroll-fade dissolves
+ * them above it instead). No overflow:hidden here — the attach/emoji popups are
  * absolutely positioned above the card and must not be clipped.
  */
 .composer-card {
   container-type: inline-size;
   border: 1px solid var(--fluux-border);
-  border-radius: var(--fluux-radius-l);
+  border-radius: var(--fluux-radius-xl);
+  box-shadow: var(--fluux-shadow-panel);
 }
 .composer-card:focus-within {
   border-color: var(--fluux-brand);
-  box-shadow: 0 0 0 3px hsla(var(--fluux-accent-h), var(--fluux-accent-s), var(--fluux-accent-l), 0.22);
+  box-shadow:
+    0 0 0 3px hsla(var(--fluux-accent-h), var(--fluux-accent-s), var(--fluux-accent-l), 0.22),
+    var(--fluux-shadow-panel);
 }
 /* Round the top of the first stacked row (edit / reply / attachment / key-change
  * indicator, or the input row itself). Without this its square accent bar and
  * bottom border poke past the card's rounded top corner. Inset by the 1px card
  * border so the curve tracks the inner edge. */
 .composer-card > :first-child {
-  border-start-start-radius: calc(var(--fluux-radius-l) - 1px);
-  border-start-end-radius: calc(var(--fluux-radius-l) - 1px);
+  border-start-start-radius: calc(var(--fluux-radius-xl) - 1px);
+  border-start-end-radius: calc(var(--fluux-radius-xl) - 1px);
+}
+
+/* Bottom edge of the message list: messages dissolve into the chat surface as
+ * they approach the composer instead of being cut at a hard line. It is sticky
+ * at the scroller's bottom, and its negative margin cancels its height, so it
+ * never changes the scroll height the live-edge logic reads. At the newest
+ * message it lies over the footer's spacing and the blank line-box space under
+ * the last line's descenders, not over glyphs. Out of scroll anchoring, so the
+ * browser never picks it as the node to hold still. It is a sibling of the
+ * scroll content rather than an overlay outside the scroller: the typing band
+ * sits between the scroller and the composer, and must not be covered. */
+.message-scroll-fade {
+  position: sticky;
+  bottom: 0;
+  height: 1rem;
+  margin-top: -1rem;
+  /* spans the scroller's px-4 padding, edge to edge */
+  margin-inline: -1rem;
+  pointer-events: none;
+  overflow-anchor: none;
+  background: linear-gradient(to bottom, transparent, var(--fluux-chat-bg));
+}
+/* Top edge of the message list: the mirror of .message-scroll-fade, so text scrolling up dissolves
+ * under the conversation header instead of being sliced. Same zero net height and anchoring
+ * exclusion. It precedes the rows in the DOM, and the virtualized rows are positioned, so it needs
+ * a z-index to paint above them; it stays below the row's own raised layers (hover toolbars).
+ * top is negative by the scroller's pt-4 so it sits at the scrollport edge, not under the padding. */
+.message-scroll-fade-top {
+  position: sticky;
+  top: -1rem;
+  z-index: 1;
+  height: 1rem;
+  margin-top: -1rem;
+  margin-inline: -1rem;
+  pointer-events: none;
+  overflow-anchor: none;
+  /* Keep the first raster sample opaque instead of letting it fall inside the transition. */
+  background: linear-gradient(to bottom, var(--fluux-chat-bg) 1px, transparent);
 }
 
 /* Composer action row. On narrow widths (phone, narrowed pane) the input + send
@@ -1262,6 +1614,13 @@ html, body {
   opacity: 1;
   visibility: visible;
   transition: max-height 160ms ease, opacity 160ms ease;
+  /* iOS WebKit repaints a drawer control's box with the card's background but not its rounded
+   * border, and the + and emoji boxes reach into the curve of the bottom corners: revealing the
+   * drawer or pressing a control left a notch in the focused edge. A layer of their own keeps
+   * those repaints off the card. The layer is also a stacking context, which would trap the
+   * attach and emoji popovers below the send button (z-index 10), so the controls sit above it. */
+  will-change: opacity;
+  z-index: 11;
 }
 .composer-card:not(:focus-within) .composer-drawer-item {
   max-height: 0;
@@ -1290,14 +1649,49 @@ html, body {
   }
 }
 
+/* Landscape touch screen (data-compact-landscape): the message box is always the single row, whatever
+   the card's width, and its bottom padding is the home-indicator inset, at least 0.5rem. These
+   repeat the wide-card rules above because they key on the document, not on the card's width. */
+:root[data-compact-landscape] .composer-actions {
+  --composer-drawer-collapsible: 0;
+  grid-template-columns: auto auto 1fr auto auto;
+  grid-template-areas: "add lock input emoji send";
+}
+:root[data-compact-landscape] .composer-card:not(:focus-within) .composer-drawer-item {
+  max-height: none;
+  opacity: 1;
+  overflow: visible;
+  pointer-events: auto;
+  visibility: visible;
+}
+:root[data-compact-landscape] .composer-form.pb-safe,
+:root[data-compact-landscape] .composer-form.pb-safe-2 {
+  padding-bottom: max(0.5rem, var(--composer-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
+}
+:root[data-compact-landscape][data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe,
+:root[data-compact-landscape][data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe-2 {
+  padding-bottom: 0.5rem;
+}
+
+/* Android's native navigation inset and WebView's safe area describe the same edge. */
+[data-conversation-tail] .composer-form {
+  --composer-safe-area-bottom: max(env(safe-area-inset-bottom, 0px), var(--android-navigation-inset-bottom, 0px));
+}
+
+/* The native keyboard covers the gesture edge even when the safe-area value stays non-zero.
+ * Other bottom bars still need their ordinary inset. */
+[data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe {
+  padding-bottom: 1rem;
+}
+[data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe-2 {
+  padding-bottom: 0.5rem;
+}
+
 /* Compact touch composer: preserve the controls' 44px hit areas while trimming
  * surrounding spacing. The form sits outside the card's query container, so
  * its spacing follows viewport width; input/send spacing follows card width. */
 @media (hover: none), (pointer: coarse) {
   @media (max-width: 419.98px) {
-    .composer-form {
-      padding-top: 0.25rem;
-    }
     .composer-form.pb-safe {
       padding-bottom: 0.5rem;
     }
@@ -1306,16 +1700,25 @@ html, body {
     }
     @supports (padding-bottom: env(safe-area-inset-bottom)) {
       .composer-form.pb-safe {
-        padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+        padding-bottom: calc(0.5rem + var(--composer-safe-area-bottom, env(safe-area-inset-bottom)));
       }
       .composer-form.pb-safe-2 {
-        padding-bottom: calc(0.25rem + env(safe-area-inset-bottom));
+        padding-bottom: calc(0.25rem + var(--composer-safe-area-bottom, env(safe-area-inset-bottom)));
       }
+    }
+    [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe {
+      padding-bottom: 0.5rem;
+    }
+    [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe-2 {
+      padding-bottom: 0.25rem;
     }
   }
   @container (max-width: 419.98px) {
     .composer-input-frame {
       padding-block: 0.5rem;
+    }
+    [data-keyboard-docked="true"] [data-conversation-tail] .composer-card:focus-within .composer-send {
+      margin-bottom: 0;
     }
   }
 }
@@ -1398,6 +1801,13 @@ input[type="range"]::-moz-range-thumb {
   scrollbar-gutter: stable;
 }
 
+/* macOS WKWebView can omit an empty room editor's native caret when the
+   editor has no background paint. A transparent image keeps that paint without
+   adding another color layer over the composer's translucent theme surface. */
+.message-input[contenteditable="true"] {
+  background-image: linear-gradient(transparent, transparent);
+}
+
 /* Tauri window title bar integration */
 /* Enable drag region for elements with data-tauri-drag-region attribute */
 [data-tauri-drag-region] {
@@ -1474,11 +1884,6 @@ input[type="range"]::-moz-range-thumb {
   background-color: color-mix(in srgb, currentColor 16%, transparent);
 }
 
-.window-control:focus-visible {
-  outline: 2px solid var(--fluux-focus-ring);
-  outline-offset: -2px;
-}
-
 /* The close colours Windows itself uses. */
 .window-control-close:hover {
   background-color: #c42b1c;
@@ -1498,9 +1903,6 @@ input[type="range"]::-moz-range-thumb {
     color: HighlightText;
   }
 
-  .window-control:focus-visible {
-    outline-color: Highlight;
-  }
 }
 
 /* Message highlight animation for reply navigation */
@@ -1516,60 +1918,6 @@ input[type="range"]::-moz-range-thumb {
 .message-highlight {
   animation: message-highlight 1.5s var(--fluux-ease-standard);
   border-radius: 0.5rem;
-}
-
-/* Own-message tint — a quiet luminous wash on outgoing messages (Aurora).
-   No edge bar: a leading-edge bar reads as "quoted reply" elsewhere, so the
-   tint carries the distinction on its own. Decorative; the own-name color
-   (--fluux-text-self) carries identity, so this isn't contrast-bound. Tint
-   kept subtle so body text AA holds. */
-.message-own-tint {
-  background: hsla(var(--fluux-accent-h), var(--fluux-accent-s), var(--fluux-accent-l), 0.08);
-  padding-inline: 0.5rem;
-  margin-inline: -0.5rem;
-  /* Render a run of consecutive own messages as one continuous surface. At an
-     interior group junction both rows are tightened to 1px (message-own-cont-*
-     below), so `padding-block`/`margin-block` are set to 1px/-1px: the negative
-     margin cancels that 1px row padding so adjacent tints abut flush (no seam,
-     no overlap that would darken the translucent wash). The resulting gap
-     between two grouped messages is 2px — tight enough to read as one block
-     rather than a blank line. At the group's outer top/bottom the row keeps its
-     normal py-0.5, so the tint sits a hair inside the separation gap there. */
-  padding-block: 0.0625rem;
-  margin-block: -0.0625rem;
-}
-
-/* Tighten only the INTERIOR junctions of an own-message group so the run reads
-   as one block: a continuation row pulls up toward the message above it, and a
-   row followed by a continuation pulls down toward the message below. The
-   group's first-row top (message-group-start separation) and last-row bottom
-   are left untouched. Single-class selectors override Tailwind's py-0.5 (which
-   lives in @layer utilities). */
-.message-own-cont-top { padding-top: 0.0625rem; }
-.message-own-cont-bottom { padding-bottom: 0.0625rem; }
-
-/* Corner rounding is carried only at the group edges so interior rows stay
-   square and the run reads as a single panel. A solo own message gets both
-   (full radius); the default isGroupEnd=true keeps standalone bubbles rounded. */
-.message-own-tint-start {
-  border-top-left-radius: var(--fluux-radius-m);
-  border-top-right-radius: var(--fluux-radius-m);
-}
-.message-own-tint-end {
-  border-bottom-left-radius: var(--fluux-radius-m);
-  border-bottom-right-radius: var(--fluux-radius-m);
-  /* Extend the group's outer bottom edge down through the row's group-end
-     padding so the emphasis meets the bottom of the hover-row highlight instead
-     of floating a few px above it. padding-bottom paints the wash lower; the
-     matching negative margin-bottom cancels it so the row height (and the
-     virtualizer's measurements) are untouched. Mirror .message-group-end's
-     values exactly, including the compact-density override below. */
-  padding-bottom: 6px;
-  margin-bottom: -6px;
-}
-[data-density="compact"] .message-own-tint-end {
-  padding-bottom: 3px;
-  margin-bottom: -3px;
 }
 
 /* Persistent highlight for search context view */
@@ -1753,6 +2101,58 @@ input[type="range"]::-moz-range-thumb {
   --fluux-aurora-2: hsl(calc(var(--fluux-accent-h) - 18), var(--fluux-accent-s), clamp(66%, calc(var(--fluux-accent-l) + 14%), 80%));
   --fluux-aurora-3: hsl(calc(var(--fluux-accent-h) + 16), var(--fluux-accent-s), clamp(66%, calc(var(--fluux-accent-l) + 14%), 80%));
   --fluux-aurora-4: hsl(calc(var(--fluux-accent-h) + 50), var(--fluux-accent-s), clamp(66%, calc(var(--fluux-accent-l) + 14%), 80%));
+}
+
+/* Owner of the conversation headers' height (ChatHeader, RoomHeader): 3.5rem, rounded to a whole pixel.
+   When the header's origin and the offset from its bottom to the message list are pixel-aligned, a
+   fractional header height puts the list top on a fractional pixel. macOS WebKit can then paint the
+   scroller's clip from the pixel above while the top fade starts on the pixel below, showing one row of
+   the first message between the divider and the fade.
+   The first declaration is the fallback for engines without round(). */
+.aurora-horizon {
+  height: 3.5rem;
+  height: round(3.5rem, 1px);
+}
+/* The sidebar's header is the same height, so the two dividers line up when the list stands beside the chat. */
+.pane-header {
+  height: 3.5rem;
+  height: round(3.5rem, 1px);
+}
+/* A header whose text may wrap below 768 px (Settings) grows from the same height there and is fixed above it. */
+.pane-header-min {
+  min-height: 3.5rem;
+}
+@media (min-width: 768px) {
+  .pane-header-min {
+    height: 3.5rem;
+    height: round(3.5rem, 1px);
+  }
+}
+/* A touch screen in landscape (hooks/usePaneMode sets data-compact-landscape) has about 390 px of
+   height or less: both headers drop to 2.75rem, which still holds a 44 pt target. */
+:root[data-compact-landscape] .aurora-horizon,
+:root[data-compact-landscape] .pane-header {
+  height: 2.75rem;
+  height: round(2.75rem, 1px);
+}
+:root[data-compact-landscape] .pane-header-min {
+  min-height: 0;
+  height: 2.75rem;
+  height: round(2.75rem, 1px);
+}
+/* In compact landscape the description is one truncated line, so the header holds the fixed height at any width. */
+:root[data-compact-landscape] .pane-header-min .pane-header-text {
+  padding-block: 0;
+}
+:root[data-compact-landscape] .pane-header-min .pane-header-text > p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The list beside the chat is the rail plus 13.65rem, so it widens with the text size instead of
+   following the width saved on a desktop. */
+:root[data-panes="two"][data-compact-landscape] .chrome-sidebar {
+  width: calc(56px + 13.65rem) !important;
 }
 
 /* Aurora horizon: a 1px identity hairline riding ON TOP of the header's
@@ -1940,4 +2340,12 @@ input[type="range"]::-moz-range-thumb {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* A right-click message menu is the only message menu on screen: hide every row's hover actions
+   (and their open dropdown anchors) until it closes. */
+:root[data-message-menu="open"] [data-message-toolbar] {
+  opacity: 0 !important;
+  /* The visible bar sets its own pointer-events, so hide the whole subtree to make it unclickable. */
+  visibility: hidden !important;
 }

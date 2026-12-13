@@ -29,14 +29,32 @@ mod tls;
 mod upload;
 mod xmpp_proxy;
 
-/// Loads the Kotlin plugin that keeps the WebView above the soft keyboard. WKWebView
-/// reports the keyboard through `visualViewport` on its own, so iOS needs no counterpart.
+#[cfg(target_os = "android")]
+struct KeyboardInsets<R: tauri::Runtime>(tauri::plugin::PluginHandle<R>);
+
+// Android consumes the IME inset before the page sees a resize. New documents also need
+// the native state when a still-visible keyboard causes no further inset change.
 #[cfg(target_os = "android")]
 fn keyboard_insets<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    use tauri::Manager;
     tauri::plugin::Builder::new("keyboard-insets")
-        .setup(|_app, api| {
-            api.register_android_plugin("com.processone.fluux.keyboard", "KeyboardInsetsPlugin")?;
+        .setup(|app, api| {
+            app.manage(KeyboardInsets(api.register_android_plugin(
+                "com.processone.fluux.keyboard",
+                "KeyboardInsetsPlugin",
+            )?));
             Ok(())
+        })
+        .on_page_load(|webview, payload| {
+            if payload.event() != tauri::webview::PageLoadEvent::Finished {
+                return;
+            }
+            let handle = webview.state::<KeyboardInsets<R>>().0.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = handle.run_mobile_plugin_async::<()>("refresh", ()).await {
+                    tracing::warn!("Could not refresh keyboard insets: {error}");
+                }
+            });
         })
         .build()
 }
@@ -63,7 +81,7 @@ fn setup_openpgp(app: &mut tauri::App) {
     tauri::async_runtime::spawn_blocking(move || {
         if let Ok(Some(jid)) = ios_keychain::IosKeychain.get("last_user") {
             // The XEP-0373 trust-anchor UID, as `accountUserId` builds it in
-            // `src/e2ee/openpgpUserId.ts`.
+            // `packages/openpgp-plugin/src/openpgpUserId.ts`.
             let user_id = format!("xmpp:{jid}");
             state.prewarm_if_persisted(jid, user_id);
         }
@@ -112,6 +130,14 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             xmpp_proxy::commands::start_xmpp_proxy,
+            xmpp_proxy::commands::get_xmpp_tls_status,
+            xmpp_proxy::commands::get_xmpp_minimum_levels,
+            xmpp_proxy::commands::get_trusted_certificate,
+            xmpp_proxy::commands::requires_native_certificate_tls,
+            xmpp_proxy::commands::get_certificate_review,
+            xmpp_proxy::commands::trust_certificate,
+            xmpp_proxy::commands::withdraw_certificate_review,
+            xmpp_proxy::commands::forget_trusted_certificate,
             xmpp_proxy::commands::stop_xmpp_proxy,
             credentials::commands::save_credentials,
             credentials::commands::get_credentials,
@@ -125,8 +151,11 @@ pub fn run() {
             openpgp::openpgp_prewarm,
             openpgp::openpgp_encrypt,
             openpgp::openpgp_decrypt,
+            ios_notification_previews::ios_notification_preview_policy,
+            ios_notification_previews::ios_notification_preview_publish,
             ios_notification_previews::ios_notification_preview_material,
             ios_notification_previews::ios_notification_preview_provision,
+            ios_notification_previews::ios_notification_preview_store_token,
             ios_notification_previews::ios_notification_preview_invalidate,
             openpgp::openpgp_fingerprint,
             openpgp::openpgp_validate_cert,
@@ -140,12 +169,21 @@ pub fn run() {
             openpgp::openpgp_backup_import_selected,
             openpgp::openpgp_rotate_encryption_subkey,
             upload::upload_file,
+            upload::cancel_upload,
             download::download_file,
             link_preview::fetch_url_metadata
         ]);
     #[cfg(target_os = "android")]
     let builder = builder.invoke_handler(tauri::generate_handler![
         xmpp_proxy::commands::start_xmpp_proxy,
+        xmpp_proxy::commands::get_xmpp_tls_status,
+        xmpp_proxy::commands::get_xmpp_minimum_levels,
+        xmpp_proxy::commands::get_trusted_certificate,
+        xmpp_proxy::commands::requires_native_certificate_tls,
+        xmpp_proxy::commands::get_certificate_review,
+        xmpp_proxy::commands::trust_certificate,
+        xmpp_proxy::commands::withdraw_certificate_review,
+        xmpp_proxy::commands::forget_trusted_certificate,
         xmpp_proxy::commands::stop_xmpp_proxy
     ]);
     builder

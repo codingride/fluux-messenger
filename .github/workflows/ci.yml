@@ -12,6 +12,22 @@ on:
     - cron: "17 3 * * 1"
 
 jobs:
+  tls-policy:
+    name: TLS trust policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Test policy suite selection
+        run: node --test scripts/test-tls-policy-selection.test.mjs
+      - name: Test classification and minimum rules
+        run: cargo test --locked --manifest-path apps/fluux/src-tauri/tls-trust-policy/Cargo.toml
+      - name: Test the locked mobile hybrid offer
+        run: cargo test --locked --manifest-path apps/fluux/src-tauri/tls-trust-policy/Cargo.toml --features mobile-hybrid
+
   # Decide which of the jobs below the diff can actually affect. The workflow
   # still triggers on every PR and the jobs are suppressed with `if:` rather
   # than a workflow-level `paths:` filter — a skipped job reports a conclusion,
@@ -49,6 +65,9 @@ jobs:
       # is visibly broken rather than quietly green.
       - name: Classify changed files
         id: classify
+        # Explicit bash adds pipefail, so a failing classifier fails the job
+        # instead of hiding behind tee.
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -62,7 +81,7 @@ jobs:
           fi
           gh api --paginate \
             "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
-            --jq '.[].filename' > changed-files.txt
+            --jq '.[] | .filename, (.previous_filename // empty)' > changed-files.txt
 
           echo "Changed files ($(wc -l < changed-files.txt)):"
           sed 's/^/  /' changed-files.txt
@@ -134,7 +153,7 @@ jobs:
         env:
           CI_RETRY_CLEANUP: scripts/ci-apt-cleanup.sh
         run: |
-          scripts/ci-apt-prepare.sh
+          scripts/ci-browser-apt.sh
           sudo --preserve-env=CI_RETRY_CLEANUP env "PATH=$PATH" scripts/ci-retry.sh 3 300 \
             npx playwright install-deps webkit
 
@@ -176,6 +195,14 @@ jobs:
       - name: Test inspector scope selection
         run: node --test scripts/inspector/ci-scope.test.mjs
 
+      - name: Test Rust build pilot safeguards
+        run: npm run test:rust-build-pilot
+
+      # The comparison every browser gate runs before it builds: tested on fixtures,
+      # before `npm ci`, because it needs no dependencies.
+      - name: Test the install check
+        run: npm run test:install-lock
+
       - name: Install dependencies
         run: npm ci
 
@@ -191,8 +218,21 @@ jobs:
       - name: Check Tauri feature policy
         run: npm run test:tauri-features
 
+      - name: Windows GUI harness provenance contracts
+        run: node --test scripts/native-tests/windows-gui/common.test.mjs scripts/native-tests/windows-gui/paths.test.mjs scripts/native-tests/windows-gui/workspace.test.mjs scripts/native-tests/windows-gui/launcher.test.mjs scripts/native-tests/windows-gui/daily-logs.test.mjs scripts/native-tests/linux-gui/webdriver.test.mjs scripts/test-local-windows.test.mjs
+
       - name: Run SDK tests
         run: npm run test:run --workspace=@fluux/sdk
+
+      - name: Run OMEMO library and plugin tests
+        run: |
+          # The plugin resolves the library through its built output.
+          npm run build --workspace=@fluux/omemo
+          npm run test:run --workspace=@fluux/omemo
+          npm run test:run --workspace=@fluux/omemo-plugin
+
+      - name: Run OpenPGP plugin package tests
+        run: npm run test:run --workspace=@fluux/openpgp-plugin
 
       - name: Type check
         run: npm run typecheck
@@ -208,6 +248,14 @@ jobs:
 
       - name: Lint App
         run: npm run lint --workspace=@xmpp/fluux
+
+      - name: Lint OMEMO library and plugin
+        run: |
+          npm run lint --workspace=@fluux/omemo
+          npm run lint --workspace=@fluux/omemo-plugin
+
+      - name: Lint OpenPGP plugin package
+        run: npm run lint --workspace=@fluux/openpgp-plugin
 
       # Two builds, two directions. The production direction protects users; the Dev
       # direction catches a silent regression to "eliminated everywhere, including
@@ -232,7 +280,7 @@ jobs:
           #
           # Dangerous patterns detected by this check:
           #
-          # 1. Closure-returning selectors — a new function is created on every call:
+          # 1. Inline allocations returned by selectors, including a new function:
           #      useRoomStore((s) => (jid) => s.rooms.has(jid))   // BAD
           #    Fix: use imperative store access instead:
           #      useCallback((jid) => roomStore.getState().rooms.has(jid), [])
@@ -250,12 +298,10 @@ jobs:
 
           ERRORS=0
 
-          # Pattern 1: Closure-returning selectors (arrow function inside selector)
-          if grep -rn --include='*.ts' --include='*.tsx' \
-            -E 'use\w+Store\(\(s\) => \(' \
-            packages/ apps/ \
-            | grep -v 'node_modules' | grep -v '.test.' | grep -v '// '; then
-            echo "::error::Found closure-returning Zustand selector(s). These create a new function on every store update, causing infinite re-render loops."
+          node --test scripts/check-zustand-selector-returns.test.mjs
+
+          if ! node scripts/check-zustand-selector-returns.mjs; then
+            echo "::error::Found an unstable Zustand selector return, or the return check could not run."
             ERRORS=1
           fi
 
@@ -338,7 +384,7 @@ jobs:
         run: npm run test:run --workspace=@xmpp/fluux
 
   e2e-scroll:
-    name: Browser invariants (e2e, ${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.shards }})
+    name: Browser invariants (e2e, ${{ matrix.group || matrix.browser }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: changes
     if: needs.changes.outputs.js == 'true'
     runs-on: ubuntu-latest
@@ -347,14 +393,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # WebKit is the slow engine (~20 min unsharded), hence 3 shards against Chromium's 2.
+        # Equal test counts alone can put nearly all of the slow reading suite on one runner.
+        # Both engines isolate reading cases so unrelated additions cannot overload that shard.
         # Every shard is a blocking check.
         include:
-          - { browser: chromium, shard: 1, shards: 2 }
-          - { browser: chromium, shard: 2, shards: 2 }
-          - { browser: webkit, shard: 1, shards: 3 }
-          - { browser: webkit, shard: 2, shards: 3 }
-          - { browser: webkit, shard: 3, shards: 3 }
+          - { browser: chromium, group: chromium-scroll-reading, shard: 1, shards: 2 }
+          - { browser: chromium, group: chromium-scroll-reading, shard: 2, shards: 2 }
+          - { browser: chromium, group: chromium-rest, shard: 1, shards: 4 }
+          - { browser: chromium, group: chromium-rest, shard: 2, shards: 4 }
+          - { browser: chromium, group: chromium-rest, shard: 3, shards: 4 }
+          - { browser: chromium, group: chromium-rest, shard: 4, shards: 4 }
+          - { browser: webkit, group: webkit-scroll-reading, shard: 1, shards: 2 }
+          - { browser: webkit, group: webkit-scroll-reading, shard: 2, shards: 2 }
+          - { browser: webkit, group: webkit-rest, shard: 1, shards: 4 }
+          - { browser: webkit, group: webkit-rest, shard: 2, shards: 4 }
+          - { browser: webkit, group: webkit-rest, shard: 3, shards: 4 }
+          - { browser: webkit, group: webkit-rest, shard: 4, shards: 4 }
 
     steps:
       - name: Checkout
@@ -431,13 +485,12 @@ jobs:
         env:
           CI_RETRY_CLEANUP: scripts/ci-apt-cleanup.sh
         run: |
-          scripts/ci-apt-prepare.sh
+          scripts/ci-browser-apt.sh
           sudo --preserve-env=CI_RETRY_CLEANUP env "PATH=$PATH" scripts/ci-retry.sh 3 300 \
             npx playwright install-deps ${{ matrix.browser }}
 
-      # Each engine runs against its own bundled demo. Separate reading and
-      # live-edge files let both workers share the scroll workload while tests
-      # within each suite retain their declaration order.
+      # Each job runs against its own bundled demo. The dedicated Chromium reading
+      # jobs split one test file across runners, with two parallel workers per job.
       #
       # The composer half cannot be unit tested: jsdom has no layout, so the autosize
       # unit tests mock scrollHeight — and a mocked measurement can never contradict
@@ -449,16 +502,19 @@ jobs:
       # failOnFlakyTests, and the github + html reporters. Blocks the PR if any invariant
       # regresses, including one that only regressed on its first attempt: a retry says
       # whether a failure is intermittent, not whether it counts.
-      # --shard splits the test list test by test (fullyParallel in the config), so the shards
-      # of an engine together run exactly the tests the unsharded job ran.
-      - name: Run browser invariants (${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.shards }})
-        run: npm run test:e2e -- --project="*-${{ matrix.browser }}" --shard=${{ matrix.shard }}/${{ matrix.shards }}
+      # --shard divides each selected group test by test (fullyParallel in the config).
+      - name: Run browser invariants (${{ matrix.group || matrix.browser }} ${{ matrix.shard }}/${{ matrix.shards }})
+        env:
+          PLAYWRIGHT_PROJECT: ${{ endsWith(matrix.group, '-scroll-reading') && format('scroll-reading-{0}', matrix.browser) || format('*-{0}', matrix.browser) }}
+          FLUUX_E2E_EXCLUDE_CHROMIUM_SCROLL_READING: ${{ matrix.group == 'chromium-rest' && '1' || '' }}
+          FLUUX_E2E_EXCLUDE_WEBKIT_SCROLL_READING: ${{ matrix.group == 'webkit-rest' && '1' || '' }}
+        run: npm run test:e2e -- --project="$PLAYWRIGHT_PROJECT" --shard=${{ matrix.shard }}/${{ matrix.shards }}
 
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-scroll-report-${{ matrix.browser }}-${{ matrix.shard }}
+          name: playwright-scroll-report-${{ matrix.group || matrix.browser }}-${{ matrix.shard }}
           path: e2e/playwright-report/
           retention-days: 7
 
@@ -545,7 +601,7 @@ jobs:
         run: |
           cargo tree --locked --target all --edges normal,build,dev --prefix none > "$RUNNER_TEMP/tls-dev-tree.txt"
           if grep -E '^aws-lc-(rs|sys) ' "$RUNNER_TEMP/tls-dev-tree.txt"; then
-            echo "::error::AWS-LC must only be enabled by production-tls"
+            echo "::error::AWS-LC must not be enabled in the Dev feature graph"
             exit 1
           fi
 
@@ -557,9 +613,14 @@ jobs:
         working-directory: apps/fluux/src-tauri
         run: cargo test --locked --features production-tls
 
+      - name: Test the mobile app and extension locked provider graphs
+        run: node --test scripts/mobile-hybrid-config.test.mjs
+
       - name: Test the notification engine's independent lockfile
         working-directory: apps/fluux/src-tauri/nse-openpgp
-        run: cargo test --locked
+        run: |
+          cargo test --locked
+          cargo test --locked --features level3-qualified
 
       - name: Clippy
         working-directory: apps/fluux/src-tauri
@@ -603,11 +664,29 @@ jobs:
           # costs about 3 GB each.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      - name: Setup Node.js for Windows GUI harness contracts
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Windows GUI owned-process contracts
+        run: node --test scripts/native-tests/windows-gui/job.test.mjs
+
+      - name: Windows GUI isolated bootstrap tests
+        working-directory: apps/fluux/src-tauri
+        run: 'cargo test --locked --features production-tls,windows-gui-test --bin fluux windows_gui_test::'
+
       # Windows notification activation is cfg-gated and cannot be type-checked
       # by the Ubuntu Rust job. Keep a native compiler backstop on every PR.
       - name: Run Windows native tests
         working-directory: apps/fluux/src-tauri
         run: cargo test --locked
+
+      # A hosted runner may create file links, which a standard Windows account
+      # may not, so these tests are ignored by default there and this job runs them.
+      - name: Windows linked log file tests
+        working-directory: apps/fluux/src-tauri
+        run: cargo test --locked --bin fluux -- --ignored --nocapture a_linked_day_name_is_not_written_through a_linked_dated_file
 
       - name: Run Windows native tests with production TLS
         working-directory: apps/fluux/src-tauri

@@ -1,10 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { defaultRangeExtractor, elementScroll, useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import type { MessageVirtualizer, ScrollWrite, ScrollWriteOutcome, ScrollWriteOwner } from './messageVirtualizer'
+import { noteRemeasure, noteScrollWrite } from './scrollGestureTelemetry'
+import {
+  applyLibraryAdjustment,
+  awaitingCommandReadBack,
+  canWriteScroll,
+  clampedWrite,
+  hasLibraryAdjustment,
+  hasPendingFling,
+  heldOffset,
+  iosGesture,
+  isMeasuringResizeBatch,
+  libraryCommand,
+  retargetLibraryWrite,
+  trackCommitUpdate,
+  type ClampedWrite,
+  type ScrollCommandLike,
+} from './tanstackVirtualBridge'
 
 // Frames with neither a scroll event nor an offset change before we declare scrolling settled and
 // stop polling (~100ms at 60fps — close to @tanstack's default 150ms isScrollingResetDelay).
-const OFFSET_POLL_IDLE_FRAMES = 6
+// Exported for the end-to-end settle wait, which must outlast it.
+export const OFFSET_POLL_IDLE_FRAMES = 6
 const ENTRY_OVERSCAN = 2
 const STEADY_OVERSCAN = 12
 
@@ -25,9 +43,6 @@ function useEntryOverscan(hasRows: boolean): number {
   }, [hasRows, overscan])
   return overscan
 }
-
-// Marks a virtualizer whose commit-time update the adapter already tracks.
-const COMMIT_TRACKED = Symbol('commitTracked')
 
 /**
  * Whether the offset observer is following a scroll in progress. See observeElementOffsetWithRaf.
@@ -136,22 +151,14 @@ export function observeElementOffsetWithRaf(
 }
 
 /**
- * Points virtual-core's bookkeeping for a compensation write at the position actually written:
- * `target` is in layout coordinates (the library adds its held offset to the element position).
- * Its write record, which the read-back is matched against, and its clamp recovery were computed
- * from the offset it decided on, so a rebased write that kept the old ones would be read back as
- * foreign and lose the part a not yet grown spacer clamps away. Both are private, so a library
- * that renames them leaves the write correct and only the bookkeeping as it was.
+ * Where the reader is, in layout coordinates, from the element's position there. While the element
+ * still sits at the max an earlier compensation was clamped to, nobody has moved it since, and the
+ * reader is where that write meant to put it. A correction is approved, anchored and written from
+ * there: from the clamped position, the clamped part is lost, and a row it moved below the clamped
+ * position goes uncorrected. The 1.5 px is the library's own test for whether a read-back is that clamp.
  */
-function retargetLibraryWrite(instance: object, layoutOffset: number, delta: number) {
-  const lib = instance as {
-    pendingWrite?: { target: number } | null
-    _clampedAdjustment?: unknown
-    _clampedBy?: (target: number) => unknown
-  }
-  const target = layoutOffset + delta
-  if (lib.pendingWrite) lib.pendingWrite.target = target
-  if (typeof lib._clampedBy === 'function') lib._clampedAdjustment = lib._clampedBy(target)
+function readerOffset(layoutOffset: number, owed: ClampedWrite | null): number {
+  return owed && Math.abs(layoutOffset - owed.maxAtWrite) < 1.5 ? owed.target : layoutOffset
 }
 
 function settleWrite(record: WriteRecord, outcome: ScrollWriteOutcome): ScrollWriteOutcome {
@@ -190,24 +197,14 @@ interface Args {
  * `getItemKey = items[i].key` (the message id) binds the measurement cache to the message,
  * not the index, so it survives MAM prepend (which shifts every index).
  */
-// The private gesture tracker of @tanstack/virtual-core 3.19.5+ (absent before, so every use is guarded).
-type IosGestureLike = { end?: () => void; tail?: () => 'tap' | 'fling' | null }
-// Private command identity: virtual-core keeps this object when a queued command starts writing.
-type ScrollCommandLike = { phase?: string }
-// The private library correction an estimate refresh reuses, and the state its resize path checks first.
-type CorrectionInternals = {
-  scrollState?: ScrollCommandLike | null
-  _holdOffset?: number
-  _awaitingCommandReadBack?: () => boolean
-  _canWriteScroll?: () => boolean
-  applyScrollAdjustment?: (delta: number) => boolean
-}
 type ItemKey = ReturnType<Virtualizer<HTMLElement, Element>['options']['getItemKey']>
 // What the next measurement write corrects, judged when it was decided: the row virtual-core is
 // about to resize, or an estimate refresh whose shift at the reader is already measured.
-type Correction =
+// `owed` is an earlier compensation the browser clamped and the library has not retried yet.
+type Correction = (
   | { kind: 'resize'; index: number; key: ItemKey; start: number; end: number; first: boolean }
   | { kind: 'estimates' }
+) & { owed: ClampedWrite | null }
 // One navigation write, from the call that decided it to the outcome its receipt reads. `command`
 // is set while the library holds it for a fling; `outcome` once it has been written or refused.
 interface WriteRecord {
@@ -254,9 +251,12 @@ export function useTanstackMessageVirtualizer({
     // anchor absent from the current rows compensates nothing until the holder lets go.
     const anchorIndex = heldAnchorIndex()
     if (heldAnchorRef.current !== null) return anchorIndex !== undefined && item.index < anchorIndex
-    const offset = instance.scrollOffset ?? 0
-    // Mirror virtual-core's default fold/direction rule except for backward shrink; review this
-    // override when upgrading the library. The lazy layout can still carry an earlier size.
+    // The library replaces its clamped-write record only after this approval: it is still the
+    // earlier write's here.
+    const offset = readerOffset(instance.scrollOffset ?? 0, clampedWrite(instance))
+    // Mirror virtual-core's default fold/direction rule except for backward shrink, and judged at
+    // the reader's owed position; review this override when upgrading the library. The lazy layout
+    // can still carry an earlier size.
     const end = item.start + (instance.itemSizeCache.get(item.key) ?? item.size)
     return instance.itemSizeCache.has(item.key)
       ? end <= offset && (delta < 0 || instance.scrollDirection !== 'backward')
@@ -284,6 +284,7 @@ export function useTanstackMessageVirtualizer({
   const scrollActivityRef = useRef<ScrollActivity>({ active: false })
   // Set while virtual-core runs its commit-time update. See the tracking after useVirtualizer.
   const committingRef = useRef(false)
+  const resizeGrowthPendingRef = useRef(false)
   // Reports the element's position as motion while a scroll is in progress. With keepDirection it
   // is the read-back of our own write: a correction moves the content, not the reader, so the
   // reader's direction is kept rather than taken from the correction's sign. Inside React's commit
@@ -316,7 +317,7 @@ export function useTanstackMessageVirtualizer({
   // browser rounding our own write.
   const reportElementPosition = useCallback((instance: Virtualizer<HTMLElement, Element>, top: number) => {
     const activity = scrollActivityRef.current
-    const hold = (instance as unknown as { _holdOffset?: number })._holdOffset ?? 0
+    const hold = heldOffset(instance)
     if (!activity.active && instance.scrollOffset !== null && Math.abs(top + hold - instance.scrollOffset) >= 1) {
       activity.start?.()
     }
@@ -391,7 +392,7 @@ export function useTanstackMessageVirtualizer({
     overscan,
     rangeExtractor,
     scrollToFn: (offset, options, instance) => {
-      const command = (instance as unknown as { scrollState?: ScrollCommandLike | null }).scrollState
+      const command = libraryCommand(instance)
       const queuedRecord = queuedWriteRef.current
       const queued = queuedRecord?.command ?? null
       // _writeAwaitingCommand changes the same command's phase before its first write. A hold
@@ -436,6 +437,7 @@ export function useTanstackMessageVirtualizer({
           return
         }
         elementScroll(offset, options, instance)
+        if (scroller) noteScrollWrite(source)
         if (record) {
           settleWrite(record, scroller
             ? { status: 'applied', offset: scroller.scrollTop }
@@ -461,23 +463,30 @@ export function useTanstackMessageVirtualizer({
       // erases the movement (#1601), and an adjustment approved for a row that is no longer above
       // the reader is wrong. So the adjustment is judged against the reader's live position and
       // added to it, and the library's write bookkeeping is pointed at what is actually written.
-      // An estimate refresh measured its shift at that live position just before asking.
+      // An earlier compensation the browser clamped, at a position the reader has not left since,
+      // is still owed: this one adds to the position that one meant (see readerOffset). An estimate
+      // refresh measured its shift at that same position just before asking.
       const live = scroller?.scrollTop ?? offset
-      const hold = (instance as unknown as { _holdOffset?: number })._holdOffset ?? 0
+      const hold = heldOffset(instance)
+      const base = readerOffset(live + hold, correction?.owed ?? null)
       const sameRows = instance.scrollElement === scroller && itemKeyRef.current?.items === rows
       const anchorIndex = heldAnchorIndex()
       const above = correction?.kind === 'estimates' ? sameRows
         : correction?.kind === 'resize' && sameRows
           && instance.options.getItemKey(correction.index) === correction.key
           && (anchorIndex !== undefined ? correction.index < anchorIndex
-            : correction.first ? correction.start < live + hold : correction.end <= live + hold)
+            : correction.first ? correction.start < base : correction.end <= base)
       const delta = above ? options.adjustments ?? 0 : 0
-      retargetLibraryWrite(instance, live + hold, delta)
-      elementScroll(live, { ...options, adjustments: delta }, instance)
+      retargetLibraryWrite(instance, base, delta)
+      elementScroll(base - hold, { ...options, adjustments: delta }, instance)
+      // Judged by the result: a delta can be clamped away, and repaying a held correction moves
+      // the reader with no new delta.
+      if (scroller && scroller.scrollTop !== live) noteScrollWrite(source)
       observer?.({ phase: 'after', source, behavior: options.behavior })
       if (instance.scrollElement) reportWritten(instance, instance.scrollElement.scrollTop)
     },
     measureElement: (element, entry, instance) => {
+      noteRemeasure()
       writeObserverRef.current?.({ phase: 'before-measure', source: 'measurement' })
       if (instance.scrollElement && instance.scrollOffset !== instance.scrollElement.scrollTop) {
         // While a scroll is in progress this is reported as motion. At rest it cleared the
@@ -497,10 +506,18 @@ export function useTanstackMessageVirtualizer({
       // reader, a re-measurement only once the whole row is.
       const known = instance as unknown as { itemSizeCache?: Map<unknown, number> }
       const cached = instance.measurementsCache?.[index]
+      const previousSize = known.itemSizeCache?.get(key) ?? cached?.size
+      if (entry && previousSize !== undefined && size > previousSize && isMeasuringResizeBatch(instance)) {
+        resizeGrowthPendingRef.current = true
+      }
       const first = known.itemSizeCache ? !known.itemSizeCache.has(key) : true
       const start = cached?.start ?? Infinity
       correctionRef.current = index >= 0
-        ? { kind: 'resize', index, key, start, end: start + (known.itemSizeCache?.get(key) ?? cached?.size ?? 0), first } : null
+        ? {
+            kind: 'resize', index, key, start, end: start + (known.itemSizeCache?.get(key) ?? cached?.size ?? 0), first,
+            owed: clampedWrite(instance),
+          }
+        : null
       if (index >= 0 && size > 0) onMeasuredRef.current?.(String(key), size)
       if (size > 0 && element.querySelector('[data-msg-text]') && !samplePendingRef.current) {
         samplePendingRef.current = true
@@ -517,6 +534,16 @@ export function useTanstackMessageVirtualizer({
     ...(initialMeasurementsCacheRef.current !== undefined ? { initialMeasurementsCache: initialMeasurementsCacheRef.current } : {}),
   })
 
+  // ResizeObserver runs before paint, but virtual-core asks React for an async update if
+  // growth didn't adjust scrollTop. A late reply quote can then paint outside its old slot.
+  // Flush once after the whole resize batch, not during its interim scroll reports or refs.
+  const onChange = virtualizer.options.onChange
+  if (onChange) virtualizer.options.onChange = (instance, sync) => {
+    const flushGrowth = resizeGrowthPendingRef.current && !committingRef.current && !isMeasuringResizeBatch(instance)
+    if (flushGrowth) resizeGrowthPendingRef.current = false
+    onChange(instance, sync || flushGrowth)
+  }
+
   // Install the stable policy before initial row measurements. It reads live refs, so changing
   // suppression or the held anchor needs no reassignment and no render to take effect.
   if (virtualizer.shouldAdjustScrollPositionOnItemSizeChange !== shouldAdjustOnResize) {
@@ -527,15 +554,7 @@ export function useTanstackMessageVirtualizer({
   // clamp retry. React cannot render synchronously inside its commit, so a read-back reported from
   // there asks for no synchronous render (reportMotion). The method is private: a library that
   // renames it leaves those reports asking as the library would.
-  const commitUpdate = virtualizer as unknown as { _willUpdate?: () => unknown; [COMMIT_TRACKED]?: true }
-  if (typeof commitUpdate._willUpdate === 'function' && !commitUpdate[COMMIT_TRACKED]) {
-    const willUpdate = commitUpdate._willUpdate
-    commitUpdate._willUpdate = () => {
-      committingRef.current = true
-      try { return willUpdate() } finally { committingRef.current = false }
-    }
-    commitUpdate[COMMIT_TRACKED] = true
-  }
+  trackCommitUpdate(virtualizer, committing => { committingRef.current = committing })
 
   const getOffsetForMessageId = useCallback((id: string): number | null => {
     const index = indexById.get(id)
@@ -567,7 +586,7 @@ export function useTanstackMessageVirtualizer({
     if (record.outcome) return record.outcome
     if (record.command === null) return { status: 'refused', reason: 'dropped' }
     const detached = virtualizer.scrollElement !== record.scroller
-    const state = (virtualizer as unknown as { scrollState?: ScrollCommandLike | null }).scrollState
+    const state = libraryCommand(virtualizer)
     if (state === record.command && state.phase === 'queued') {
       if (detached) return settleWrite(record, { status: 'refused', reason: 'detached' })
       return record.owner && !record.owner.isCurrent()
@@ -601,7 +620,7 @@ export function useTanstackMessageVirtualizer({
       // Only a command that survived the reader's takeover can own its later queued write.
       // Store its identity, not just a flag: replacement/cancellation must not lend it authority.
       if (generationRef.current === generation) {
-        const command = (virtualizer as unknown as { scrollState?: ScrollCommandLike | null }).scrollState
+        const command = libraryCommand(virtualizer)
         if (command?.phase === 'queued' && record.outcome === null) {
           record.command = command
           queuedWriteRef.current = record
@@ -641,17 +660,19 @@ export function useTanstackMessageVirtualizer({
   }, [reportElementPosition, retireHeld, scrollRef, virtualizer])
 
   // The row an estimate refresh keeps where the reader sees it: the held anchor, or the row at the
-  // reader's live offset. None while the caller owns the pixels, or while a smooth or written command
-  // is landing, which virtual-core's own resize correction also leaves alone.
+  // reader's live offset, owed clamped compensation included (see readerOffset). None while the
+  // caller owns the pixels, or while a smooth or written command is landing, which virtual-core's
+  // own resize correction also leaves alone.
   const readEstimateAnchor = () => {
-    const lib = virtualizer as unknown as CorrectionInternals
     const scroller = virtualizer.scrollElement
-    const phase = lib.scrollState?.phase
+    const phase = libraryCommand(virtualizer)?.phase
     if (!adjustmentEnabledRef.current || !scroller || phase === 'smooth' || phase === 'smoothLanded'
-      || lib._awaitingCommandReadBack?.()) return null
+      || awaitingCommandReadBack(virtualizer)) return null
     virtualizer.getTotalSize()
     const index = heldAnchorRef.current !== null ? heldAnchorIndex()
-      : virtualizer.getVirtualItemForOffset(scroller.scrollTop + (lib._holdOffset ?? 0))?.index
+      : virtualizer.getVirtualItemForOffset(
+        readerOffset(scroller.scrollTop + heldOffset(virtualizer), clampedWrite(virtualizer)),
+      )?.index
     const item = index === undefined ? undefined : virtualizer.measurementsCache[index]
     return item ? { index: item.index, key: item.key, start: item.start } : null
   }
@@ -662,10 +683,9 @@ export function useTanstackMessageVirtualizer({
   // commits first, windowed where the reader is going; the write lands in the same task, before any
   // paint. A commit that cannot run synchronously leaves the clamp to the library as before.
   const commitRoomFor = (delta: number) => {
-    const lib = virtualizer as unknown as CorrectionInternals
     const scroller = virtualizer.scrollElement
     const offset = virtualizer.scrollOffset
-    if (!scroller || offset === null || lib._canWriteScroll?.() === false
+    if (!scroller || offset === null || !canWriteScroll(virtualizer)
       || delta <= scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop) return
     virtualizer.scrollOffset = offset + delta
     try { virtualizer.options.onChange?.(virtualizer, true) }
@@ -679,18 +699,16 @@ export function useTanstackMessageVirtualizer({
   const keepEstimateAnchor = (anchor: NonNullable<ReturnType<typeof readEstimateAnchor>>): boolean => {
     const item = virtualizer.measurementsCache[anchor.index]
     const delta = item?.key === anchor.key ? item.start - anchor.start : 0
-    const lib = virtualizer as unknown as CorrectionInternals
-    if (delta === 0 || typeof lib.applyScrollAdjustment !== 'function') return false
+    if (delta === 0 || !hasLibraryAdjustment(virtualizer)) return false
     commitRoomFor(delta)
-    correctionRef.current = { kind: 'estimates' }
-    try { return lib.applyScrollAdjustment(delta) }
+    correctionRef.current = { kind: 'estimates', owed: clampedWrite(virtualizer) }
+    try { return applyLibraryAdjustment(virtualizer, delta) }
     finally { correctionRef.current = null }
   }
 
   return {
     cancelPendingScroll,
-    hasPendingFling: () =>
-      (virtualizer as unknown as { _iosGesture?: IosGestureLike })._iosGesture?.tail?.() === 'fling',
+    hasPendingFling: () => hasPendingFling(virtualizer),
     refreshEstimates: (sync) => {
       // virtual-core re-derives the estimates of unmeasured rows only when its measurement options
       // change or a row resizes, and getOffsetForIndex reads the last derivation. A new getItemKey
@@ -737,8 +755,7 @@ export function useTanstackMessageVirtualizer({
       // that gesture first, as the library does itself for a write it does not defer. Only an
       // unrefused write owns them: the reader-takeover check runs here, with the gesture still
       // open, so a refusal and its cancellation leave the reader's protection intact.
-      const gesture = opts?.releaseGesture
-        ? (virtualizer as unknown as { _iosGesture?: IosGestureLike })._iosGesture : undefined
+      const gesture = opts?.releaseGesture ? iosGesture(virtualizer) : undefined
       if (gesture) {
         const generation = generationRef.current
         const scroller = virtualizer.scrollElement

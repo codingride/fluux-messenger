@@ -7,7 +7,9 @@ import { roomStore, roomReadStateGeneration } from '../stores/roomStore'
 import { roomSelectors } from '../stores/roomSelectors'
 import { useRoomStore } from '../react/storeHooks'
 import { useXMPPContext } from '../provider'
-import type { Room, RoomMessage, ChatStateNotification, FileAttachment, HistoryQueryState, RoomFeatures, SendMessageOptions, ReplyTarget } from '../core/types'
+import { logWarn } from '../core/logger'
+import { connectionStore } from '../stores/connectionStore'
+import type { Room, RoomMessage, ChatStateNotification, FileAttachment, HistoryQueryState, RoomFeatures, SendMessageOptions, ReplyTarget, QuotedMessage } from '../core/types'
 import { createFetchOlderHistory, createContinueCatchUp, pickOldestArchiveId } from './shared'
 import { getGapList } from '../stores/shared/mamGap'
 import { usePolls } from './usePolls'
@@ -22,7 +24,7 @@ const EMPTY_TYPING_ARRAY: string[] = []
 
 /** {@link SendMessageOptions} with the room reply rule applied. */
 type RoomSendMessageOptions = Omit<SendMessageOptions, 'replyTo'> & {
-  replyTo?: ReplyTarget & { to: string }
+  replyTo?: ReplyTarget & ({ message: QuotedMessage } | { to: string })
 }
 
 /**
@@ -58,6 +60,7 @@ export function useRoomActive() {
   const { moderateMessage, setAffiliation, setRole } = useRoomModeration()
   const {
     setRoomNotifyAll,
+    setRoomNotifyLevel,
     submitRoomConfig,
     setSubject,
     destroyRoom,
@@ -399,11 +402,18 @@ export function useRoomActive() {
   }, [])
 
   // Sliding window: reset the resident window to the newest slice (jump-to-latest affordance).
-  const recenterToLatest = useCallback(() => {
+  // Without a readable cache, the newest messages are only in the archive.
+  const recenterToLatest = useCallback(async () => {
     const id = roomStore.getState().activeRoomJid
-    if (!id) return Promise.resolve()
-    return roomStore.getState().recenterToLatest(id)
-  }, [])
+    if (!id) return
+    const fromCache = await roomStore.getState().recenterToLatest(id)
+    if (fromCache || connectionStore.getState().status !== 'online') return
+    try {
+      await client.messages.queryRoomMAM({ roomJid: id })
+    } catch (error) {
+      logWarn(`Room: fetching the latest messages without a cache failed: ${String(error)}`)
+    }
+  }, [client])
 
   // --- Return ---
 
@@ -429,6 +439,7 @@ export function useRoomActive() {
       sendChatState,
       sendWhisperChatState,
       setRoomNotifyAll,
+      setRoomNotifyLevel,
       sendEasterEgg,
       clearAnimation,
       clearTargetMessageId,
@@ -472,6 +483,7 @@ export function useRoomActive() {
       sendChatState,
       sendWhisperChatState,
       setRoomNotifyAll,
+      setRoomNotifyLevel,
       sendEasterEgg,
       clearAnimation,
       clearTargetMessageId,
@@ -515,6 +527,8 @@ export function useRoomActive() {
       readPointerRow: activeReadPointerRow,
       windowAtLiveEdge: activeWindowAtLiveEdge,
 
+      // Peer positions have row-local subscriptions, not message-list state.
+      peerReadMarkers: client.roomReadMarkers,
       // Actions (spread memoized actions)
       ...actions,
     }),
@@ -533,6 +547,7 @@ export function useRoomActive() {
       activeReadPointerRow,
       activeWindowAtLiveEdge,
       actions,
+      client.roomReadMarkers,
     ]
   )
 }

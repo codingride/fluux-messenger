@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Tiek rādīti {{shown}} no {{total}}. Rakstiet vairāk, lai sašaurinātu meklēšanu",
         "cancel": "Atcelt",
         "save": "Saglabāt",
         "saving": "Saglabā...",
@@ -22,6 +23,29 @@
         "dismiss": "Noraidīt"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Ievadiet no servera administratora saņemto SHA-256 pirkstu nospiedumu, nevis šeit redzamo.",
+            "administratorFingerprint": "No servera administratora saņemtais pirkstu nospiedums",
+            "review": "Pārskatīt sertifikātu",
+            "intro": "Fluux nevarēja pārbaudīt, kas izsniedzis šo sertifikātu. Ja servera administrators sniedza Jums tā SHA-256 pirkstu nospiedumu, varat to pārbaudīt zemāk. Parole tiek nosūtīta tikai pēc tam, kad esat uzticējies sertifikātam un savienojums ir pārbaudīts.",
+            "account": "Konts",
+            "domain": "Serveris",
+            "address": "Adrese",
+            "validity": "Derīgs no {{from}} līdz {{to}}",
+            "fingerprint": "SHA-256 pirkstu nospiedums",
+            "paste": "Pirkstu nospiedums no servera administratora (neobligāti)",
+            "risk": "Ja atstāsiet tukšu, uzticēsieties parādītajam sertifikātam, to nepārbaudot. Ikviens, kas spēj pārtvert šo savienojumu, varētu uzrādīt citu sertifikātu.",
+            "mismatch": "Pirkstu nospiedums nesakrīt.",
+            "trust": "Uzticēties un mēģināt vēlreiz",
+            "cancel": "Atcelt",
+            "changedTitle": "Sertifikāts mainījies",
+            "trusted": "Sertifikāts, kam uzticējāties",
+            "sent": "Sertifikāts, ko nosūtīja serveris",
+            "forget": "Aizmirst sertifikātu",
+            "forgotten": "Sertifikāts aizmirsts. Nākamajā pieteikšanās reizē tiks izmantotas ierastās sertifikātu pārbaudes.",
+            "notReviewable": "Šī sertifikāta derīguma termiņš ir beidzies vai tas izsniegts citam nosaukumam, tāpēc tam nevar uzticēties.",
+            "failed": "Šo darbību neizdevās pabeigt: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Savienojieties ar savu XMPP serveri",
         "jidLabel": "JID (Jabber ID)",
@@ -58,7 +82,8 @@
                 "expired": "Servera sertifikāts ir beidzies. Sazinieties ar servera administratoru. Ja adrese ir nepareiza, rediģējiet servera lauku zemāk.",
                 "nameMismatch": "Servera sertifikāts ir izsniegts citam resursdatora nosaukumam. Pārbaudiet servera adresi zemāk vai sazinieties ar servera administratoru.",
                 "untrusted": "Servera sertifikāts ir pašparakstīts vai izsniegts no nezināmas iestādes, tāpēc tam nevar uzticēties. Pārbaudiet servera adresi vai sazinieties ar servera administratoru.",
-                "generic": "Neizdevās pārbaudīt servera drošības sertifikātu. Pārbaudiet servera adresi zemāk vai sazinieties ar servera administratoru."
+                "generic": "Neizdevās pārbaudīt servera drošības sertifikātu. Pārbaudiet servera adresi zemāk vai sazinieties ar servera administratoru.",
+                "changed": "Serveris nosūtīja citu sertifikātu nekā to, kam uzticējāties šim kontam, tāpēc pieteikšanās tika apturēta. Pirms uzticaties jaunajam, vērsieties pie servera administratora."
             }
         },
         "advancedMode": "Papildu režīms"
@@ -77,7 +102,8 @@
         "viewProfile": "Skatīt profilu",
         "resizeHint": "Velciet, lai mainītu izmēru, dubultklikšķis, lai atiestatītu",
         "dismiss": "Noraidīt",
-        "search": "Meklēt"
+        "search": "Meklēt",
+        "saved": "Saglabātie"
     },
     "newMessage": {
         "title": "Jauna ziņa",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Kas notiek?",
         "active": "Aktīvs",
         "activeNow": "Tagad aktīvs",
-        "idle": "Neaktīvs",
+        "idleMinutes": "Neaktīvs {{count}} min",
+        "idleHours": "Neaktīvs {{count}} st",
+        "idleDays": "Neaktīvs {{count}} d",
         "lastSeen": "Pēdējo reizi redzēts {{time}}",
         "justNow": "tikko",
         "minutesAgo": "pirms {{count}} min",
@@ -132,6 +160,7 @@
         "deleteConfirmMessage": "Ziņojumu vēsture tiks neatgriezeniski dzēsta.",
         "draft": "Melnraksts",
         "messageRequestPreview": "Ziņojuma pieprasījums",
+        "messageRequestCapNotice": "Tiek rādīti {{limit}} jaunākie ziņojumi. Pārējie pāriet tērzēšanā, kad pieņemat.",
         "messageRequestsHeading": "Ziņojumu pieprasījumi"
     },
     "contacts": {
@@ -143,6 +172,7 @@
         "rename": "Pārdēvēt",
         "removeContact": "Noņemt kontaktu",
         "removeFromRoster": "Noņemt no maniem kontaktiem",
+        "removeFromSelection": "Noņemt {{name}} no atlases",
         "addContact": "Pievienot kontaktu",
         "renameContact": "Pārdēvēt kontaktu",
         "displayName": "Attēlojamais vārds",
@@ -161,6 +191,7 @@
         "contact": "Kontakts",
         "startConversation": "Sākt sarunu",
         "addToContacts": "Pievienot kontaktiem",
+        "copyAddress": "Kopēt adresi",
         "connectedDevices": "Pievienotās ierīces",
         "about": "Par",
         "groups": "Grupas",
@@ -173,7 +204,7 @@
         "manage": "Pārvaldīt",
         "searchContacts": "Meklēt kontaktus...",
         "addMoreContacts": "Pievienot vairāk kontaktus...",
-        "keyboardHint": "Tab/↑↓ lai navigētu, Enter lai izvēlētos",
+        "keyboardHint": "Tab/↑↓ lai navigētu, Enter lai izvēlētos, Esc lai aizvērtu",
         "noContactsFound": "Kontakti nav atrasti",
         "pressEnterToAdd": "Nospiediet Enter, lai pievienotu",
         "blockUser": "Bloķēt lietotāju",
@@ -202,7 +233,38 @@
             "glanceEncrypted": "Šifrēts, nepārbaudīts",
             "glanceNotEncrypted": "Nešifrēts",
             "glanceDisabled": "Šifrēšana izslēgta",
-            "glanceLocked": "Šifrēts, bloķēts"
+            "glanceLocked": "Šifrēts, bloķēts",
+            "methodInUse": "Lieto",
+            "receivesMessages": "Saņem jūsu ziņas",
+            "receivesNoMessages": "Nesaņem jūsu ziņas",
+            "wouldReceiveMessages": "Saņemtu ar šo metodi",
+            "listErrorTitle": "Neizdevās ielādēt atslēgas",
+            "listErrorDescription": "Neizdevās nolasīt šīs kontaktpersonas atslēgas. Mēģiniet vēlreiz.",
+            "tryAgain": "Mēģināt vēlreiz",
+            "needsDecisionTitle": "Gaida jūsu lēmumu",
+            "needsDecisionDescription": "Ziņas šai kontaktpersonai nevar šifrēt, kamēr neesat izlēmis par atslēgu.",
+            "trustPendingTitle": "Gaida jūsu iepriekšējos uzticēšanās lēmumus",
+            "trustPendingDescription": "Ziņas šai kontaktpersonai nevar šifrēt, līdz šī ierīce saņem jūsu uzticēšanās lēmumus no iepriekšējās versijas vai no jūsu citām ierīcēm. Mēģinājums tiek automātiski atkārtots.",
+            "distrustedTitle": "Nav uzticamu atslēgu",
+            "distrustedDescription": "Šai kontaktpersonai nevar sūtīt ziņas, kamēr neuzticaties kādai no tās atslēgām.",
+            "receivesWhenUnlocked": "Saņems jūsu ziņas pēc atslēgšanas",
+            "keyTrust": {
+                "verified": "Apstiprināta",
+                "introduced": "Iepazīstināta",
+                "tofu": "Uzticama, neapstiprināta",
+                "unknown": "Gaida jūsu lēmumu",
+                "untrusted": "Neuzticama"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "gaida jūsu lēmumu",
+                "distrusted": "jūs tai neuzticaties",
+                "no-key": "kontaktpersona to vairs nepublicē",
+                "invalid-key": "nederīgs sertifikāts",
+                "over-limit": "pārāk daudz ierīču, šī tiek izlaista",
+                "trust-pending": "gaida jūsu uzticēšanās lēmumus no iepriekšējās versijas vai no jūsu citām ierīcēm"
+            },
+            "trustButton": "Uzticēties šai atslēgai",
+            "distrustButton": "Neuzticēties šai atslēgai"
         },
         "actionsMenu": "Vairāk darbību",
         "requestsHeading": "Pieprasījumi"
@@ -248,6 +310,7 @@
         "nicknamePlaceholder": "Jūsu attēlojamais vārds istabā",
         "pleaseEnterNickname": "Lūdzu, ievadiet segvārdu",
         "failedToSaveBookmark": "Neizdevās saglabāt grāmatzīmi",
+        "failedToRemoveBookmark": "Neizdevās noņemt grāmatzīmi",
         "autoJoinLabel": "Automātiska pievienošanās",
         "autoJoinDescription": "Automātiski pievienoties šai istabai savienojuma laikā",
         "joinRoomTitle": "Pievienoties istabai",
@@ -283,6 +346,7 @@
         "allMessages": "Visi ziņojumi",
         "thisSessionOnly": "Tikai šī sesija",
         "alwaysSavedToBookmark": "Vienmēr (saglabāts grāmatzīmē)",
+        "notificationsOff": "Izslēgts",
         "showMembers": "Rādīt dalībniekus",
         "hideMembers": "Slēpt dalībniekus",
         "members": "Dalībnieki",
@@ -386,6 +450,7 @@
         "invitingTo": "Uzaicināt kontaktus uz {{room}}",
         "selectContacts": "Izvēlieties kontaktus",
         "searchContactsToInvite": "Meklēt kontaktus uzaicināšanai...",
+        "alreadyInRoom": "Jau istabā",
         "inviteReason": "Iemesls (neobligāts)",
         "inviteReasonPlaceholder": "Kāpēc jūs viņus uzaicināt?",
         "inviteError": "Neizdevās nosūtīt uzaicinājumus",
@@ -414,6 +479,95 @@
         "destroyRoomConfirm": "Tas neatgriezeniski iznīcinās istabu un noņems visus dalībniekus. Šo darbību nevar atsaukt.",
         "destroyRoomError": "Neizdevās iznīcināt istabu.",
         "dangerZone": "Bīstamā zona",
+        "settings": {
+            "sectionsLabel": "Istabas iestatījumu sadaļas",
+            "unsaved": "Nesaglabātas izmaiņas",
+            "footer": "Istabas iestatījumi pēc saglabāšanas attiecas uz visiem. Paziņojumi attiecas tikai uz jums un stājas spēkā uzreiz.",
+            "currentTopic": "Pašreizējā tēma",
+            "noTopic": "Tēma nav iestatīta",
+            "topicHint": "Tiek rādīta galvenē zem istabas nosaukuma. Mainot to, istabā tiek publicēts paziņojums.",
+            "membersDesc": "Piešķiriet vai atņemiet dalību, ieceliet administratorus un bloķējiet adreses.",
+            "bulkModerationDesc": "Noņemiet daudz ziņojumu vienlaikus.",
+            "destroyTitle": "Iznīcināt šo istabu",
+            "sections": {
+                "general": {
+                    "label": "Vispārīgi",
+                    "description": "Visiem redzamais nosaukums, apraksts un tēma."
+                },
+                "notifications": {
+                    "label": "Paziņojumi",
+                    "description": "Attiecas tikai uz jums un stājas spēkā uzreiz."
+                },
+                "access": {
+                    "label": "Piekļuve un privātums",
+                    "description": "Kas var atrast istabu un pievienoties tai, un ko viņi var redzēt."
+                },
+                "permissions": {
+                    "label": "Atļaujas",
+                    "description": "Ko istabas lietotāji drīkst darīt."
+                },
+                "moderation": {
+                    "label": "Moderēšana",
+                    "description": "Balss tiesības, apmeklētāji un istabas pārvaldītāji."
+                },
+                "advanced": {
+                    "label": "Vēsture un papildu",
+                    "description": "Arhivēšana un servera specifiskās opcijas."
+                },
+                "danger": {
+                    "label": "Bīstamā zona",
+                    "description": "Neatgriezeniskas darbības."
+                }
+            },
+            "groups": {
+                "identity": "Identitāte",
+                "notifyMe": "Paziņot man par",
+                "visibility": "Redzamība",
+                "joining": "Pievienošanās",
+                "participantsCan": "Lietotāji var",
+                "privateMessages": "Privātās ziņas",
+                "memberList": "Dalībnieku saraksts",
+                "voice": "Balss tiesības",
+                "visitors": "Apmeklētāji",
+                "people": "Cilvēki",
+                "history": "Vēsture",
+                "features": "Funkcijas",
+                "other": "Citas servera opcijas"
+            },
+            "fields": {
+                "roomName": "Istabas nosaukums",
+                "roomDesc": "Apraksts",
+                "lang": "Valoda",
+                "publicRoom": "Rādīt publiskajā katalogā",
+                "persistentRoom": "Saglabāt istabu, kad tā ir tukša",
+                "publicList": "Ikviens var redzēt, kas ir istabā",
+                "whois": "Īstās adreses redz",
+                "membersOnly": "Tikai dalībniekiem",
+                "passwordProtected": "Pieprasīt paroli",
+                "roomSecret": "Parole",
+                "captchaProtected": "Pieprasīt CAPTCHA",
+                "captchaWhitelist": "Izlaist CAPTCHA šīm adresēm",
+                "maxUsers": "Maksimālais lietotāju skaits",
+                "allowSubscription": "Atļaut abonēt bez pievienošanās",
+                "changeSubject": "Mainīt tēmu",
+                "allowInvites": "Uzaicināt citus",
+                "allowQueryUsers": "Skatīt informāciju par citiem lietotājiem",
+                "allowPm": "Kas var sūtīt privātās ziņas",
+                "allowPmFromVisitors": "Apmeklētāji var rakstīt",
+                "getMemberList": "Kas var saņemt dalībnieku sarakstu",
+                "presenceBroadcast": "Paziņot, kad pievienojas vai aiziet",
+                "moderatedRoom": "Moderēta istaba",
+                "membersByDefault": "Jaunie lietotāji saņem balss tiesības",
+                "allowVoiceRequests": "Apmeklētāji var pieprasīt balss tiesības",
+                "voiceRequestMinInterval": "Sekundes starp balss tiesību pieprasījumiem",
+                "allowVisitorStatus": "Apmeklētāji var iestatīt statusa ziņu",
+                "allowVisitorNickChange": "Apmeklētāji var mainīt segvārdu",
+                "mam": "Arhivēt ziņas (MAM)",
+                "enableLogging": "Publisks žurnāls",
+                "enableHats": "Nozīmītes (lomu emblēmas)",
+                "pubsub": "Saistītais PubSub mezgls"
+            }
+        },
         "createRoom": "Izveidot istabu",
         "roomName": "Istabas nosaukums",
         "roomNamePlaceholder": "piem., Komandas čats",
@@ -516,6 +670,26 @@
         "reply": "Atbildēt",
         "copyMessage": "Kopēt tekstu",
         "replyQuoteHiddenEncrypted": "Citāts paslēpts: oriģināls bija šifrēts",
+        "forwardMessageLink": "Pārsūtīt ziņu",
+        "forwardLinkOnly": "Nosūta jūsu komentāru, ziņas citētu kopiju un saiti uz oriģinālu. Visi galamērķī var izlasīt citātu.",
+        "forwardQuotedCopy": "Pārsūtītas ziņas citēta kopija",
+        "forwardedCopyUnknownAuthor": "nezināms sūtītājs",
+        "forwardedFromLabel": "Pārsūtīts no",
+        "forwardedCopyDirectChat": "Tiešā saruna",
+        "forwardedCopyOpen": "Atvērt oriģinālo ziņu",
+        "forwardedCopyUnknownSource": "nezināma istaba",
+        "forwardedCopyDiffers": "Pārsūtītā kopija atšķiras no oriģinālās ziņas",
+        "forwardedCopyClaimed": "Kopija, kas nosūtīta kopā ar pārsūtījumu:",
+        "forwardedOriginNotFound": "Oriģinālās ziņas nav jūsu vēsturē",
+        "forwardQuoteOnly": "Nosūta jūsu komentāru un ziņas citētu kopiju. Visi galamērķī var izlasīt citātu.",
+        "forwardEncryptedOnly": "Šī ziņa ir no šifrētas sarunas, tāpēc to var pārsūtīt tikai uz šifrētu sarunu.",
+        "forwardDestination": "Saruna vai istaba",
+        "forwardChoose": "Izvēlieties sarunu vai istabu",
+        "forwardUnavailable": "Galamērķis nav pieejams",
+        "forwardComment": "Komentārs (neobligāts)",
+        "forwardSend": "Sūtīt",
+        "forwardSending": "Sūta…",
+        "forwardFailed": "Neizdevās nosūtīt ziņu. Jūsu izvēle un komentārs ir saglabāti.",
         "forwardMessage": "Pārsūtīt ziņojumu (drīzumā)",
         "moreReactions": "Vairāk reakciju",
         "reactions": "Reakcijas",
@@ -539,14 +713,18 @@
         "scrollToBottom": "Ritināt uz leju",
         "edited": "(rediģēts)",
         "originalMessage": "Oriģināls: {{body}}",
+        "originalMessageNotFound": "Sākotnējais ziņojums nav atrasts",
         "messageWasEdited": "Ziņojums tika rediģēts",
         "audioFile": "Audio fails",
         "audio": "Audio ieraksts",
         "file": "Fails",
+        "fileTypeText": "Teksta fails",
         "loadingPreview": "Ielādē priekšskatījumu...",
         "previewUnavailable": "Priekšskatījums nav pieejams",
         "truncated": "saīsināts",
         "messageDeleted": "Ziņojums dzēsts",
+        "joinRoomToSeeMessage": "Pievienojieties istabai, lai redzētu ziņojumu",
+        "linkedMessagePreview": "Atvērt ziņojumu istabā",
         "messageModerated": "Ziņojumu noņēma {{moderator}}",
         "deleteMessage": "Dzēst ziņojumu",
         "deleteMessageConfirm": "Šis ziņojums tiks dzēsts. Šo darbību nevar atsaukt.",
@@ -561,6 +739,22 @@
         "copyMessageLink": "Kopēt saiti uz ziņojumu",
         "linkedMessageUnavailable": "Šis ziņojums vairs nav pieejams",
         "linkedMessageLoadFailed": "Neizdevās ielādēt šo ziņojumu",
+        "jumpToDate": {
+            "title": "Pāriet uz datumu",
+            "date": "Datums",
+            "go": "Iet",
+            "searching": "Meklē...",
+            "today": "Šodien",
+            "weekAgo": "Pirms nedēļas",
+            "monthAgo": "Pirms mēneša",
+            "yearAgo": "Pirms gada",
+            "none": "Nav ziņu {{date}} vai vēlāk",
+            "failed": "Neizdevās sasniegt ziņu arhīvu. Mēģiniet vēlreiz, kad būsiet tiešsaistē.",
+            "showingLater": "Nav ziņu {{date}}. Tiek rādīts {{shown}}.",
+            "invalid": "Izvēlieties dienu, kas nav nākotnē.",
+            "fromPill": "{{date}}. Pāriet uz datumu",
+            "showingLatest": "Nav ziņu {{date}} vai vēlāk. Tiek rādīta jaunākā ziņa."
+        },
         "copyLinkChoose": "Kuru saiti kopēt?",
         "openInBrowser": "Atvērt pārlūkā",
         "saveImage": "Saglabāt attēlu",
@@ -590,19 +784,34 @@
             "verifiedTooltip": "Pārbaudīta OpenPGP atslēga",
             "tofuNewTooltip": "Jauns kontakts. Pārbaudiet pirkstu nospiedumu pilnai uzticībai",
             "unverifiedKeysetTooltip": "Šim kontaktam ir jauna atslēga, kas nav pārbaudīta.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Šifrēšana apturēta",
+            "blockedTooltip": "Sarunbiedra atslēga ir mainījusies. Atrisiniet to, lai atsāktu šifrēšanu",
             "sendBlockedEncryptionRequired": "Ziņojums nav nosūtīts. Šai sarunai ir nepieciešama šifrēšana, taču pašlaik tā nav pieejama.",
             "sendBlockedKeyChanged": "Ziņojums nav nosūtīts. Šī kontakta šifrēšanas atslēga mainījās. Pirms sūtīšanas pārskatiet atslēgas izmaiņas.",
             "sendBlockedKeyLocked": "Ziņojums nav nosūtīts. Atbloķējiet savu šifrēšanas atslēgu, lai nosūtītu šo ziņojumu.",
             "sendBlockedKeyConflict": "Ziņojums nav nosūtīts. Pirms sūtīšanas atrisiniet savas šifrēšanas atslēgas konfliktu.",
             "sendBlockedGeneric": "Ziņojums nav nosūtīts. Šifrēšana neizdevās.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Ziņojums nav nosūtīts. Jūs neuzticaties nevienai šī kontakta atslēgai. Pirms sūtīšanas uzticieties vienai no tām.",
+            "sendBlockedTrustPending": "Ziņojums nav nosūtīts. Šī kontakta atslēgas gaida jūsu uzticēšanās lēmumus no iepriekšējās versijas vai no jūsu citām ierīcēm. Mēģiniet vēlreiz pēc brīža.",
+            "heldKeys": {
+                "partial": "{{name}} pievienoja jaunu atslēgu pēc tam, kad jūs verificējāt šo kontaktu. Tā nesaņem ziņas, līdz jūs tai uzticaties vai to verificējat.",
+                "all": "{{name}} pievienoja jaunu atslēgu pēc tam, kad jūs verificējāt šo kontaktu. Tā nesaņem ziņas, līdz jūs tai uzticaties vai to verificējat. Līdz tam jūs nevarat sūtīt ziņas.",
+                "distrusted": "Jūs neuzticaties nevienai {{name}} atslēgai. Jūs nevarat sūtīt ziņas, līdz uzticaties vienai no tām.",
+                "pendingPartial": "Dažas {{name}} atslēgas nesaņem ziņas, līdz šī ierīce saņem jūsu uzticēšanās lēmumus no iepriekšējās versijas vai no jūsu citām ierīcēm. Mēģinājums tiek automātiski atkārtots.",
+                "pendingAll": "{{name}} atslēgas nesaņem ziņas, līdz šī ierīce saņem jūsu uzticēšanās lēmumus no iepriekšējās versijas vai no jūsu citām ierīcēm. Līdz tam jūs nevarat sūtīt ziņas. Mēģinājums tiek automātiski atkārtots.",
+                "review": "Pārskatīt atslēgas"
+            },
+            "plaintextForced": "Šifrēšana izslēgta",
+            "plaintextForcedTooltip": "Jūs izslēdzāt šifrēšanu šai sarunai, tāpēc ziņojumi tiek sūtīti atklātā tekstā",
             "keyLocked": "Šifrēšana ir bloķēta",
             "keyLockedTooltip": "Šifrēšana ir bloķēta. Noklikšķiniet, lai atbloķētu",
             "encryptedClickToUnlock": "Šifrēts ziņojums. Noklikšķiniet, lai atbloķētu",
             "encryptedCouldNotDecrypt": "Šo ziņojumu nevarēja atšifrēt",
+            "previewDecrypting": "Atšifrē…",
+            "previewWaiting": "Šifrēts ziņojums · gaida",
+            "previewLocked": "Šifrēts ziņojums · bloķēts",
+            "previewDisabled": "Šifrēts ziņojums · atspējots",
+            "previewVerification": "Šifrēts ziņojums · gaida verifikāciju",
             "encryptedDecrypting": "Šifrēta ziņa, atšifrēšana...",
             "encryptedDisabled": "Šifrēšana ir izslēgta. Ieslēdziet to iestatījumos",
             "unsupportedMethodTooltip": "Šifrēts ar {{method}}, šī metode šajā ierīcē vēl netiek atbalstīta",
@@ -616,8 +825,8 @@
                 "fingerprint_mismatch": "Pirkstu nospiedums neatbilst norādītajai vērtībai",
                 "uid_mismatch": "Sertifikāta identitāte neatbilst sarunu biedra adresei"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Izslēgt šifrēšanu šai sarunai",
+            "enableEncryption": "Atkārtoti ieslēgt šifrēšanu",
             "tooltip": {
                 "header": "Šifrēts",
                 "protocol": {
@@ -659,22 +868,15 @@
             "confirmSuccess": "Pirkstu nospiedums pārbaudīts",
             "revokeAction": "Noņemt verifikāciju"
         },
-        "keyChangeBanner": {
-            "title": "{{name}} šifrēšanas atslēga ir mainījusies",
-            "body": "Šķiet, ka šis kontakts ir nomainījis savu šifrēšanas atslēgu. Varat verificēt jauno pirkstu nospiedumu, lai atjaunotu pilnīgu uzticību, vai pieņemt to bez verificēšanas, lai turpinātu ar pamata uzticību.",
-            "reVerify": "Pārbaudīt vēlreiz",
-            "encryptionBlocked": "Šifrēšana ir apturēta šai sarunai, līdz atrisināsiet izmaiņu.",
-            "acceptWithoutVerifying": "Pieņemt bez verificēšanas",
-            "acceptedWithoutVerifying": "Jaunā atslēga pieņemta. Partneris nav verificēts",
-            "acceptFailed": "Neizdevās pieņemt jauno atslēgu. Mēģiniet vēlreiz"
-        },
         "offlinePlaceholder": "Bezsaistē. Varēsi sūtīt, tiklīdz savienojums atjaunosies.",
         "loadImage": "Ielādēt attēlu",
         "loadVideo": "Ielādēt videoklipu",
         "loadAudio": "Ielādēt audio",
         "loadFilePreview": "Ielādēt priekšskatījumu",
         "showLinkImage": "Rādīt attēlu",
-        "emojiSuggestions": "Emoji ieteikumi"
+        "emojiSuggestions": "Emoji ieteikumi",
+        "saveMessage": "Saglabāt ziņojumu",
+        "removeFromSaved": "Noņemt no saglabātajiem"
     },
     "dates": {
         "today": "Šodien",
@@ -695,6 +897,9 @@
     "oxNotificationPreviewNeedsPassword": "Ievadiet paroli, lai paziņojumu paplašinājums varētu ielādēt šifrētas ziņas.",
     "oxNotificationPreviewKeyUnavailable": "Jūsu OpenPGP atslēgu nevar izmantot priekšskatījumiem. Pārliecinieties, ka OpenPGP ir atbloķēts un atslēgai ir šifrēšanas apakšatslēga, kuras derīgums nav beidzies.",
     "oxNotificationPreviewServerUnreachable": "Neizdevās sazināties ar serveri, lai iestatītu priekšskatījumus. Pārbaudiet savienojumu un mēģiniet vēlreiz.",
+    "oxNotificationPreviewPolicyRefused": "Jūsu serveris nevarēja nodrošināt izvēlēto minimālo savienojuma līmeni, tāpēc priekšskatījumi netika iestatīti. Paziņojumi paliek vispārīgi.",
+    "oxNotificationPreviewPolicyUnsupported": "Šī ierīce nevar nodrošināt jūsu minimālo savienojuma līmeni, tāpēc priekšskatījumi netika iestatīti. Paziņojumi paliek vispārīgi.",
+    "oxNotificationPreviewCertificateUntrusted": "Servera sertifikāts tika noraidīts, tāpēc priekšskatījumi netika iestatīti. Paziņojumi paliek vispārīgi.",
     "oxNotificationPreviewPasswordRefused": "Serveris noraidīja šo paroli.",
     "oxNotificationPreviewPasswordSubmit": "Ieslēgt priekšskatījumus",
         "title": "Iestatījumi",
@@ -711,6 +916,20 @@
             "privacy": "Privātums",
             "mcp": "Claude integrācija",
             "advanced": "Papildu"
+        },
+        "categoryDescriptions": {
+            "profile": "Jūsu profils, konts un pievienotās ierīces.",
+            "appearance": "Motīvs, režīms, attēlojuma blīvums un akcenta krāsa.",
+            "accessibility": "Teksta izmērs, lasīšanas platums, kustība un caurspīdīgums.",
+            "language": "Saskarnes valoda un reģionālie formāti.",
+            "notifications": "Izvēlieties, kā un kad Fluux jūs brīdina.",
+            "encryption": "Jūsu sarunu pilnīgas šifrēšanas atslēgas.",
+            "privacy": "Ziņojumu arhivēšana serverī un automātiska multivides lejupielāde.",
+            "blocked": "Cilvēki, kuri nevar jums rakstīt vai redzēt jūsu statusu.",
+            "storage": "Šīs ierīces kešatmiņā saglabātā multivide un tās aizņemtā vieta.",
+            "updates": "Uzturiet Fluux atjauninātu.",
+            "mcp": "Lokālā Claude tilta iestatījumi.",
+            "advanced": "Izstrādātāju rīki un diagnostika."
         },
         "groups": {
             "general": "Vispārīgi",
@@ -803,6 +1022,17 @@
         "notificationStatus": "Darbvirsmas paziņojumi",
         "notificationStatusWeb": "Paziņojumi",
         "notificationEnabled": "Iespējoti. Jūs saņemsiet paziņojumus",
+        "notificationDeniedMac": "Paziņojumi macOS ir bloķēti. Atļaujiet tos sistēmas iestatījumos.",
+        "notificationUnknownMac": "Neizdevās nolasīt macOS paziņojumu atļauju. Atgriezieties šajā lapā, lai pārbaudītu vēlreiz.",
+        "notificationUnsupportedMac": "Paziņojumu atļauja šajā vidē netiek atbalstīta.",
+        "badgesEnabled": "Lietotnes ikonas nozīmītes ir iespējotas",
+        "badgesDisabledMac": "Lietotnes ikonas nozīmītes macOS ir atspējotas. Iespējojiet tās sistēmas iestatījumos.",
+        "badgesUnsupported": "Lietotnes ikonas nozīmītes netiek atbalstītas.",
+        "badgesUnknown": "Lietotnes ikonas nozīmīšu atļauja nav zināma.",
+        "alertsEnabledMac": "Brīdinājumi macOS ir iespējoti",
+        "alertsDisabledMac": "Brīdinājumi macOS ir atspējoti",
+        "alertsUnsupported": "Brīdinājumi netiek atbalstīti",
+        "alertsUnknown": "macOS brīdinājumu iestatījumi nav zināmi",
         "notificationDenied": "Atspējoti. Iespējojiet sistēmas iestatījumos",
         "notificationDefault": "Nav konfigurēts. Noklikšķiniet, lai iespējotu",
         "notificationUnavailable": "Nav pieejams šajā pārlūkprogrammā",
@@ -868,10 +1098,55 @@
             "indexRebuilt": "{{count}} ziņojumi indeksēti",
             "logs": "Žurnāli",
             "logsDescription": "Atvērt mapi ar Fluux diagnostikas žurnāliem.",
-            "openLogs": "Atvērt žurnālu mapi"
+            "openLogs": "Atvērt žurnālu mapi",
+            "saveDiagnostics": "Saglabāt diagnostiku…",
+            "saveDiagnosticsDescription": "Saglabā vienu teksta failu ar sistēmas datiem un žurnāla pēdējām 7 dienām. Tērzēšanas adreses tiek aizstātas, un nekas netiek augšupielādēts. Istabu nosaukumi un segvārdi var saglabāties. Pirms kopīgošanas pārskatiet to.",
+            "diagnosticsSaved": "Diagnostika saglabāta",
+            "diagnosticsSaveFailed": "Neizdevās saglabāt diagnostiku"
         },
         "encryption": {
-            "experimental": "Eksperimentāls",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Katra tērzēšana izmanto vienu šifrēšanas metodi. Ja pieejamas abas, OMEMO tiek dota priekšroka salīdzinājumā ar OpenPGP, ja vien tērzēšana nav iestatīta uz konkrētu metodi.",
+                "stateOff": "Izslēgts",
+                "stateOn": "Ieslēgts",
+                "stateLocked": "Bloķēts",
+                "stateOnBackedUp": "Ieslēgts, dublēts",
+                "stateOnNoBackup": "Ieslēgts, vēl nav rezerves kopijas",
+                "stateOnBackupUnconfirmed": "Ieslēgts, rezerves kopija nav apstiprināta",
+                "stateOnBackupChanged": "Ieslēgts, rezerves kopija mainīta",
+                "stateOnBackupOutOfDate": "Ieslēgts, rezerves kopija novecojusi",
+                "stateWaiting": "Ieslēgts, gaida savienojumu",
+                "stateNeedsAttention": "Nepieciešama uzmanība",
+                "omemoNotUsed": "Vēl netiek izmantots",
+                "omemoNotUsedDevices": "Vēl netiek izmantots · ierīces jūsu kontā: {{devices}}",
+                "omemoDescription": "Skatiet un noņemiet OMEMO ierīces, kas reģistrētas jūsu kontā."
+            },
+            "omemoDevices": {
+                "title": "Jūsu OMEMO ierīces",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP galapunkta šifrēšana",
             "openpgpDescription": "Publicējiet publisko atslēgu savā serverī un šifrējiet 1:1 ziņas kontaktiem, kuriem arī ir atslēga.",
             "statusLabel": "Statuss",
@@ -911,6 +1186,11 @@
             "backupLabel": "Atslēgas rezerves kopija",
             "backupDescription": "Publicējiet šifrētu atslēgas kopiju savā XMPP serverī. Aizsargāta ar paroles frāzi, kuru zināt tikai jūs, un lasāma tikai jūsu kontam (access_model: whitelist). Ļauj lasīt šifrēto vēsturi jaunā ierīcē pēc pieteikšanās un paroles frāzes ievadīšanas.",
             "backupAction": "Saglabāt serverī",
+            "backupCheckAction": "Pārbaudīt ar kodu",
+            "backupCheckDialogTitle": "Pārbaudīt servera rezerves kopiju",
+            "backupCheckDialogBody": "Ievadiet rezerves kopijas kodu. Kopija tiek atvērta tikai pārbaudei: nekas netiek atjaunots, aizstāts vai publicēts.",
+            "backupCheckConfirm": "Pārbaudīt",
+            "backupCheckSuccess": "Rezerves kopija apstiprināta",
             "backupDialogTitle": "Saglabāt jūsu OpenPGP atslēgu",
             "backupDialogBody": "Lai aizsargātu jūsu atslēgu, ir ģenerēta paroles frāze. Pierakstiet to vai saglabājiet paroļu pārvaldniekā. Tā jums būs vajadzīga, lai atjaunotu atslēgu citā ierīcē.",
             "backupDialogWarning": "Ja zaudēsit šo paroles frāzi, rezerves kopiju nevarēs atjaunot, un jūsu šifrētā vēsture kļūs nelasāma jebkurā jaunā ierīcē. Saglabājiet to tagad.",
@@ -932,6 +1212,8 @@
             "backupStatusInSync": "Šī atslēga ir saglabāta serverī.",
             "backupStatusMismatch": "Serverī ir rezerves kopija, bet tā neatbilst šīs ierīces atslēgai.",
             "backupStatusUnconfirmed": "Šajā serverī ir rezerves kopija, taču nav apstiprināts, ka tā satur šo atslēgu.",
+            "backupStatusChanged": "Rezerves kopija ir mainīta. Ievadiet tās kodu, lai to apstiprinātu.",
+            "backupStatusOutOfDate": "Rezerves kopija ir novecojusi. Tajā trūkst daļas šīs atslēgas. Izveidojiet jaunu rezerves kopiju, lai to atjauninātu.",
             "backupStatusUnknown": "Neizdevās pārbaudīt, vai šajā serverī ir rezerves kopija.",
             "backupStatusRetry": "Pārbaudīt vēlreiz",
             "statusRecoveryNeeded": "Vietējo atslēgu neizdevās atbloķēt. Atjaunojiet rezerves kopiju, lai atgūtu šī konta šifrēšanas identitāti.",
@@ -999,7 +1281,7 @@
             "rotatePluginUnavailable": "OpenPGP modulis nav pieejams",
             "trustStateCompromised": {
                 "title": "Uzticības stāvokļa integritātes pārbaude neizdevās",
-                "description": "Vietējie uzticības dati var būt tikuši sagrozīti. Klusa atslēgas atkārtota piespraušana ir bloķēta, lai novērstu atslēgu aizstāšanu.",
+                "description": "Vietējie uzticības dati var būt tikuši sagrozīti. Pirms turpināt, pārbaudiet savu kontaktpersonu atslēgas.",
                 "reestablishButton": "Atkārtoti verificēt un turpināt"
             },
             "ownKeyConflict": {
@@ -1114,6 +1396,7 @@
             "toolLocations": "Kur atrast šos rīkus",
             "consoleLocation": "Pēc šī režīma ieslēgšanas atveriet konsoli no komandu paletes.",
             "serverLocation": "Pielāgotā servera lauks parādās pieteikšanās ekrānā.",
+            "minimumLocation": "Minimālais savienojuma līmenis ir redzams pieteikšanās ekrānā, bet pēc pieteikšanās — sadaļā Savienojums sadaļā Profils › Konts.",
             "title": "Papildu",
             "warning": "Šīs opcijas ir paredzētas pieredzējušiem lietotājiem. To maiņa var pārtraukt savienojumu vai vājināt drošību.",
             "empty": "Papildu opcijas tiks parādītas šeit.",
@@ -1154,6 +1437,7 @@
         "whatsNew": "Kas jauns",
         "keyboardShortcuts": "Tastatūras īsceļi",
         "about": "Par",
+        "helpAndInfo": "Palīdzība un informācija",
         "reportIssue": "Ziņot par problēmu",
         "logOut": "Iziet",
         "logoutConfirm": "Vai tiešām vēlaties atvienoties?",
@@ -1165,7 +1449,8 @@
         "added": "Pievienots",
         "changed": "Mainīts",
         "fixed": "Labots",
-        "removed": "Noņemts"
+        "removed": "Noņemts",
+        "viewFull": "Skatīt pilnu izmaiņu žurnālu"
     },
     "about": {
         "title": "Par",
@@ -1179,6 +1464,8 @@
         "copyVersionInfo": "Kopēt versijas informāciju"
     },
     "profile": {
+        "trustedCertificate": "Uzticams sertifikāts",
+        "trustedCertificateDescription": "Jūs uzticējāties šim servera sertifikātam domēnam {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Autentifikācija",
         "deviceDetails": "Ierīču informācija",
         "sessionId": "Sesijas ID",
@@ -1208,6 +1495,38 @@
         "priority": "Prioritāte",
         "offlineNotice": "Profila rediģēšana nav pieejama bezsaistē",
         "connection": "Savienojums",
+        "tls": {
+            "level0": "0. līmenis · Šifrēts ar novecojušu algoritmu",
+            "level1": "1. līmenis · Klasiskais TLS 1.2",
+            "level2": "2. līmenis · Klasiskais TLS 1.3",
+            "level3": "3. līmenis · Hibrīds pēckvantu TLS 1.3",
+            "unknown": "Šifrēts · līmenis nav zināms",
+            "outside-defined-levels": "Šifrēts · ārpus noteiktajiem līmeņiem",
+            "plaintext": "Nav šifrēts",
+            "encrypted": "Šifrēts",
+            "identity-unverified": "Servera identitāte nav pārbaudīta",
+            "checking": "Savienojuma pārbaude",
+            "disconnected": "Nav savienojuma",
+            "details": "Savienojuma drošība",
+            "unavailable": "Nav pieejams",
+            "route": "Transports",
+            "route_websocket": "Pārlūka pārvaldīts WebSocket",
+            "route_direct-tls": "Vietējais TCP · tiešais TLS",
+            "route_starttls": "Vietējais TCP · STARTTLS",
+            "version": "TLS versija",
+            "suite": "Šifru komplekts",
+            "group": "Atslēgu apmaiņas grupa",
+            "identity": "Servera identitāte",
+            "identity_pinned": "Sertifikāts, kam uzticējāties",
+            "identity_verified": "Pārbaudīta",
+            "identity_bypassed": "Apieta",
+            "identity_unknown": "Nav pieejams",
+            "identity_browser": "Pārvalda pārlūks",
+            "retired-draft": "Atsaukts atslēgu apmaiņas projekts; ne vienmēr uzlauzts",
+            "prohibited-rc4": "RC4 komplekts, ko aizliedz RFC 7465",
+            "hybridNote": "3. līmenis attiecas uz atslēgu apmaiņu, nevis servera pēckvantu autentifikāciju.",
+            "reportingOnly": "Aktīvā savienojuma līmenis ir neatkarīgs no izvēlētā minimuma."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Tīmekļa paziņojumi",
@@ -1254,6 +1573,10 @@
             "description": "Izvēlieties sarunu no sānjoslas vai izveidojiet jaunu no kontaktu saraksta.",
             "action": "Sākt sarunu"
         },
+        "welcome": {
+            "title": "Laipni lūdzam Fluux",
+            "description": "Sāciet sarunu ar kādu no saviem kontaktiem vai atrodiet grupas tērzēšanu, kurai pievienoties."
+        },
         "rooms": {
             "title": "Tērzēšanas istabas",
             "description": "Pievienojieties istabai no grāmatzīmēm vai izveidojiet jaunu grupas tērzēšanu.",
@@ -1270,7 +1593,7 @@
         },
         "search": {
             "title": "Meklēšanas rezultāti",
-            "description": "Izvēlieties rezultātu sānjoslā, lai skatītu sarunu."
+            "description": "Šeit tiek rādīti ziņojumu priekšskatījumi."
         }
     },
     "avatar": {
@@ -1292,6 +1615,18 @@
         "chooseDifferentSource": "Izvēlieties citu avotu",
         "takePhoto": "Uzņemt fotoattēlu"
     },
+    "pins": {
+        "group": "Piespraustās sarunas",
+        "pinChat": "Piespraust tērzēšanu",
+        "unpinChat": "Atspraust tērzēšanu",
+        "pinRoom": "Piespraust istabu",
+        "unpinRoom": "Atspraust istabu",
+        "pinned": "Piesprausts",
+        "unpin": "Atspraust",
+        "moveLeft": "Pārvietot pa kreisi",
+        "moveRight": "Pārvietot pa labi",
+        "more": "Vairāk piesprausto sarunu"
+    },
     "shortcuts": {
         "title": "Tastatūras īsceļi",
         "navigation": "Navigācija",
@@ -1303,12 +1638,15 @@
         "toggleLightDarkMode": "Pārslēgt gaišo/tumšo režīmu",
         "javascriptConsole": "JavaScript konsole (ja iespējota)",
         "nextUnread": "Nākamā nelasītā saruna",
+        "openPinned": "Atvērt piesprausto sarunu",
+        "togglePin": "Piespraust vai atspraust sarunu",
         "messagesView": "Ziņojumi",
         "roomsView": "Istabas",
         "connectionsView": "Kontakti",
         "archiveView": "Arhīvs",
         "eventsView": "Notikumi",
         "adminView": "Administrēšana",
+        "closeConversation": "Aizvērt sarunu",
         "findInConversation": "Meklēt sarunā",
         "nextMatch": "Nākamā atbilstība",
         "previousMatch": "Iepriekšējā atbilstība",
@@ -1329,6 +1667,9 @@
         "notSupported": "Šis serveris neatbalsta failu augšupielādi",
         "fileTooLarge": "Fails ir pārāk liels (maks. {{max}}MB)",
         "failed": "Augšupielāde neizdevās",
+        "uploadingFile": "Augšupielādē: {{name}}",
+        "cancelUpload": "Atcelt augšupielādi",
+        "timedOut": "Augšupielādes laiks beidzies",
         "dropToUpload": "Nometiet failu, lai augšupielādētu"
     },
     "admin": {
@@ -1444,6 +1785,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Melnraksti",
+        "searchDrafts": "Atrast melnrakstu…",
+        "confirmResumeTitle": "Atvērt melnrakstu?",
+        "confirmResumeEdit": "Atverot melnrakstu, tiks atmestas šī ziņojuma nesaglabātās izmaiņas.",
+        "confirmResumeWhisper": "Atverot istabas melnrakstu, tiks atmests nenosūtītais privātais teksts.",
+        "confirmResumeWhisperFile": "Atverot istabas melnrakstu, tiks atmests nenosūtītais privātais teksts un pievienotais fails.",
+        "confirmResumeAction": "Atmest un atvērt melnrakstu",
+        "moreMatches": "Vairāk rezultātu",
         "open": "Atvērt komandu paleti",
         "placeholder": "Doties uz...",
         "noResults": "Rezultāti nav atrasti",
@@ -1487,11 +1836,11 @@
         "members_by_default": "Jaunie lietotāji automātiski iegūst dalībnieka lomu, ļaujot viņiem runāt moderētās istabās.",
         "allow_private_messages_from_visitors": "Kontrolē, vai apmeklētāji (lietotāji bez balss tiesībām) var sūtīt privātās ziņas.",
         "allow_query_users": "Ļaut lietotājiem sūtīt informācijas pieprasījumus (pakalpojumu atklāšana) citiem dalībniekiem.",
-        "allow_visitor_status": "Ļaut apmeklētājiem pievienot statusa ziņojumu savai klātbūtnei.",
-        "allow_visitor_nickchange": "Ļaut apmeklētājiem mainīt segvārdu istabā.",
-        "allow_voice_requests": "Ļaut apmeklētājiem moderētā istabā pieprasīt atļauju runāt.",
+        "muc#roomconfig_allowvisitorstatus": "Ļaut apmeklētājiem pievienot statusa ziņojumu savai klātbūtnei.",
+        "muc#roomconfig_allowvisitornickchange": "Ļaut apmeklētājiem mainīt segvārdu istabā.",
+        "muc#roomconfig_allowvoicerequests": "Ļaut apmeklētājiem moderētā istabā pieprasīt atļauju runāt.",
         "allow_subscription": "Ļaut lietotājiem abonēt istabas ziņojumus bez klātbūtnes. Abonenti saņem ziņojumus nepievienojoties istabai, noderīgi mobilajiem klientiem vai paziņojumiem.",
-        "voice_request_min_interval": "Minimālais gaidīšanas laiks (sekundēs) starp viena un tā paša apmeklētāja balss pieprasījumiem.",
+        "muc#roomconfig_voicerequestmininterval": "Minimālais gaidīšanas laiks (sekundēs) starp viena un tā paša apmeklētāja balss pieprasījumiem.",
         "enable_hats": "Iespējot nozīmīšu attēlošanu blakus dalībnieku vārdiem, kas norāda īpašas lomas vai piederības.",
         "mam": "Iespējot ziņojumu arhīvu (MAM), lai klienti varētu iegūt iepriekšējos ziņojumus pievienojoties vai atkārtoti pieslēdzoties. Šī ir vēsture, ko dalībnieki redz savā tērzēšanas lietotnē."
     },
@@ -1539,7 +1888,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} reaģēja uz '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} reaģēja uz jūsu ziņojumu",
         "see": "Skatīt"
     },
     "commands": {
@@ -1624,6 +1973,65 @@
         "sent": "Ziņojums nosūtīts. Varat dzēst šo importēto vienumu."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Meklēt sūtītājus…",
+            "noSenders": "Nav atbilstošu sūtītāju",
+            "title": "Filtri",
+            "from": "No",
+            "anyone": "Ikviens",
+            "me": "Es",
+            "date": "Datums",
+            "anyTime": "Jebkurš laiks",
+            "custom": "Pielāgots periods",
+            "start": "Pirmā diena",
+            "end": "Pēdējā diena",
+            "contains": "Satur",
+            "image": "Attēli",
+            "link": "Saites",
+            "file": "Faili",
+            "poll": "Aptaujas",
+            "clear": "Notīrīt filtrus",
+            "apply": "Lietot",
+            "localEmpty": "Šīs ierīces vēsturē nav atbilstību.",
+            "archiveEmpty": "Servera arhīvā nav citu atbilstību.",
+            "pageEmpty": "Šajā lapā nav citu atbilstību. Ielādējiet vairāk, lai pārbaudītu vecākus ziņojumus.",
+            "invalidRange": "Pirmā diena nedrīkst būt pēc pēdējās.",
+            "invalidFilters": "Pirms meklēšanas aizpildiet vai izlabojiet filtrus.",
+            "incomplete": "Dažas vecākas atbilstības var trūkt, jo to satura informācija šajā ierīcē nav pieejama.",
+            "unavailable": "Fluux nevarēja sagatavot meklēšanas filtrus šajā ierīcē."
+        },
+        "filtersBuilding": "Fluux sagatavo sūtītāja un satura filtrus šīs ierīces vēsturei. Rezultāti parādīsies, kad viss būs gatavs.",
+        "needsWords": "Lai meklētu šajā periodā, pievienojiet vārdu vai filtros izvēlieties sūtītāju vai saturu",
+        "values": {
+            "mine": "Jūsu pašu ziņas",
+            "link": "Ziņas ar saiti",
+            "image": "Ziņas ar attēlu",
+            "file": "Ziņas ar failu",
+            "poll": "Ziņas ar aptauju"
+        },
+        "chip": {
+            "from": "No: {{name}}",
+            "mine": "Manas ziņas",
+            "link": "Ar saiti",
+            "image": "Ar attēlu",
+            "file": "Ar failu",
+            "poll": "Ar aptauju",
+            "list": "Meklēšanas filtri",
+            "after": "Pēc: {{date}}",
+            "before": "Pirms: {{date}}",
+            "on": "Datums: {{date}}",
+            "invalid": "Fluux nesaprot {{filter}}",
+            "remove": "Noņemt {{label}}"
+        },
+        "dates": {
+            "today": "Šodien",
+            "yesterday": "Vakar",
+            "thisMonth": "Šis mēnesis",
+            "thisYear": "Šis gads"
+        },
+        "operators": {
+            "label": "Filtri"
+        },
         "filter": {
             "all": "Viss",
             "conversations": "Tērzēšanas",
@@ -1643,7 +2051,9 @@
         "previewBanner": "Jūs skatāt meklēšanas rezultāta priekšskatījumu",
         "goToMessage": "Doties uz ziņu",
         "loadingContext": "Ielādē ziņas…",
+        "previewCapNotice": "Priekšskatījums ir ierobežots līdz {{limit}} ziņojumiem. Agrākie ziņojumi ir sarunā.",
         "errors": {
+            "serverNeedsWords": "Servera arhīvam meklēšanai vajag vārdus, izņemot sarunu divatā",
             "failed": "Meklēšana neizdevās",
             "archiveRooms": "Serveris neatbalsta istabu arhīva meklēšanu",
             "archiveUnsupported": "Serveris neatbalsta arhīva meklēšanu. Mēģiniet meklēt sarunas iekšienē.",
@@ -1656,5 +2066,151 @@
         "edit": "{{nickname}} (rediģēts): {{text}}",
         "retraction": "{{nickname}} izdzēsa ziņojumu",
         "messages": "{{nickname}}: {{count}} jauni ziņojumi"
+    },
+    "saved": {
+        "title": "Saglabātie ziņojumi",
+        "marker": "Saglabāts",
+        "empty": "Nav saglabātu ziņojumu",
+        "emptyHint": "Atveriet ziņojuma izvēlni Vairāk un izvēlieties Saglabāt ziņojumu, lai to paturētu šeit.",
+        "remove": "Noņemt no saglabātajiem",
+        "encrypted": "Šifrēts ziņojums",
+        "deleted": "Ziņojums dzēsts",
+        "tryAgain": "Mēģināt vēlreiz",
+        "full": "Saglabāto ziņojumu saraksts ir pilns ({{count}}). Noņemiet vienu, lai saglabātu citu.",
+        "refused": "Jūsu serveris atteicās glabāt šo ziņojumu.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Saglabāts šajā sarunā ({{count}}). Tos redzat tikai jūs.",
+        "scopeLabel": "Sarunā {{name}}",
+        "clearScope": "Rādīt visas saglabātās ziņas",
+        "onlyYou": "Saglabātās ziņas redzat tikai jūs",
+        "zeroTitle": "Saglabājiet svarīgās ziņas",
+        "factPrivate": "Tās redzat tikai jūs, arī istabās",
+        "factDevices": "Pieejamas visās jūsu ierīcēs",
+        "factOriginal": "Viens klikšķis līdz oriģinālam",
+        "paneSavedOn": "Saglabāts {{date}}",
+        "panePosition": "{{index}} no {{total}}",
+        "copyOnly": "Sarunas vēstures šajā ierīcē nav, tāpēc redzama jūsu saglabātā kopija."
+    },
+    "errorBoundary": {
+        "title": "Kaut kas nogāja greizi",
+        "description": "Šo Fluux daļu neizdevās parādīt. Pārējā lietotne turpina darboties.",
+        "panel": "Šo paneli neizdevās parādīt.",
+        "message": "Šo ziņojumu neizdevās parādīt.",
+        "retry": "Mēģināt vēlreiz",
+        "appDescription": "Fluux radās neparedzēta kļūda. Parasti palīdz pārlādēšana.",
+        "renderLoopTitle": "Fluux apturēja attēlošanas ciklu",
+        "renderLoopDescription": "Fluux konstatēja attēlošanas ciklu un apturēja to, pirms lietotne sastinga. Tā ir kļūda. Diagnostikas informācija palīdz mums to novērst.",
+        "recentStateChanges": "Nesenās stāvokļa izmaiņas ({{count}})",
+        "technicalDetails": "Tehniskā informācija",
+        "copyDiagnostic": "Kopēt diagnostikas informāciju",
+        "copyFailed": "Kopēšana neizdevās",
+        "reloadApp": "Pārlādēt Fluux",
+        "forceReloadHint": "Ja tas atkārtojas, nospiediet Cmd+Shift+R (Ctrl+Shift+R operētājsistēmā Windows un Linux), lai piespiedu kārtā pārlādētu."
+    },
+    "storageOutdated": {
+        "title": "Fluux tika atjaunināts citā cilnē",
+        "description": "Pārlādējiet šo cilni, lai izmantotu jauno versiju. Līdz tam vēsture un meklēšana var būt lēnāka.",
+        "reload": "Pārlādēt"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Kopīgošanas nosacījumi",
+        "shareInRoom": "Kopīgot manu lasīšanas pozīciju",
+        "roomDescription": "Sūtīt tikai pārbaudītās, sarakstā neiekļautās, neanonīmās istabās tikai biedriem, kur ir mazāk par 20 klātesošajiem ar pastāvīgām istabas identitātēm. Šifrēti ziņojumi netiek iekļauti.",
+        "offHidesReaders": "Izslēdzot kopīgošanu, citu pozīcijas tiek paslēptas un atjauninājumi tiek apturēti, bet arhivētās pozīcijas netiek dzēstas.",
+        "metadata": "Istaba saņem jūsu lasīšanas pozīciju un var to arhivēt. Istabā esošie cilvēki to var redzēt.",
+        "readThroughHere": "Izlasīts līdz šejienei:",
+        "others_one": "+{{count}} cits",
+        "others_other": "+{{count}} citi",
+        "readerCount_one": "{{count}} lasītājs",
+        "readerCount_other": "{{count}} lasītāji",
+        "exactPosition": "Cilvēki ar vēlāku lasīšanas pozīciju šajā sarakstā nav iekļauti.",
+        "others_zero": "+{{count}} citi",
+        "readerCount_zero": "{{count}} lasītāji",
+        "readThrough": "Izlasīts līdz šim ziņojumam",
+        "readers": "Izlasīts līdz šim ziņojumam: {{names}}",
+        "saveFailed": "Neizdevās saglabāt izvēli šajā ierīcē. Kopīgošana šeit ir izslēgta, taču pēc lietotnes atkārtotas atvēršanas tā var atsākties. Pārbaudiet piekļuvi krātuvei.",
+        "sharedChoice": "Iestatījums tiek sinhronizēts starp šī konta atjauninātajām lietotnēm. Vecākas lietotnes var izmantot savu lokālo iestatījumu.",
+        "syncFailed": "Kopīgošana šajā ierīcē ir izslēgta. Konta izvēli vai pēdējās izmaiņas neizdevās apstiprināt. Citas ierīces joprojām var kopīgot."
+    },
+    "connectionMinimum": {
+        "label": "Minimālais savienojuma līmenis",
+        "none": "Bez minimuma",
+        "atLeast": "{{level}}. līmenis vai augstāks",
+        "only": "Tikai 3. līmenis",
+        "saveReconnect": "Saglabāt un savienot atkārtoti",
+        "description": "Attiecas uz šo kontu šajā ierīcē.",
+        "invalid": "Saglabātais minimums ir nederīgs vai netiek atbalstīts",
+        "notSaved": "Izvēlētais līmenis netika saglabāts, tāpēc joprojām ir spēkā iepriekšējais. Mēģiniet vēlreiz.",
+        "accountAddress": "Šai konta adresei nevar saglabāt līmeni. Ievadiet to formā name@example.com bez porta vai ceļa.",
+        "refusal": {
+            "server": {
+                "title": "Serveris neatbilst jūsu minimālajam līmenim",
+                "body": "Pieteikšanās dati netika nosūtīti. Lai saglabātu minimumu, savienojieties vēlreiz vai rediģējiet servera adresi. Lai tomēr izmantotu šo serveri, izvēlieties zemāku līmeni."
+            },
+            "unavailable": {
+                "title": "Minimālais līmenis šajā ierīcē nav pieejams",
+                "body": "Šī ierīce nevar nodrošināt šim kontam saglabāto minimālo līmeni, tāpēc pieteikšanās dati netika nosūtīti. Izvēlieties citu līmeni un pēc tam savienojieties."
+            },
+            "endpoint": {
+                "title": "Minimālajam līmenim nepieciešams tiešs savienojums",
+                "body": "Minimālais līmenis darbojas tikai ar tiešu TLS vai STARTTLS savienojumu, nevis ar WebSocket adresi, tāpēc pieteikšanās dati netika nosūtīti. Atstājiet servera adresi tukšu, ievadiet tls:// vai tcp:// adresi vai izvēlieties “Bez minimuma”."
+            },
+            "changed": {
+                "title": "Minimālais līmenis mainījās pieteikšanās laikā",
+                "body": "Šī pieteikšanās tika pārtraukta, pirms tika nosūtīti pieteikšanās dati. Savienojieties vēlreiz, lai izmantotu tagad izvēlēto līmeni."
+            },
+            "notSaved": {
+                "title": "Minimālais līmenis netika saglabāts",
+                "body": "Jūsu pēdējo minimālā līmeņa izmaiņu nevarēja saglabāt, tāpēc joprojām ir spēkā iepriekšējais līmenis. Pieteikšanās dati netika nosūtīti. Izvēlieties līmeni vēlreiz vai savienojieties, lai pieteiktos ar iepriekšējo līmeni."
+            },
+            "invalid": {
+                "title": "Neizdevās nolasīt jūsu minimālo līmeni",
+                "body": "Šim kontam saglabāto minimālo līmeni neizdevās nolasīt, tāpēc pieteikšanās dati netika nosūtīti. Izvēlieties līmeni un pēc tam savienojieties."
+            },
+            "setup": {
+                "title": "Neizdevās sagatavot savienojumu",
+                "body": "Lietotne nevarēja sagatavot savienojumu ar jūsu minimālo līmeni, tāpēc pieteikšanās dati netika nosūtīti. Savienojieties vēlreiz. Ja kļūda atkārtojas, restartējiet lietotni."
+            },
+            "account": {
+                "title": "Pārbaudiet sava konta adresi",
+                "body": "Ar šo konta adresi nevar pieteikties, tāpēc pieteikšanās dati netika nosūtīti. Ievadiet to formā name@example.com bez porta vai ceļa un pēc tam savienojieties."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "Par TLS līmeņiem",
+        "minimumTitle": "Par minimālajiem līmeņiem",
+        "rule": "Ja iestatāt minimumu, Fluux bloķē pierakstīšanos, ja savienojums to nesasniedz.",
+        "scope": "Šie līmeņi apraksta TLS starp Fluux un jūsu serveri, nevis ziņojumu pilnīgu šifrēšanu vai savienojumus starp serveriem.",
+        "requirements": "1.–3. līmenim nepieciešama pārbaudīta servera identitāte, apstiprināts šifru komplekts un apstiprināta atslēgu apmaiņas metode. Datora lietotnē tiek ieskaitīts arī sertifikāts, kam šim kontam uzticējāties, pat ja nesalīdzinājāt tā nospiedumu.",
+        "requirementsMobile": "1.–3. līmenim nepieciešama pārbaudīta servera identitāte, apstiprināts šifru komplekts un apstiprināta atslēgu apmaiņas metode. Sertifikāts, kuram uzticējāties šajā kontā pēc tam, kad tā nospiedums sakrita ar servera administratora sniegto, apliecina servera identitāti. Savienojumam tik un tā jāatbilst līmeņa šifrēšanas prasībām.",
+        "level": "{{level}}. līmenis",
+        "level1": "TLS 1.2 ar klasisku atslēgu apmaiņu.",
+        "level2": "TLS 1.3 ar klasisku atslēgu apmaiņu.",
+        "level3": "TLS 1.3 ar hibrīdu pēckvantu atslēgu apmaiņu (klasisku un ML-KEM).",
+        "level0": "0. līmenis brīdina par novecojušu algoritmu; to nevar izvēlēties kā minimumu.",
+        "none": "Saglabā parasto vienošanos, nepievienojot TLS līmeņa prasību.",
+        "accept1": "Pieņem 1., 2. un 3. līmeni.",
+        "accept2": "Pieņem 2. un 3. līmeni.",
+        "accept3": "Pieņem tikai 3. līmeni.",
+        "availability": "Jaunās izvēles ir atkarīgas no tā, ko šī lietotnes versija spēj nodrošināt, nevis no pašreizējā savienojuma līmeņa."
+    },
+    "preview": {
+        "pollClosed": "Aptauja aizvērta: {{title}}",
+        "photo": "Fotoattēls",
+        "video": "Video",
+        "audio": "Audio ieraksts",
+        "code": "Kods",
+        "text": "Teksts",
+        "pdf": "PDF",
+        "book": "Grāmata",
+        "spreadsheet": "Izklājlapa",
+        "presentation": "Prezentācija",
+        "document": "Dokuments",
+        "archive": "Arhīvs",
+        "file": "Fails"
     }
 }

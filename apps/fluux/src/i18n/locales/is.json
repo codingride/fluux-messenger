@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Sýni {{shown}} af {{total}}. Skrifaðu meira til að þrengja leitina",
         "cancel": "Hætta við",
         "save": "Vista",
         "saving": "Vista...",
@@ -22,6 +23,29 @@
         "dismiss": "Vísa frá"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Sláðu inn SHA-256-fingrafarið frá stjórnanda þjónsins, ekki það sem birtist hér.",
+            "administratorFingerprint": "Fingrafar frá stjórnanda þjónsins",
+            "review": "Fara yfir skírteini",
+            "intro": "Fluux gat ekki athugað hver gaf út þetta skírteini. Ef kerfisstjóri þjónsins gaf þér SHA-256 fingrafar þess geturðu athugað það hér að neðan. Lykilorðið er aðeins sent eftir að þú treystir skírteininu og tengingin hefur verið athuguð.",
+            "account": "Reikningur",
+            "domain": "Þjónn",
+            "address": "Heimilisfang",
+            "validity": "Gilt frá {{from}} til {{to}}",
+            "fingerprint": "SHA-256 fingrafar",
+            "paste": "Fingrafar frá kerfisstjóra þjónsins (valfrjálst)",
+            "risk": "Ef þú skilur þetta eftir autt treystirðu skírteininu sem er sýnt án þess að athuga það. Hver sem getur hlerað þessa tengingu gæti framvísað öðru skírteini.",
+            "mismatch": "Fingrafarið passar ekki.",
+            "trust": "Treysta og reyna aftur",
+            "cancel": "Hætta við",
+            "changedTitle": "Skírteinið breyttist",
+            "trusted": "Skírteini sem þú treystir",
+            "sent": "Skírteini sem þjónninn sendi",
+            "forget": "Gleyma skírteini",
+            "forgotten": "Skírteinið er gleymt. Næsta innskráning notar venjulegar skírteinisathuganir.",
+            "notReviewable": "Þetta skírteini er útrunnið eða gefið út fyrir annað nafn, því er ekki hægt að treysta því.",
+            "failed": "Ekki tókst að ljúka þessu skrefi: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Tengstu við XMPP þjóninn þinn",
         "jidLabel": "JID (Jabber auðkenni)",
@@ -58,7 +82,8 @@
                 "expired": "Vistunarskírteini þjónsins er útrunnið. Hafðu samband við kerfisstjóra þjónsins. Ef heimilisfangið er rangt, breyttu þjónsreitnum hér að neðan.",
                 "nameMismatch": "Vistunarskírteini þjónsins var gefið út fyrir annað hýsilnafn. Athugaðu þjónsföng hér að neðan eða hafðu samband við kerfisstjóra þjónsins.",
                 "untrusted": "Vistunarskírteini þjónsins er sjálfundirritað eða gefið út af óþekktum aðila, þar af leiðandi er ekki hægt að treysta því. Athugaðu þjónsföng eða hafðu samband við kerfisstjóra þjónsins.",
-                "generic": "Ekki tókst að staðfesta öryggisvistunarskírteini þjónsins. Athugaðu þjónsföng hér að neðan eða hafðu samband við kerfisstjóra þjónsins."
+                "generic": "Ekki tókst að staðfesta öryggisvistunarskírteini þjónsins. Athugaðu þjónsföng hér að neðan eða hafðu samband við kerfisstjóra þjónsins.",
+                "changed": "Þjónninn sendi annað skírteini en það sem þú treystir fyrir þennan reikning, því var innskráningu hætt. Athugaðu hjá kerfisstjóra þjónsins áður en þú treystir nýja skírteininu."
             }
         },
         "advancedMode": "Ítarlegur hamur"
@@ -77,7 +102,8 @@
         "viewProfile": "Skoða prófíl",
         "resizeHint": "Dragðu til að breyta stærð, tvísmelltu til að endurstilla",
         "dismiss": "Hafna",
-        "search": "Leita"
+        "search": "Leita",
+        "saved": "Vistuð"
     },
     "newMessage": {
         "title": "Ný skilaboð",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Hvað er að gerast?",
         "active": "Virkur",
         "activeNow": "Virkur núna",
-        "idle": "Óvirkur",
+        "idleMinutes": "Óvirkur {{count}} mín",
+        "idleHours": "Óvirkur {{count}} klst",
+        "idleDays": "Óvirkur {{count}} d",
         "lastSeen": "Síðast séð {{time}}",
         "justNow": "rétt í þessu",
         "minutesAgo": "{{count}} mín síðan",
@@ -131,6 +159,7 @@
         "deleteConfirmMessage": "Skilaboðaferillinn verður endanlega eytt.",
         "draft": "Drög",
         "messageRequestPreview": "Skilaboðabeiðni",
+        "messageRequestCapNotice": "Sýni nýjustu {{limit}} skilaboðin. Hin færast í spjallið þegar þú samþykkir.",
         "messageRequestsHeading": "Skilaboðabeiðnir"
     },
     "contacts": {
@@ -142,6 +171,7 @@
         "rename": "Endurnefna",
         "removeContact": "Fjarlægja tengilið",
         "removeFromRoster": "Fjarlægja úr mínum tengiliðum",
+        "removeFromSelection": "Fjarlægja {{name}} úr vali",
         "addContact": "Bæta við tengilið",
         "renameContact": "Endurnefna tengilið",
         "displayName": "Birtingarheiti",
@@ -160,6 +190,7 @@
         "contact": "Tengiliður",
         "startConversation": "Hefja samtal",
         "addToContacts": "Bæta við tengiliði",
+        "copyAddress": "Afrita vistfang",
         "connectedDevices": "Tengd tæki",
         "about": "Um",
         "groups": "Hópar",
@@ -172,7 +203,7 @@
         "manage": "Stjórna",
         "searchContacts": "Leita að tengiliðum...",
         "addMoreContacts": "Bæta við fleiri tengiliðum...",
-        "keyboardHint": "Tab/↑↓ til að fletta, Enter til að velja",
+        "keyboardHint": "Tab/↑↓ til að fletta, Enter til að velja, Esc til að loka",
         "noContactsFound": "Engir tengiliðir fundust",
         "pressEnterToAdd": "Ýttu á Enter til að bæta við",
         "blockUser": "Loka á notanda",
@@ -201,7 +232,38 @@
             "glanceEncrypted": "Dulkóðað, ekki staðfest",
             "glanceNotEncrypted": "Ekki dulkóðað",
             "glanceDisabled": "Dulkóðun slökkt",
-            "glanceLocked": "Dulkóðað, læst"
+            "glanceLocked": "Dulkóðað, læst",
+            "methodInUse": "Í notkun",
+            "receivesMessages": "Fær skilaboðin þín",
+            "receivesNoMessages": "Fær ekki skilaboðin þín",
+            "wouldReceiveMessages": "Myndi fá með þessari aðferð",
+            "listErrorTitle": "Ekki tókst að hlaða lyklunum",
+            "listErrorDescription": "Ekki tókst að lesa lykla þessa tengiliðar. Reyndu aftur.",
+            "tryAgain": "Reyna aftur",
+            "needsDecisionTitle": "Bíður ákvörðunar þinnar",
+            "needsDecisionDescription": "Ekki er hægt að dulrita skilaboð til þessa tengiliðar fyrr en þú hefur ákveðið með lykil.",
+            "trustPendingTitle": "Bíður eftir fyrri traustákvörðunum þínum",
+            "trustPendingDescription": "Ekki er hægt að dulrita skilaboð til þessa tengiliðar fyrr en þetta tæki hefur fengið traustákvarðanir þínar úr eldri útgáfu eða frá öðrum tækjum þínum. Reynt er aftur sjálfkrafa.",
+            "distrustedTitle": "Engir traustir lyklar",
+            "distrustedDescription": "Ekki er hægt að senda skilaboð til þessa tengiliðar fyrr en þú treystir einum af lyklum hans.",
+            "receivesWhenUnlocked": "Fær skilaboðin þín þegar þú aflæsir",
+            "keyTrust": {
+                "verified": "Staðfestur",
+                "introduced": "Kynntur",
+                "tofu": "Treyst, óstaðfestur",
+                "unknown": "Bíður ákvörðunar þinnar",
+                "untrusted": "Ekki treyst"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "bíður ákvörðunar þinnar",
+                "distrusted": "þú treystir honum ekki",
+                "no-key": "tengiliðurinn birtir hann ekki lengur",
+                "invalid-key": "ógilt skilríki",
+                "over-limit": "of mörg tæki, þessu er sleppt",
+                "trust-pending": "bíður eftir traustákvörðunum þínum úr eldri útgáfu eða frá öðrum tækjum þínum"
+            },
+            "trustButton": "Treysta þessum lykli",
+            "distrustButton": "Treysta ekki þessum lykli"
         },
         "actionsMenu": "Fleiri aðgerðir",
         "requestsHeading": "Beiðnir"
@@ -247,6 +309,7 @@
         "nicknamePlaceholder": "Birtingarheiti þitt í herberginu",
         "pleaseEnterNickname": "Vinsamlegast sláðu inn gælunafn",
         "failedToSaveBookmark": "Ekki tókst að vista bókamerki",
+        "failedToRemoveBookmark": "Ekki tókst að fjarlægja bókamerki",
         "autoJoinLabel": "Sjálfvirk innganga",
         "autoJoinDescription": "Ganga sjálfkrafa í þetta herbergi við tengingu",
         "joinRoomTitle": "Ganga í herbergi",
@@ -282,6 +345,7 @@
         "allMessages": "Öll skilaboð",
         "thisSessionOnly": "Aðeins þessi lota",
         "alwaysSavedToBookmark": "Alltaf (vistað í bókamerki)",
+        "notificationsOff": "Slökkt",
         "showMembers": "Sýna meðlimi",
         "hideMembers": "Fela meðlimi",
         "members": "Meðlimir",
@@ -385,6 +449,7 @@
         "invitingTo": "Bjóða tengiliðum í {{room}}",
         "selectContacts": "Veldu tengiliði",
         "searchContactsToInvite": "Leita að tengiliðum til að bjóða...",
+        "alreadyInRoom": "Þegar í herberginu",
         "inviteReason": "Ástæða (valfrjálst)",
         "inviteReasonPlaceholder": "Af hverju ertu að bjóða þeim?",
         "inviteError": "Ekki tókst að senda boð",
@@ -413,6 +478,95 @@
         "destroyRoomConfirm": "Þetta mun eyða herberginu varanlega og fjarlægja alla meðlimi. Ekki er hægt að afturkalla þessa aðgerð.",
         "destroyRoomError": "Ekki tókst að eyða herbergi.",
         "dangerZone": "Hættusvæði",
+        "settings": {
+            "sectionsLabel": "Hlutar herbergisstillinga",
+            "unsaved": "Óvistaðar breytingar",
+            "footer": "Herbergisstillingar gilda fyrir alla þegar þær hafa verið vistaðar. Tilkynningar gilda aðeins fyrir þig og taka strax gildi.",
+            "currentTopic": "Núverandi umræðuefni",
+            "noTopic": "Ekkert umræðuefni",
+            "topicHint": "Birtist undir nafni herbergisins í hausnum. Ef því er breytt birtist tilkynning í herberginu.",
+            "membersDesc": "Veita eða afturkalla aðild, skipa stjórnendur og banna vistföng.",
+            "bulkModerationDesc": "Fjarlægja mörg skilaboð í einu.",
+            "destroyTitle": "Eyða þessu herbergi",
+            "sections": {
+                "general": {
+                    "label": "Almennt",
+                    "description": "Nafn, lýsing og umræðuefni sem allir sjá."
+                },
+                "notifications": {
+                    "label": "Tilkynningar",
+                    "description": "Hefur aðeins áhrif á þig og tekur strax gildi."
+                },
+                "access": {
+                    "label": "Aðgangur og persónuvernd",
+                    "description": "Hverjir geta fundið herbergið og tekið þátt, og hvað þeir sjá."
+                },
+                "permissions": {
+                    "label": "Heimildir",
+                    "description": "Hvað þátttakendur mega gera."
+                },
+                "moderation": {
+                    "label": "Umsjón",
+                    "description": "Talaréttur, gestir og þeir sem stjórna herberginu."
+                },
+                "advanced": {
+                    "label": "Saga og ítarlegt",
+                    "description": "Geymsla og stillingar sem eru háðar netþjóninum."
+                },
+                "danger": {
+                    "label": "Hættusvæði",
+                    "description": "Óafturkræfar aðgerðir."
+                }
+            },
+            "groups": {
+                "identity": "Auðkenni",
+                "notifyMe": "Láta mig vita um",
+                "visibility": "Sýnileiki",
+                "joining": "Þátttaka",
+                "participantsCan": "Þátttakendur mega",
+                "privateMessages": "Einkaskilaboð",
+                "memberList": "Meðlimalisti",
+                "voice": "Talaréttur",
+                "visitors": "Gestir",
+                "people": "Fólk",
+                "history": "Saga",
+                "features": "Eiginleikar",
+                "other": "Aðrar stillingar netþjóns"
+            },
+            "fields": {
+                "roomName": "Nafn herbergis",
+                "roomDesc": "Lýsing",
+                "lang": "Tungumál",
+                "publicRoom": "Birta í opinberu skránni",
+                "persistentRoom": "Halda herberginu þegar það er tómt",
+                "publicList": "Allir geta séð hverjir eru í herberginu",
+                "whois": "Hverjir sjá raunveruleg vistföng",
+                "membersOnly": "Aðeins fyrir meðlimi",
+                "passwordProtected": "Krefjast lykilorðs",
+                "roomSecret": "Lykilorð",
+                "captchaProtected": "Krefjast CAPTCHA",
+                "captchaWhitelist": "Sleppa CAPTCHA fyrir þessi vistföng",
+                "maxUsers": "Hámarksfjöldi þátttakenda",
+                "allowSubscription": "Leyfa áskrift án þátttöku",
+                "changeSubject": "Breyta umræðuefninu",
+                "allowInvites": "Bjóða öðrum",
+                "allowQueryUsers": "Fletta upp öðrum þátttakendum",
+                "allowPm": "Hverjir geta sent einkaskilaboð",
+                "allowPmFromVisitors": "Gestir geta sent skilaboð til",
+                "getMemberList": "Hverjir geta sótt meðlimalistann",
+                "presenceBroadcast": "Tilkynna komur og brottfarir",
+                "moderatedRoom": "Stýrt herbergi",
+                "membersByDefault": "Nýir notendur fá orðið",
+                "allowVoiceRequests": "Gestir geta beðið um orðið",
+                "voiceRequestMinInterval": "Sekúndur milli beiðna um orðið",
+                "allowVisitorStatus": "Gestir geta stillt stöðuskilaboð",
+                "allowVisitorNickChange": "Gestir geta breytt stuttnefni",
+                "mam": "Geyma skilaboð (MAM)",
+                "enableLogging": "Opinber skráning",
+                "enableHats": "Hlutverkamerki (hats)",
+                "pubsub": "Tengdur PubSub hnútur"
+            }
+        },
         "createRoom": "Búa til herbergi",
         "roomName": "Heiti herbergis",
         "roomNamePlaceholder": "t.d., Hópspjall",
@@ -514,6 +668,26 @@
         "reply": "Svara",
         "copyMessage": "Afrita texta",
         "replyQuoteHiddenEncrypted": "Tilvitnun falin: upprunalega skeytið var dulkóðað",
+        "forwardMessageLink": "Áframsenda skilaboð",
+        "forwardLinkOnly": "Sendir athugasemdina þína, tilvitnað afrit skilaboðanna og tengil á upprunalegu skilaboðin. Allir á áfangastaðnum geta lesið tilvitnunina.",
+        "forwardQuotedCopy": "Tilvitnað afrit áframsendra skilaboða",
+        "forwardedCopyUnknownAuthor": "óþekktur sendandi",
+        "forwardedFromLabel": "Áframsent frá",
+        "forwardedCopyDirectChat": "Einkaspjall",
+        "forwardedCopyOpen": "Opna upprunalegu skilaboðin",
+        "forwardedCopyUnknownSource": "óþekkt herbergi",
+        "forwardedCopyDiffers": "Áframsenda afritið er frábrugðið upprunalegu skilaboðunum",
+        "forwardedCopyClaimed": "Afrit sem fylgdi áframsendingunni:",
+        "forwardedOriginNotFound": "Upprunalegu skilaboðin eru ekki í ferlinum þínum",
+        "forwardQuoteOnly": "Sendir athugasemdina þína og tilvitnað afrit skilaboðanna. Allir á áfangastaðnum geta lesið tilvitnunina.",
+        "forwardEncryptedOnly": "Þessi skilaboð eru úr dulrituðu spjalli og því er aðeins hægt að áframsenda þau í dulritað spjall.",
+        "forwardDestination": "Spjall eða herbergi",
+        "forwardChoose": "Veldu spjall eða herbergi",
+        "forwardUnavailable": "Áfangastaður ekki tiltækur",
+        "forwardComment": "Athugasemd (valfrjálst)",
+        "forwardSend": "Senda",
+        "forwardSending": "Sendi…",
+        "forwardFailed": "Ekki tókst að senda skilaboðin. Valið þitt og athugasemd eru varðveitt.",
         "forwardMessage": "Áframsenda skilaboð (væntanlegt)",
         "moreReactions": "Fleiri viðbrögð",
         "reactions": "Viðbrögð",
@@ -536,14 +710,18 @@
         "scrollToBottom": "Skruna niður",
         "edited": "(breytt)",
         "originalMessage": "Upprunalegt: {{body}}",
+        "originalMessageNotFound": "Upprunalegu skilaboðin fundust ekki",
         "messageWasEdited": "Skilaboðum var breytt",
         "audioFile": "Hljóðskrá",
         "audio": "Hljóð",
         "file": "Skrá",
+        "fileTypeText": "Textaskrá",
         "loadingPreview": "Hleð forskoðun...",
         "previewUnavailable": "Forskoðun ekki tiltæk",
         "truncated": "stytt",
         "messageDeleted": "Skilaboðum eytt",
+        "joinRoomToSeeMessage": "Vertu með í herberginu til að sjá skilaboðin",
+        "linkedMessagePreview": "Opna skilaboðin í herberginu",
         "messageModerated": "Skilaboð fjarlægð af {{moderator}}",
         "deleteMessage": "Eyða skilaboðum",
         "deleteMessageConfirm": "Þetta mun eyða þessum skilaboðum. Ekki er hægt að afturkalla þessa aðgerð.",
@@ -558,6 +736,22 @@
         "copyMessageLink": "Afrita tengil á skilaboð",
         "linkedMessageUnavailable": "Þessi skilaboð eru ekki lengur tiltæk",
         "linkedMessageLoadFailed": "Ekki tókst að hlaða þessi skilaboð",
+        "jumpToDate": {
+            "title": "Fara á dagsetningu",
+            "date": "Dagsetning",
+            "go": "Fara",
+            "searching": "Leita...",
+            "today": "Í dag",
+            "weekAgo": "Fyrir viku",
+            "monthAgo": "Fyrir mánuði",
+            "yearAgo": "Fyrir ári",
+            "none": "Engin skilaboð {{date}} eða síðar",
+            "failed": "Ekki náðist í skilaboðasafnið. Reyndu aftur þegar þú ert nettengd(ur).",
+            "showingLater": "Engin skilaboð {{date}}. Sýni {{shown}}.",
+            "invalid": "Veldu dag sem er ekki í framtíðinni.",
+            "fromPill": "{{date}}. Fara á dagsetningu",
+            "showingLatest": "Engin skilaboð {{date}} eða síðar. Sýni nýjustu skilaboðin."
+        },
         "copyLinkChoose": "Hvaða tengil á að afrita?",
         "openInBrowser": "Opna í vafra",
         "saveImage": "Vista mynd",
@@ -587,19 +781,34 @@
             "verifiedTooltip": "Staðfestur OpenPGP-lykill",
             "tofuNewTooltip": "Nýr tengiliður. Staðfestu fingrafar til fulls trausts",
             "unverifiedKeysetTooltip": "Þessi tengiliður er með nýjan lykil sem hefur ekki verið staðfestur.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Dulkóðun í bið",
+            "blockedTooltip": "Lykill viðmælanda hefur breyst. Leystu málið til að halda dulkóðun áfram",
             "sendBlockedEncryptionRequired": "Skilaboð ekki send. Dulkóðunar er krafist fyrir þetta samtal en hún er ekki tiltæk núna.",
             "sendBlockedKeyChanged": "Skilaboð ekki send. Dulkóðunarlykill þessa tengiliðs breyttist. Yfirfarðu breytinguna á lyklinum áður en þú sendir.",
             "sendBlockedKeyLocked": "Skilaboð ekki send. Aflæstu dulkóðunarlyklinum þínum til að senda þessi skilaboð.",
             "sendBlockedKeyConflict": "Skilaboð ekki send. Leystu árekstur dulkóðunarlykilsins þíns áður en þú sendir.",
             "sendBlockedGeneric": "Skilaboð ekki send. Dulkóðun mistókst.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Skilaboð ekki send. Þú treystir engum lykli þessa tengiliðs. Treystu einum þeirra áður en þú sendir.",
+            "sendBlockedTrustPending": "Skilaboð ekki send. Lyklar þessa tengiliðs bíða eftir traustákvörðunum þínum úr eldri útgáfu eða frá öðrum tækjum þínum. Reyndu aftur eftir smástund.",
+            "heldKeys": {
+                "partial": "{{name}} bætti við nýjum lykli eftir að þú staðfestir tengiliðinn. Lykillinn fær engin skilaboð fyrr en þú treystir honum eða staðfestir hann.",
+                "all": "{{name}} bætti við nýjum lykli eftir að þú staðfestir tengiliðinn. Lykillinn fær engin skilaboð fyrr en þú treystir honum eða staðfestir hann. Þangað til geturðu ekki sent skilaboð.",
+                "distrusted": "Þú treystir engum lykli tengiliðarins {{name}}. Þú getur ekki sent skilaboð fyrr en þú treystir einum þeirra.",
+                "pendingPartial": "Sumir lyklar {{name}} fá engin skilaboð fyrr en þetta tæki hefur fengið traustákvarðanir þínar úr eldri útgáfu eða frá öðrum tækjum þínum. Reynt er aftur sjálfkrafa.",
+                "pendingAll": "Lyklar {{name}} fá engin skilaboð fyrr en þetta tæki hefur fengið traustákvarðanir þínar úr eldri útgáfu eða frá öðrum tækjum þínum. Þangað til geturðu ekki sent skilaboð. Reynt er aftur sjálfkrafa.",
+                "review": "Yfirfara lykla"
+            },
+            "plaintextForced": "Dulkóðun óvirk",
+            "plaintextForcedTooltip": "Þú slökktir á dulkóðun fyrir þetta samtal, svo skilaboð eru send ódulkóðuð",
             "keyLocked": "Dulkóðun læst",
             "keyLockedTooltip": "Dulkóðun læst. Smelltu til að aflæsa",
             "encryptedClickToUnlock": "Dulkóðuð skilaboð. Smelltu til að aflæsa",
             "encryptedCouldNotDecrypt": "Tókst ekki að afkóða þessi skilaboð",
+            "previewDecrypting": "Afkóða…",
+            "previewWaiting": "Dulkóðuð skilaboð · bíður",
+            "previewLocked": "Dulkóðuð skilaboð · læst",
+            "previewDisabled": "Dulkóðuð skilaboð · óvirkt",
+            "previewVerification": "Dulkóðuð skilaboð · bíður staðfestingar",
             "encryptedDecrypting": "Dulkóðuð skilaboð, afkóðun...",
             "encryptedDisabled": "Dulkóðun er óvirk. Virkjaðu hana í stillingunum",
             "unsupportedMethodTooltip": "Dulkóðað með {{method}}, aðferð sem þetta tæki styður ekki enn",
@@ -613,8 +822,8 @@
                 "fingerprint_mismatch": "Fingrafar stemmir ekki við uppgefið gildi",
                 "uid_mismatch": "Auðkenni vottorðs stemmir ekki við netfang viðmælanda"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Slökkva á dulkóðun fyrir þetta samtal",
+            "enableEncryption": "Kveikja aftur á dulkóðun",
             "tooltip": {
                 "header": "Dulkóðað",
                 "protocol": {
@@ -656,22 +865,15 @@
             "confirmSuccess": "Fingrafar staðfest",
             "revokeAction": "Fjarlægja staðfestingu"
         },
-        "keyChangeBanner": {
-            "title": "Dulritunarlykill {{name}} hefur breyst",
-            "body": "Þessi tengiliður virðist hafa skipt um dulkóðunarlykil sinn. Þú getur staðfest nýja fingrafarið til að endurheimta fullt traust, eða samþykkt það án staðfestingar til að halda áfram með grunntraust.",
-            "reVerify": "Staðfesta aftur",
-            "encryptionBlocked": "Dulkóðun er í bið fyrir þessa samræðu þar til þú leysir breytinguna.",
-            "acceptWithoutVerifying": "Samþykkja án staðfestingar",
-            "acceptedWithoutVerifying": "Nýr lykill samþykktur. Jafningi er óstaðfestur",
-            "acceptFailed": "Ekki tókst að samþykkja nýja lykilinn. Reyndu aftur"
-        },
         "offlinePlaceholder": "Ónettengt. Þú getur sent um leið og tengingin kemst á aftur.",
         "loadImage": "Hlaða mynd",
         "loadVideo": "Hlaða myndband",
         "loadAudio": "Hlaða hljóð",
         "loadFilePreview": "Hlaða forskoðun",
         "showLinkImage": "Sýna mynd",
-        "emojiSuggestions": "Emoji-tillögur"
+        "emojiSuggestions": "Emoji-tillögur",
+        "saveMessage": "Vista skilaboð",
+        "removeFromSaved": "Fjarlægja úr vistuðum"
     },
     "dates": {
         "today": "Í dag",
@@ -692,6 +894,9 @@
     "oxNotificationPreviewNeedsPassword": "Sláðu inn lykilorðið þitt svo tilkynningaviðbótin geti sótt dulkóðuð skilaboð.",
     "oxNotificationPreviewKeyUnavailable": "Ekki er hægt að nota OpenPGP-lykilinn þinn fyrir forskoðanir. Gakktu úr skugga um að OpenPGP sé ólæst og að lykillinn hafi dulkóðunarundirlykil sem er ekki útrunninn.",
     "oxNotificationPreviewServerUnreachable": "Ekki náðist í netþjóninn þinn til að setja upp forskoðanir. Athugaðu tenginguna og reyndu aftur.",
+    "oxNotificationPreviewPolicyRefused": "Þjónninn þinn gat ekki uppfyllt lágmarksstig tengingar sem þú valdir, því forskoðun var ekki sett upp. Tilkynningar haldast almennar.",
+    "oxNotificationPreviewPolicyUnsupported": "Þetta tæki getur ekki boðið lágmarkstengingarstig þitt, því forskoðun var ekki sett upp. Tilkynningar haldast almennar.",
+    "oxNotificationPreviewCertificateUntrusted": "Vottorði þjónsins var hafnað, því forskoðun var ekki sett upp. Tilkynningar haldast almennar.",
     "oxNotificationPreviewPasswordRefused": "Þjónninn hafnaði þessu lykilorði.",
     "oxNotificationPreviewPasswordSubmit": "Kveikja á forskoðunum",
         "title": "Stillingar",
@@ -708,6 +913,20 @@
             "privacy": "Friðhelgi",
             "mcp": "Claude-samþætting",
             "advanced": "Ítarlegt"
+        },
+        "categoryDescriptions": {
+            "profile": "Prófíllinn þinn, aðgangurinn og tengd tæki.",
+            "appearance": "Þema, hamur, þéttleiki skjás og áherslulitur.",
+            "accessibility": "Textastærð, lesbreidd, hreyfing og gegnsæi.",
+            "language": "Tungumál viðmóts og svæðisbundin snið.",
+            "notifications": "Veldu hvernig og hvenær Fluux lætur þig vita.",
+            "encryption": "Lyklar fyrir enda-á-milli dulritun samtala þinna.",
+            "privacy": "Geymsla skilaboða á þjóni og sjálfvirk niðurhal margmiðlunarefnis.",
+            "blocked": "Fólk sem getur ekki sent þér skilaboð eða séð stöðu þína.",
+            "storage": "Margmiðlunarefni í skyndiminni á þessu tæki og plássið sem það tekur.",
+            "updates": "Haltu Fluux uppfærðu.",
+            "mcp": "Stillingar fyrir staðbundnu Claude-brúna.",
+            "advanced": "Forritaraverkfæri og greining."
         },
         "groups": {
             "general": "Almennt",
@@ -800,6 +1019,17 @@
         "notificationStatus": "Skjáborðstilkynningar",
         "notificationStatusWeb": "Tilkynningar",
         "notificationEnabled": "Virkt. Þú færð tilkynningar",
+        "notificationDeniedMac": "Tilkynningar eru lokaðar í macOS. Virkjaðu þær í kerfisstillingum.",
+        "notificationUnknownMac": "Ekki tókst að lesa tilkynningaheimild macOS. Farðu aftur á þessa síðu til að athuga á ný.",
+        "notificationUnsupportedMac": "Tilkynningaheimild er ekki studd í þessu umhverfi.",
+        "badgesEnabled": "Merki á forritstákni virk",
+        "badgesDisabledMac": "Merki á forritstákni óvirk í macOS. Virkjaðu þau í kerfisstillingum.",
+        "badgesUnsupported": "Merki á forritstákni eru ekki studd.",
+        "badgesUnknown": "Heimild fyrir merki á forritstákni er óþekkt.",
+        "alertsEnabledMac": "Viðvaranir virkar í macOS",
+        "alertsDisabledMac": "Viðvaranir óvirkar í macOS",
+        "alertsUnsupported": "Viðvaranir eru ekki studdar",
+        "alertsUnknown": "Viðvörunarstillingar macOS eru óþekktar",
         "notificationDenied": "Óvirkt. Virkja í kerfisstillingum",
         "notificationDefault": "Ekki stillt. Smelltu til að virkja",
         "notificationUnavailable": "Ekki tiltækt í þessum vafra",
@@ -865,10 +1095,55 @@
             "indexRebuilt": "{{count}} skilaboð skráð",
             "logs": "Annálar",
             "logsDescription": "Opna möppuna með greiningarannálum Fluux.",
-            "openLogs": "Opna annálamöppu"
+            "openLogs": "Opna annálamöppu",
+            "saveDiagnostics": "Vista greiningu…",
+            "saveDiagnosticsDescription": "Vistar eina textaskrá með kerfisupplýsingum þínum og annál síðustu 7 daga. Spjallföngum er skipt út og engu er hlaðið upp. Heiti spjallrása og gælunöfn geta orðið eftir. Farðu yfir hana áður en þú deilir henni.",
+            "diagnosticsSaved": "Greining vistuð",
+            "diagnosticsSaveFailed": "Ekki tókst að vista greiningu"
         },
         "encryption": {
-            "experimental": "Tilrauna",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Hvert spjall notar eina dulkóðunaraðferð. Þegar báðar eru í boði er OMEMO valið fram yfir OpenPGP, nema spjall sé stillt á tiltekna aðferð.",
+                "stateOff": "Slökkt",
+                "stateOn": "Kveikt",
+                "stateLocked": "Læst",
+                "stateOnBackedUp": "Kveikt, afritað",
+                "stateOnNoBackup": "Kveikt, ekkert afrit enn",
+                "stateOnBackupUnconfirmed": "Kveikt, afrit óstaðfest",
+                "stateOnBackupChanged": "Kveikt, öryggisafrit breytt",
+                "stateOnBackupOutOfDate": "Kveikt, öryggisafrit úrelt",
+                "stateWaiting": "Kveikt, bíður tengingar",
+                "stateNeedsAttention": "Þarfnast athygli",
+                "omemoNotUsed": "Ekki í notkun enn",
+                "omemoNotUsedDevices": "Ekki í notkun enn · tæki á reikningnum þínum: {{devices}}",
+                "omemoDescription": "Skoðaðu og fjarlægðu OMEMO-tæki sem skráð eru á reikninginn þinn."
+            },
+            "omemoDevices": {
+                "title": "OMEMO-tækin þín",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP enda-í-enda dulkóðun",
             "openpgpDescription": "Birtu dreifilykil á þjóninum þínum og dulkóðaðu 1:1 skilaboð til tengiliða sem eru einnig með lykil.",
             "statusLabel": "Staða",
@@ -908,6 +1183,11 @@
             "backupLabel": "Lyklaöryggisafrit",
             "backupDescription": "Birta dulritað eintak af lyklinum á XMPP-þjóninn þinn. Verndað með aðgangsorði sem aðeins þú þekkir og aðeins læsilegt af reikningnum þínum (access_model: whitelist). Gerir þér kleift að lesa dulritaðan feril á nýju tæki eftir innskráningu og innslátt aðgangsorðsins.",
             "backupAction": "Afrita á þjón",
+            "backupCheckAction": "Athuga með kóða",
+            "backupCheckDialogTitle": "Athuga öryggisafrit á þjóni",
+            "backupCheckDialogBody": "Sláðu inn kóða öryggisafritsins. Afritið er aðeins opnað til athugunar: engu er endurheimt, skipt út eða birt.",
+            "backupCheckConfirm": "Athuga",
+            "backupCheckSuccess": "Öryggisafrit staðfest",
             "backupDialogTitle": "Afrita OpenPGP-lykilinn þinn",
             "backupDialogBody": "Aðgangsorð hefur verið búið til til að vernda lykilinn þinn. Skrifaðu það niður eða geymdu það í aðgangsorðastjóra. Þú þarft það til að endurheimta lykilinn á öðru tæki.",
             "backupDialogWarning": "Ef þú týnir þessu aðgangsorði verður öryggisafritið ekki endurheimt og dulritaður ferillinn þinn verður ólesanlegur á nýju tæki. Geymdu það núna.",
@@ -929,6 +1209,8 @@
             "backupStatusInSync": "Þessi lykill er afritaður á þjóninum.",
             "backupStatusMismatch": "Öryggisafrit er til á þjóninum, en samsvarar ekki lyklinum á þessu tæki.",
             "backupStatusUnconfirmed": "Öryggisafrit er til á þessum þjóni, en ekki hefur verið staðfest að það innihaldi þennan lykil.",
+            "backupStatusChanged": "Öryggisafritinu hefur verið breytt. Sláðu inn kóða þess til að staðfesta það.",
+            "backupStatusOutOfDate": "Öryggisafritið er úrelt. Það vantar hluta af þessum lykli. Taktu nýtt öryggisafrit til að uppfæra það.",
             "backupStatusUnknown": "Ekki var hægt að athuga hvort öryggisafrit er til á þessum þjóni.",
             "backupStatusRetry": "Athuga aftur",
             "statusRecoveryNeeded": "Ekki tókst að aflæsa staðbundna lyklinum. Endurheimtu öryggisafrit til að endurheimta dulritunarauðkenni þessa reiknings.",
@@ -996,7 +1278,7 @@
             "rotatePluginUnavailable": "OpenPGP-eining ekki tiltæk",
             "trustStateCompromised": {
                 "title": "Heilleikaskoðun trauststöðu mistókst",
-                "description": "Staðbundin traustagögn kunna að hafa verið breytt. Þögul endurstifting lykils er lokuð til að koma í veg fyrir lykilskipti.",
+                "description": "Staðbundin traustagögn kunna að hafa verið breytt. Athugaðu lykla tengiliða þinna áður en þú heldur áfram.",
                 "reestablishButton": "Endurstaðfesta og halda áfram"
             },
             "ownKeyConflict": {
@@ -1111,6 +1393,7 @@
             "toolLocations": "Hvar eru þessi verkfæri?",
             "consoleLocation": "Opnaðu stjórnborðið úr skipanavalmyndinni þegar þessi hamur hefur verið virkjaður.",
             "serverLocation": "Reiturinn fyrir sérsniðinn þjón birtist á innskráningarskjánum.",
+            "minimumLocation": "Lágmarkstengingarstigið birtist á innskráningarskjánum og, eftir innskráningu, undir Tenging í Prófíll › Reikningur.",
             "title": "Ítarlegt",
             "warning": "Þessir valkostir eru fyrir lengra komna notendur. Að breyta þeim getur rofið tenginguna eða veikt öryggi.",
             "empty": "Ítarlegir valkostir birtast hér.",
@@ -1151,6 +1434,7 @@
         "whatsNew": "Hvað er nýtt",
         "keyboardShortcuts": "Flýtilyklar",
         "about": "Um",
+        "helpAndInfo": "Hjálp og upplýsingar",
         "reportIssue": "Tilkynna vandamál",
         "logOut": "Útskrá",
         "logoutConfirm": "Ertu viss um að þú viljir aftengja?",
@@ -1162,7 +1446,8 @@
         "added": "Bætt við",
         "changed": "Breytt",
         "fixed": "Lagað",
-        "removed": "Fjarlægt"
+        "removed": "Fjarlægt",
+        "viewFull": "Skoða alla breytingaskrána"
     },
     "about": {
         "title": "Um",
@@ -1176,6 +1461,8 @@
         "copyVersionInfo": "Afrita útgáfuupplýsingar"
     },
     "profile": {
+        "trustedCertificate": "Treyst skírteini",
+        "trustedCertificateDescription": "Þú treystir þessu þjónsskírteini fyrir {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Auðkenning",
         "deviceDetails": "Upplýsingar um tæki",
         "sessionId": "Auðkenni setu",
@@ -1205,6 +1492,38 @@
         "priority": "Forgangur",
         "offlineNotice": "Prófílbreyting er ekki tiltæk þegar þú ert ónettengdur",
         "connection": "Tenging",
+        "tls": {
+            "level0": "Stig 0 · Dulkóðað með úreltu reikniriti",
+            "level1": "Stig 1 · Hefðbundið TLS 1.2",
+            "level2": "Stig 2 · Hefðbundið TLS 1.3",
+            "level3": "Stig 3 · Blandað eftirskammta-TLS 1.3",
+            "unknown": "Dulkóðað · óþekkt stig",
+            "outside-defined-levels": "Dulkóðað · utan skilgreindra stiga",
+            "plaintext": "Ekki dulkóðað",
+            "encrypted": "Dulkóðað",
+            "identity-unverified": "Auðkenni þjóns ekki staðfest",
+            "checking": "Athuga tengingu",
+            "disconnected": "Ekki tengt",
+            "details": "Öryggi tengingar",
+            "unavailable": "Ekki tiltækt",
+            "route": "Flutningur",
+            "route_websocket": "WebSocket í umsjón vafra",
+            "route_direct-tls": "Innbyggt TCP · beint TLS",
+            "route_starttls": "Innbyggt TCP · STARTTLS",
+            "version": "TLS-útgáfa",
+            "suite": "Dulkóðunarsamstæða",
+            "group": "Lyklaskiptahópur",
+            "identity": "Auðkenni þjóns",
+            "identity_pinned": "Skírteini sem þú treystir",
+            "identity_verified": "Staðfest",
+            "identity_bypassed": "Sniðgengin",
+            "identity_unknown": "Ekki tiltækt",
+            "identity_browser": "Í umsjón vafra",
+            "retired-draft": "Afturkölluð drög að lyklaskiptum; ekki endilega brotin",
+            "prohibited-rc4": "RC4-samstæða bönnuð samkvæmt RFC 7465",
+            "hybridNote": "Stig 3 nær yfir lyklaskipti, ekki eftirskammtavottun þjóns.",
+            "reportingOnly": "Stig virkrar tengingar er óháð völdu lágmarki."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Veftilkynningar",
@@ -1251,6 +1570,10 @@
             "description": "Veldu samtal frá hliðarstikunni eða búðu til nýtt úr tengiliðalistanum þínum.",
             "action": "Hefja samtal"
         },
+        "welcome": {
+            "title": "Velkomin í Fluux",
+            "description": "Hefðu samtal við einhvern tengiliða þinna eða finndu hópspjall til að ganga í."
+        },
         "rooms": {
             "title": "Spjallherbergi",
             "description": "Gangt í herbergi úr bókamerkjum þínum eða búðu til nýtt hópspjall.",
@@ -1267,7 +1590,7 @@
         },
         "search": {
             "title": "Leitarniðurstöður",
-            "description": "Veldu niðurstöðu á hliðarstikunni til að skoða samtalið."
+            "description": "Forskoðanir skilaboða birtast hér."
         }
     },
     "avatar": {
@@ -1289,6 +1612,18 @@
         "chooseDifferentSource": "Veldu annan uppruna",
         "takePhoto": "Taka mynd"
     },
+    "pins": {
+        "group": "Fest samtöl",
+        "pinChat": "Festa spjall",
+        "unpinChat": "Losa spjall",
+        "pinRoom": "Festa herbergi",
+        "unpinRoom": "Losa herbergi",
+        "pinned": "Fest",
+        "unpin": "Losa",
+        "moveLeft": "Færa til vinstri",
+        "moveRight": "Færa til hægri",
+        "more": "Fleiri föst samtöl"
+    },
     "shortcuts": {
         "title": "Flýtilyklar",
         "navigation": "Fletting",
@@ -1300,12 +1635,15 @@
         "toggleLightDarkMode": "Víxla ljósu/dökku stillingu",
         "javascriptConsole": "JavaScript ráðstöð (ef virk)",
         "nextUnread": "Næsta ólesna samtal",
+        "openPinned": "Opna fast samtal",
+        "togglePin": "Festa eða losa samtal",
         "messagesView": "Skilaboð",
         "roomsView": "Herbergi",
         "connectionsView": "Tengiliðir",
         "archiveView": "Skjalasafn",
         "eventsView": "Viðburðir",
         "adminView": "Stjórnun",
+        "closeConversation": "Loka samtali",
         "findInConversation": "Finna í samtali",
         "nextMatch": "Næsta niðurstaða",
         "previousMatch": "Fyrri niðurstaða",
@@ -1326,6 +1664,9 @@
         "notSupported": "Skráaupphleðsla er ekki studd af þessum þjóni",
         "fileTooLarge": "Skráin er of stór (hámark {{max}}MB)",
         "failed": "Upphleðsla mistókst",
+        "uploadingFile": "Hleð upp {{name}}",
+        "cancelUpload": "Hætta við upphleðslu",
+        "timedOut": "Upphleðslan rann út á tíma",
         "dropToUpload": "Slepptu skrá til að hlaða upp"
     },
     "admin": {
@@ -1441,6 +1782,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Drög",
+        "searchDrafts": "Finna drög…",
+        "confirmResumeTitle": "Opna uppkast?",
+        "confirmResumeEdit": "Opnun uppkastsins fleygir óvistuðum breytingum á þessum skilaboðum.",
+        "confirmResumeWhisper": "Opnun uppkasts herbergisins fleygir ósendum einkatexta.",
+        "confirmResumeWhisperFile": "Opnun uppkasts herbergisins fleygir ósendum einkatexta og meðfylgjandi skrá.",
+        "confirmResumeAction": "Fleygja og opna uppkast",
+        "moreMatches": "Fleiri niðurstöður",
         "open": "Opna skipanaspjald",
         "placeholder": "Fara í...",
         "noResults": "Engar niðurstöður fundust",
@@ -1484,11 +1833,11 @@
         "members_by_default": "Nýir notendur fá sjálfkrafa þátttakandahlutverk sem gerir þeim kleift að tala í stýrðum herbergjum.",
         "allow_private_messages_from_visitors": "Stýrir hvort gestir (notendur án talaréttar) geti sent einkaskilaboð.",
         "allow_query_users": "Leyfa notendum að senda upplýsingafyrirspurnir (þjónustuuppgötvun) til annarra þátttakenda.",
-        "allow_visitor_status": "Leyfa gestum að hafa stöðuskilaboð með viðveru sinni.",
-        "allow_visitor_nickchange": "Leyfa gestum að breyta stuttnefni sínu í herberginu.",
-        "allow_voice_requests": "Leyfa gestum í stýrðu herbergi að biðja um talarétt.",
+        "muc#roomconfig_allowvisitorstatus": "Leyfa gestum að hafa stöðuskilaboð með viðveru sinni.",
+        "muc#roomconfig_allowvisitornickchange": "Leyfa gestum að breyta stuttnefni sínu í herberginu.",
+        "muc#roomconfig_allowvoicerequests": "Leyfa gestum í stýrðu herbergi að biðja um talarétt.",
         "allow_subscription": "Leyfa notendum að gerast áskrifendur að skilaboðum herbergis án þess að vera viðstaddir. Áskrifendur fá skilaboð án þess að taka þátt í herberginu, gagnlegt fyrir farsímabiðlara eða tilkynningar.",
-        "voice_request_min_interval": "Lágmarks biðtími (í sekúndum) milli talabeiðna frá sama gesti.",
+        "muc#roomconfig_voicerequestmininterval": "Lágmarks biðtími (í sekúndum) milli talabeiðna frá sama gesti.",
         "enable_hats": "Virkja birtingu merkja við hlið þátttakendanafna sem sýna sérstök hlutverk eða tengsl.",
         "mam": "Virkja skilaboðageymslu (MAM) svo biðlarar geti sótt eldri skilaboð þegar þeir taka þátt eða endurtengjast. Þetta er sagan sem þátttakendur sjá í spjallforritinu sínu."
     },
@@ -1536,7 +1885,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} brást við '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} brást við skilaboðunum þínum",
         "see": "Skoða"
     },
     "commands": {
@@ -1621,6 +1970,65 @@
         "sent": "Skilaboð send. Þú getur fjarlægt þetta innflutta atriði."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Leita að sendendum…",
+            "noSenders": "Engir sendendur fundust",
+            "title": "Síur",
+            "from": "Frá",
+            "anyone": "Hver sem er",
+            "me": "Ég",
+            "date": "Dagsetning",
+            "anyTime": "Hvenær sem er",
+            "custom": "Sérsniðið tímabil",
+            "start": "Fyrsti dagur",
+            "end": "Síðasti dagur",
+            "contains": "Inniheldur",
+            "image": "Myndir",
+            "link": "Tenglar",
+            "file": "Skrár",
+            "poll": "Kannanir",
+            "clear": "Hreinsa síur",
+            "apply": "Nota",
+            "localEmpty": "Engar samsvaranir í ferlinum á þessu tæki.",
+            "archiveEmpty": "Engar aðrar samsvaranir í safni þjónsins.",
+            "pageEmpty": "Engar aðrar samsvaranir á þessari síðu. Hladdu meira til að athuga eldri skilaboð.",
+            "invalidRange": "Fyrsti dagur má ekki vera á eftir síðasta degi.",
+            "invalidFilters": "Fylltu út eða leiðréttu síurnar áður en þú leitar.",
+            "incomplete": "Sumar eldri samsvaranir kunna að vanta því upplýsingar um innihald þeirra eru ekki tiltækar á þessu tæki.",
+            "unavailable": "Fluux gat ekki undirbúið leitarsíurnar á þessu tæki."
+        },
+        "filtersBuilding": "Fluux er að undirbúa sendanda- og innihaldssíur fyrir ferilinn á þessu tæki. Niðurstöðurnar birtast þegar því er lokið.",
+        "needsWords": "Bættu við orði eða veldu sendanda eða innihald í Síum til að leita innan þessara dagsetninga",
+        "values": {
+            "mine": "Þín eigin skilaboð",
+            "link": "Skilaboð með tengli",
+            "image": "Skilaboð með mynd",
+            "file": "Skilaboð með skrá",
+            "poll": "Skilaboð með könnun"
+        },
+        "chip": {
+            "from": "Frá {{name}}",
+            "mine": "Sent af mér",
+            "link": "Með tengli",
+            "image": "Með mynd",
+            "file": "Með skrá",
+            "poll": "Með könnun",
+            "list": "Leitarsíur",
+            "after": "Eftir {{date}}",
+            "before": "Fyrir {{date}}",
+            "on": "Dagsetning: {{date}}",
+            "invalid": "Fluux skilur ekki {{filter}}",
+            "remove": "Fjarlægja {{label}}"
+        },
+        "dates": {
+            "today": "Í dag",
+            "yesterday": "Í gær",
+            "thisMonth": "Þessi mánuður",
+            "thisYear": "Þetta ár"
+        },
+        "operators": {
+            "label": "Síur"
+        },
         "filter": {
             "all": "Allt",
             "conversations": "Spjall",
@@ -1640,7 +2048,9 @@
         "previewBanner": "Þú ert að skoða forskoðun á leitarniðurstöðu",
         "goToMessage": "Fara í skilaboð",
         "loadingContext": "Hleð skilaboðum…",
+        "previewCapNotice": "Forskoðunin er takmörkuð við {{limit}} skilaboð. Eldri skilaboð eru í samtalinu.",
         "errors": {
+            "serverNeedsWords": "Skjalasafn þjónsins þarf orð til að leita að, nema innan samtals milli tveggja",
             "failed": "Leit mistókst",
             "archiveRooms": "Þjónninn styður ekki leit í skjalasafni herbergja",
             "archiveUnsupported": "Þjónninn styður ekki leit í skjalasafni. Prófaðu að leita innan samtals.",
@@ -1653,5 +2063,149 @@
         "edit": "{{nickname}} (breytt): {{text}}",
         "retraction": "{{nickname}} eyddi skilaboðum",
         "messages": "{{nickname}}: {{count}} ný skilaboð"
+    },
+    "saved": {
+        "title": "Vistuð skilaboð",
+        "marker": "Vistað",
+        "empty": "Engin vistuð skilaboð",
+        "emptyHint": "Opnaðu Meira-valmynd skilaboða og veldu Vista skilaboð til að geyma þau hér.",
+        "remove": "Fjarlægja úr vistuðum",
+        "encrypted": "Dulrituð skilaboð",
+        "deleted": "Skilaboðum eytt",
+        "tryAgain": "Reyna aftur",
+        "full": "Listi vistaðra skilaboða er fullur ({{count}}). Fjarlægðu eitt til að vista annað.",
+        "refused": "Þjónninn þinn neitaði að geyma þessi skilaboð.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Vistað í þessu samtali ({{count}}). Aðeins þú sérð þau.",
+        "scopeLabel": "Í {{name}}",
+        "clearScope": "Sýna öll vistuð skilaboð",
+        "onlyYou": "Aðeins þú sérð vistuðu skilaboðin þín",
+        "zeroTitle": "Geymdu skilaboðin sem skipta máli",
+        "factPrivate": "Aðeins þú sérð þau, líka í spjallrásum",
+        "factDevices": "Aðgengileg í öllum tækjunum þínum",
+        "factOriginal": "Einn smellur aftur í upprunalegu skilaboðin",
+        "paneSavedOn": "Vistað {{date}}",
+        "panePosition": "{{index}} af {{total}}",
+        "copyOnly": "Samtalssagan er ekki í þessu tæki, svo þetta er afritið sem þú vistaðir."
+    },
+    "errorBoundary": {
+        "title": "Eitthvað fór úrskeiðis",
+        "description": "Ekki tókst að birta þennan hluta Fluux. Restin af forritinu virkar áfram.",
+        "panel": "Ekki tókst að birta þetta spjald.",
+        "message": "Ekki tókst að birta þessi skilaboð.",
+        "retry": "Reyna aftur",
+        "appDescription": "Fluux lenti í óvæntri villu. Endurhleðsla lagar það yfirleitt.",
+        "renderLoopTitle": "Fluux stöðvaði teiknilykkju",
+        "renderLoopDescription": "Fluux greindi teiknilykkju og stöðvaði hana áður en forritið fraus. Þetta er villa. Greiningarupplýsingarnar hjálpa okkur að laga hana.",
+        "recentStateChanges": "Nýlegar stöðubreytingar ({{count}})",
+        "technicalDetails": "Tæknilegar upplýsingar",
+        "copyDiagnostic": "Afrita greiningarupplýsingar",
+        "copyFailed": "Afritun mistókst",
+        "reloadApp": "Endurhlaða Fluux",
+        "forceReloadHint": "Ef þetta heldur áfram, ýttu á Cmd+Shift+R (Ctrl+Shift+R á Windows og Linux) til að þvinga endurhleðslu."
+    },
+    "storageOutdated": {
+        "title": "Fluux var uppfært í öðrum flipa",
+        "description": "Endurhladdu þennan flipa til að nota nýju útgáfuna. Þangað til gætu ferill og leit verið hægari.",
+        "reload": "Endurhlaða"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Skilyrði fyrir deilingu",
+        "shareInRoom": "Deila lestrarstöðu minni",
+        "roomDescription": "Senda aðeins í staðfestum, óskráðum, ónafnlausum herbergjum sem eru eingöngu fyrir meðlimi, með færri en 20 viðstöddum með stöðug auðkenni í herberginu. Dulkóðuð skilaboð eru undanskilin.",
+        "offHidesReaders": "Ef slökkt er á deilingu felur það stöðu annarra og stöðvar nýjar uppfærslur en eyðir ekki vistuðum lestrarstöðum úr safninu.",
+        "metadata": "Herbergið fær lestrarstöðuna þína og getur vistað hana í safninu. Fólk í herberginu getur séð hana.",
+        "readThroughHere": "Lesið hingað:",
+        "others_one": "+{{count}} annar",
+        "others_other": "+{{count}} aðrir",
+        "readerCount_one": "{{count}} lesandi",
+        "readerCount_other": "{{count}} lesendur",
+        "exactPosition": "Fólk með síðari lestrarstöðu er ekki á þessum lista.",
+        "readThrough": "Lesið að þessum skilaboðum",
+        "readers": "Lesið að þessum skilaboðum: {{names}}",
+        "saveFailed": "Ekki tókst að vista valið á þessu tæki. Slökkt er á deilingu hér, en hún gæti hafist aftur þegar forritið er opnað á ný. Athugaðu aðgang að geymslu.",
+        "sharedChoice": "Stillingin samstillist milli uppfærðra forrita á þessum reikningi. Eldri forrit kunna að nota eigin staðbundna stillingu.",
+        "syncFailed": "Slökkt er á deilingu á þessu tæki. Ekki tókst að staðfesta val reikningsins eða síðustu breytingu. Önnur tæki gætu enn deilt."
+    },
+    "connectionMinimum": {
+        "label": "Lágmarksöryggisstig tengingar",
+        "none": "Ekkert lágmark",
+        "atLeast": "Stig {{level}} eða hærra",
+        "only": "Aðeins stig 3",
+        "saveReconnect": "Vista og tengjast aftur",
+        "description": "Gildir fyrir þennan reikning á þessu tæki.",
+        "invalid": "Vistað lágmark er ógilt eða ekki stutt",
+        "notSaved": "Stigið sem þú valdir var ekki vistað, svo fyrra stigið gildir áfram. Reyndu aftur.",
+        "accountAddress": "Ekki er hægt að vista stig fyrir þetta vistfang aðgangs. Sláðu það inn sem name@example.com, án gáttar eða slóðar.",
+        "refusal": {
+            "server": {
+                "title": "Þjónninn uppfyllir ekki lágmarksstigið þitt",
+                "body": "Engin innskráningargögn voru send. Til að halda lágmarkinu skaltu tengjast aftur eða breyta vistfangi þjónsins. Til að nota þennan þjón samt skaltu velja lægra stig."
+            },
+            "unavailable": {
+                "title": "Lágmarksstig er ekki í boði á þessu tæki",
+                "body": "Þetta tæki getur ekki boðið upp á lágmarksstigið sem er vistað fyrir þennan aðgang, svo engin innskráningargögn voru send. Veldu annað stig og tengstu síðan."
+            },
+            "endpoint": {
+                "title": "Lágmarksstig krefst beinnar tengingar",
+                "body": "Lágmarksstig virkar aðeins yfir beina TLS- eða STARTTLS-tengingu, ekki WebSocket-vistfang, svo engin innskráningargögn voru send. Skildu vistfang þjónsins eftir autt, sláðu inn tls://- eða tcp://-vistfang, eða veldu „Ekkert lágmark“."
+            },
+            "changed": {
+                "title": "Lágmarksstigi breytt meðan á innskráningu stóð",
+                "body": "Þessi innskráning stöðvaðist áður en nokkur innskráningargögn voru send. Tengstu aftur til að nota stigið sem nú er valið."
+            },
+            "notSaved": {
+                "title": "Lágmarksstig var ekki vistað",
+                "body": "Ekki tókst að vista síðustu breytingu þína á lágmarksstiginu, svo fyrra stigið gildir áfram. Engin innskráningargögn voru send. Veldu stigið aftur, eða tengstu til að skrá þig inn með fyrra stiginu."
+            },
+            "invalid": {
+                "title": "Ekki tókst að lesa lágmarksstigið þitt",
+                "body": "Ekki tókst að lesa lágmarksstigið sem er vistað fyrir þennan aðgang, svo engin innskráningargögn voru send. Veldu stig og tengstu síðan."
+            },
+            "setup": {
+                "title": "Ekki tókst að undirbúa tenginguna",
+                "body": "Forritið gat ekki undirbúið tengingu á lágmarksstiginu þínu, svo engin innskráningargögn voru send. Tengstu aftur. Ef þetta heldur áfram að mistakast skaltu endurræsa forritið."
+            },
+            "account": {
+                "title": "Athugaðu vistfang aðgangsins",
+                "body": "Ekki er hægt að skrá sig inn með þessu vistfangi aðgangs, svo engin innskráningargögn voru send. Sláðu það inn sem name@example.com, án gáttar eða slóðar, og tengstu síðan."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "Um TLS-stig",
+        "minimumTitle": "Um lágmarksstig",
+        "rule": "Ef þú velur lágmark hindrar Fluux innskráningu þegar tengingin uppfyllir það ekki.",
+        "scope": "Þessi stig lýsa TLS milli Fluux og netþjónsins þíns, ekki enda-í-enda dulritun skilaboða eða tengingum milli netþjóna.",
+        "requirements": "Stig 1–3 krefjast staðfests auðkennis netþjóns, samþykktrar dulmálssvítu og samþykktrar aðferðar við lyklaskipti. Í tölvuforritinu gildir einnig skírteini sem þú treystir fyrir reikninginn, jafnvel þótt þú hafir ekki borið fingrafar þess saman.",
+        "requirementsMobile": "Stig 1–3 krefjast staðfests auðkennis netþjóns, samþykktrar dulmálssvítu og samþykktrar aðferðar við lyklaskipti. Skírteini sem þú treystir fyrir þennan reikning eftir að fingrafar þess passaði við fingrafarið frá stjórnanda netþjónsins telst staðfesta auðkenni hans. Tengingin verður samt að uppfylla dulkóðunarkröfur stigsins.",
+        "level": "Stig {{level}}",
+        "level1": "TLS 1.2 með hefðbundnum lyklaskiptum.",
+        "level2": "TLS 1.3 með hefðbundnum lyklaskiptum.",
+        "level3": "TLS 1.3 með blönduðum lyklaskiptum sem standast skammtatölvur (hefðbundin og ML-KEM).",
+        "level0": "Stig 0 varar við úreltu reikniriti; ekki er hægt að velja það sem lágmark.",
+        "none": "Heldur venjulegu samkomulagsferli án þess að bæta við kröfu um TLS-stig.",
+        "accept1": "Samþykkir stig 1, 2 og 3.",
+        "accept2": "Samþykkir stig 2 og 3.",
+        "accept3": "Samþykkir aðeins stig 3.",
+        "availability": "Nýir valkostir ráðast af því sem þessi útgáfa forritsins getur framfylgt, ekki af núverandi tengingarstigi."
+    },
+    "preview": {
+        "pollClosed": "Könnun lokað: {{title}}",
+        "photo": "Mynd",
+        "video": "Myndskeið",
+        "audio": "Hljóð",
+        "code": "Kóði",
+        "text": "Texti",
+        "pdf": "PDF",
+        "book": "Bók",
+        "spreadsheet": "Töflureiknir",
+        "presentation": "Kynning",
+        "document": "Skjal",
+        "archive": "Safnskrá",
+        "file": "Skrá"
     }
 }

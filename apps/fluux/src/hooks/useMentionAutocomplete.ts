@@ -1,4 +1,6 @@
-import { useState, useRef } from 'react'
+import { useState } from 'react'
+import { MAX_SUGGESTIONS } from '@/constants/ui'
+import { suggestionMatchRank } from '@/utils/suggestionMatchRank'
 import type { RoomOccupant, RoomRole, MentionReference } from '@fluux/sdk'
 
 /**
@@ -18,7 +20,9 @@ export interface MentionAutocompleteState {
   query: string // Text after @ for filtering
   triggerIndex: number // Position of @ in text
   selectedIndex: number // Keyboard navigation index
-  matches: MentionMatch[] // Filtered matches (includes @all + occupants)
+  navSerial?: number // Counts Up/Down moves made by the key handler (handled move vs reset)
+  matches: MentionMatch[] // Visible matches (includes @all + occupants)
+  totalMatches: number // Matching nicks before the visible suggestion limit
 }
 
 /**
@@ -26,8 +30,8 @@ export interface MentionAutocompleteState {
  *
  * Detects @ mentions in text and provides autocomplete suggestions
  * from room occupants and message history authors, plus @all for
- * room-wide mentions. Occupants are listed first, followed by
- * history-only nicks (people who posted but are no longer present).
+ * room-wide mentions. Exact and prefix matches come first; ties keep occupants
+ * ahead of history-only nicks (people who posted but are no longer present).
  *
  * @example
  * ```tsx
@@ -43,11 +47,12 @@ export interface MentionAutocompleteState {
  */
 export function useMentionAutocomplete(
   text: string,
-  cursorPosition: number,
+  cursorPosition: number | null,
   occupants: Map<string, RoomOccupant>,
   ownNickname: string,
   roomJid: string,
-  messageNicks?: Set<string>
+  messageNicks?: Set<string>,
+  references: readonly MentionReference[] = []
 ): {
   state: MentionAutocompleteState
   selectMatch: (index: number) => { newText: string; newCursorPosition: number; reference: MentionReference }
@@ -55,14 +60,15 @@ export function useMentionAutocomplete(
   dismiss: () => void
 } {
   const [selectedIndex, setSelectedIndex] = useState(0)
-  const [dismissed, setDismissed] = useState(false)
-  const dismissedAtTriggerRef = useRef<number>(-1)
-  const currentTriggerRef = useRef<number>(-1)
+  const [navSerial, setNavSerial] = useState(0)
+  const [dismissedTriggerIndex, setDismissedTriggerIndex] = useState<number | null>(null)
 
   // Detect @ trigger and extract query
   const detectTrigger = (): { isActive: boolean; query: string; triggerIndex: number } => {
-    if (dismissed) {
-      return { isActive: false, query: '', triggerIndex: currentTriggerRef.current }
+    // A null caret means there is no current typing query (for example after
+    // moving the caret or restoring a draft). Text alone must not reopen it.
+    if (cursorPosition === null) {
+      return { isActive: false, query: '', triggerIndex: -1 }
     }
 
     // Look for @ before cursor
@@ -85,7 +91,8 @@ export function useMentionAutocomplete(
       }
     }
 
-    if (atIndex === -1) {
+    // Editing the separator after a completed token is still not a new query.
+    if (atIndex === -1 || references.some(ref => atIndex >= ref.begin && atIndex < ref.end)) {
       return { isActive: false, query: '', triggerIndex: -1 }
     }
 
@@ -97,12 +104,17 @@ export function useMentionAutocomplete(
       return { isActive: false, query: '', triggerIndex: -1 }
     }
 
-    // Store current trigger position for dismiss tracking
-    currentTriggerRef.current = atIndex
     // Normalize to NFC so that composed (ë) and decomposed (e + ̈) forms match consistently
     return { isActive: true, query: queryText.normalize('NFC').toLowerCase(), triggerIndex: atIndex }
   }
-  const { isActive, query, triggerIndex } = detectTrigger()
+  const { isActive: hasTrigger, query, triggerIndex } = detectTrigger()
+  const isDismissed = triggerIndex === dismissedTriggerIndex
+  const isActive = hasTrigger && !isDismissed
+
+  // Moving the caret drops the typing snapshot without removing the dismissed @.
+  if (dismissedTriggerIndex !== null && (isActive || text[dismissedTriggerIndex] !== '@')) {
+    setDismissedTriggerIndex(null)
+  }
 
   // Build matches list
   const buildMatches = (): MentionMatch[] => {
@@ -137,24 +149,22 @@ export function useMentionAutocomplete(
     }
 
     return [...result, ...occupantMatches, ...historyMatches]
+      .map(match => ({ match, rank: suggestionMatchRank(query, match.nick) }))
+      .sort((a, b) => a.rank - b.rank)
+      .map(({ match }) => match)
   }
-  const matches = buildMatches()
+  const allMatches = buildMatches()
+  // Rendered options and keyboard navigation use the same bounded, ranked set.
+  const matches = allMatches.slice(0, MAX_SUGGESTIONS)
 
   // Reset selection when matches change (guard: only call setState when value actually changes)
   if (selectedIndex >= matches.length && selectedIndex !== 0) {
     setSelectedIndex(0)
   }
 
-  // Reset dismissed state when a NEW @ trigger appears (different position)
-  // Only reset if currently dismissed and we have a valid new trigger at a different position
-  if (dismissed && triggerIndex >= 0 && triggerIndex !== dismissedAtTriggerRef.current) {
-    setDismissed(false)
-    dismissedAtTriggerRef.current = -1
-  }
-
   const selectMatch = (index: number): { newText: string; newCursorPosition: number; reference: MentionReference } => {
     const match = matches[index]
-    if (!match) {
+    if (!match || cursorPosition === null) {
       throw new Error('Invalid match index')
     }
 
@@ -186,6 +196,7 @@ export function useMentionAutocomplete(
   const moveSelection = (direction: 'up' | 'down') => {
     if (matches.length === 0) return
 
+    setNavSerial((n) => n + 1)
     setSelectedIndex((prev) => {
       if (direction === 'up') {
         return prev <= 0 ? matches.length - 1 : prev - 1
@@ -196,19 +207,19 @@ export function useMentionAutocomplete(
   }
 
   const dismiss = () => {
-    // Record where we dismissed so we don't immediately reactivate
-    dismissedAtTriggerRef.current = currentTriggerRef.current
-    setDismissed(true)
+    if (isActive) setDismissedTriggerIndex(triggerIndex)
     setSelectedIndex(0)
   }
 
   return {
     state: {
       isActive: isActive && matches.length > 0,
-      query,
+      query: isDismissed ? '' : query,
       triggerIndex,
       selectedIndex,
+      navSerial,
       matches,
+      totalMatches: allMatches.length,
     },
     selectMatch,
     moveSelection,

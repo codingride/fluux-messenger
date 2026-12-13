@@ -51,8 +51,116 @@ When lookup confirms the target is missing or deleted, Fluux shows
 **This message is no longer available**. A failed archive request produces
 **Could not load this message**, not a deletion
 claim. Links reveal the room address and archive id, not the message text, and do
-not grant access to a room. There is no web landing page, forwarded copy or
-message preview in this format's initial implementation.
+not grant access to a room. There is no web landing page. Forward adds a quoted copy, described below.
+
+### Sharing inside chats
+
+Sending a body containing a room message link adds an XEP-0372 reference with
+`type="data"` and `uri` set to the link. The body remains readable in other XMPP
+clients; no original room text is embedded. References travel inside the encrypted
+payload when the chat uses end-to-end encryption. Receivers retain references in
+live messages and archived history, prefer a valid data reference, and fall back
+to finding the link in the body. The SDK's `findRoomMessageLink` implements this
+selection; `roomMessageLinkReferences` finds pasted links and their body ranges.
+
+Below a shared link, a joined reader sees a quote with the room name, sender,
+time and a two-line excerpt resolved from their own resident history, local
+cache or archive. `readRoomMessagePreview` performs this lookup without adding
+arrivals, moving a room's history window or claiming archive coverage. When the
+original comes from the archive, the lookup reads subsequent pages (at most 100
+entries each, fewer where the server caps pages lower) to apply separately archived edits and deletions before displaying
+its text. To keep many links in one room from flooding the server, a lookup reads
+at most ten such pages and each client instance runs at most two of these walks
+at once; others wait. The first page asks only for entries from the original's time on, so a server that reports a count lets the lookup stop right away, after about three requests, when that tail alone exceeds what the cutoff can read. The time used is the archive's own time for the original, and an edit or deletion on that first page still applies before the lookup gives up. If the cutoff is reached before the archive ends, the quote
+is unavailable (the same state as a failed lookup) rather than possibly stale. Live updates
+also reconcile quotes whose targets are no longer in the resident window. Update
+references resolve against canonical room/cache/archive targets, so a sender id
+cannot shadow another message's room-assigned id. Closing or unmounting a quote
+cancels further lookup pages and entry decryption; an already pending request may
+finish. A deleted
+target shows **Message deleted**; a failed lookup keeps an **Open message in
+room** link rather than claiming deletion. Undecryptable content is never quoted.
+
+A reader who has not joined sees only the room name and **Join the room to see
+it**. No cache or archive content is disclosed to that reader. The preview opens
+the same in-app navigation as the text link; it does not join automatically.
+Leaving a room or changing accounts hides its quote and invalidates pending
+preview reads.
+
+**Forward message** on a linkable room message, or on a readable one-to-one message, opens a picker of contacts, existing
+chats and currently joined rooms where you can send messages. On phones it is in
+the long-press action menu.
+Typing narrows the list by name or by the part of the address before @, and Enter
+picks the highlighted entry; only listed destinations can be picked.
+Choose one destination, optionally add a comment, then press **Send**, or Enter in the
+comment; as in the chat composer, Shift-Enter adds a line, Enter adds a line on a phone,
+and Cmd-Enter (Ctrl-Enter on Windows and Linux) always sends. The button shows the key
+that sends. Fluux sends
+one ordinary message: the comment (if any), a plain-text quote attributed to the
+author (`> Nick wrote:` followed by the quoted lines, clipped at 500 characters),
+then the room message link, with the same XEP-0372 data reference as a pasted link.
+A source that is retracted or cannot be read is forwarded as the link only.
+A forward to a room always sends this quoted form.
+
+A one-to-one message has no room link, so its forward is the comment and the quote only, with no link or data reference. The quote names a room message by the nickname it was sent under and a one-to-one sender by address, never by your contact-list name; your own one-to-one message is named by your published nickname (XEP-0172), else the first part of your address. Replies quote under the same names. The SDK writes both (`sendMessage` with `replyTo.message`, and `forwardMessage`). To a one-to-one chat it also carries the structured copy below, whose fallback marker covers the quote alone.
+
+The generated quote and link are marked with XEP-0428 Fallback Indication:
+`<fallback xmlns="urn:xmpp:fallback:0" for="urn:fluux:forward-quote:0">` with one
+`<body start end/>` range covering the quote and link (code points, XEP-0426). The
+comment stays outside the range. A reader keeps the marker with the link's data
+reference and hides the range only while its preview shows the source's own
+content, which requires the reader to be in the room and the source to be readable.
+Otherwise (not joined, deleted, still loading or undecryptable) the quote and link
+stay visible under the label **Quoted copy from a forwarded message**. Other clients
+do not know this feature name and show the quote and link as plain text. A marker
+whose range holds no room message link is ignored.
+
+In an encrypted chat the quote, link, reference and fallback marker all travel
+inside the encrypted payload; the outer body keeps only the generic encryption
+notice, and a failed encryption never falls back to plaintext. A failed send that
+is retried keeps the marker. Cancelling sends nothing; a send failure keeps the
+picker and comment available. Forward is unavailable for whispers, unconfirmed
+messages and, for a room message, messages without a room archive id, just like Copy message link.
+A message that arrived encrypted, in a chat or a room, can be forwarded with its
+text or file only into an encrypted chat: rooms are not offered for it, and a send,
+retry or edit that would go out unencrypted is refused before anything is sent. Its
+room message link alone may go anywhere. A retracted or failed one-to-one
+message, or an undecryptable one, has no Forward; an undecryptable room message still
+offers the link only. A message whose decryption failed for good counts as undecryptable. The SDK's `forwardMessage` holds other callers to the same rules: it refuses a whisper, a failed message and a forward with neither a quote nor a link, and sends no file of an unreadable source. Its `sendMessage` refuses to quote a whisper in a public reply; a whisper is answered privately. A message that holds a structured copy, beside a comment or alone, forwards its displayed comment and the copied text under its claimed author as one readable quote, with no nested copy.
+
+**Structured copy (XEP-0297).** A forward to a one-to-one chat is one stanza for every
+reader: the same comment, quote and link as the quoted form above, plus a standalone
+`<forwarded xmlns="urn:xmpp:forward:0">` copy, and a XEP-0428
+`<fallback xmlns="urn:xmpp:fallback:0" for="urn:xmpp:forward:0">` whose `<body start end/>`
+marks the quote and link (code points, as in the body). Fluux asks no device what it
+supports: a reader that shows the copy may hide the marked text, and any other reader
+shows the whole body. Fluux hides the marked text only while it shows the copy; a message
+whose copy is missing (an archive may drop extensions), malformed, retracted or still
+encrypted keeps it visible, and a marker outside the body is ignored. The stored marker remembers the exact text it marked, so an edit that changes that text leaves the copy and shows the whole new body. In an encrypted chat a marker outside the payload is dropped with an outer copy, and only the payload's marker counts. Search still indexes the quote text. A reader that shows
+copies but ignores XEP-0428 would show the quote and the copy together. Every room gets
+the quoted form alone. The
+copy holds a `<delay/>` with the original time and a `<message from=...>` whose
+children are the plain body and, when known, an XEP-0359 `<stanza-id by=... id=.../>` naming the original's archive id (a room's, or the sender's own archive); the inner `id` attribute is the original's own id; `from` is the room occupant address for a room message and the sender's address for a one-to-one message; the inner message `type` is the source message's own (`groupchat` or `chat`), kept for a retry. The text is
+the sender's claim, not verified history. A receiver reads only that plain body,
+the sender, the time and those ids (the ids are never an identity of the message that
+carries them, only a hint for finding the original), the body bounded to 4000 characters, with control and
+bidirectional-override characters removed; nested forwards and every other
+extension are ignored, and the inner message is never handled as a new arrival,
+correction, receipt or room event. Fluux shows it as a source card naming the
+claimed author, the room or direct chat and the day, and without a second preview of the link.
+The forwarding message's own file is drawn inside the card, and a click on it opens the file, not the original; beside a readable room message, a file that is not that message's own is flagged and shown with the claimed text. A file without a caption is quoted by its name, which counts as the room message's text only when the forward carries that message's own file.
+Clicking the card opens the original in context, looked up only on the click: the room message
+link the forward generated (the link that ends the marked quote), then the carried ids, then
+local history by sender, time (two minutes) and text, closest unique match only. A room original
+opens through the room message link route, a direct one in its conversation at that row; when
+nothing is found Fluux stays where it is and says the original is not in your history. In an encrypted
+chat the copy travels inside the encrypted payload only; a copy added outside the
+payload by anyone else is dropped. A retry keeps the copy and its original sender
+address, a copy received before the key was available is recovered with the body,
+and a copy may stand without an outer body, in which case the conversation list and
+notifications preview the copied text. A comment-only edit keeps the existing copy,
+while a failed signature check removes it. A retraction removes the copy from the
+open conversation and from storage along with the body.
 
 ## Login prefill principles
 
@@ -132,6 +240,27 @@ The app-specific scheme opens widget conversation links with account validation.
 
 - A bare `xmpp:alice@example.com` (no action) still prefills the JID.
 
+### Link actions inside the app
+
+When the app is online, an `xmpp:` link acts like this (RFC 5122, XEP-0147).
+Nothing a link says is ever sent for the person; they press the button.
+
+| URI                                              | Effect                                                                 |
+|--------------------------------------------------|------------------------------------------------------------------------|
+| `xmpp:bob@example.com?subscribe`                 | A contact whose presence you already receive (`to` or `both`): their chat opens. Anyone else: Add contact opens with the address filled in and nothing is sent. Your own address: nothing. A room address: the room opens without joining. |
+| `xmpp:team@example.com?message`                  | A room you have not joined opens with its Join button; it is not joined. A person's chat opens. |
+| `xmpp:alice@example.com?message;body=Hi`         | The text (control and direction-override characters removed, 4,000 characters at most) is added to the conversation's draft, or the room's, below any draft, with a blank line between. The same text already at the end of the draft is not added again. Other keys are ignored. |
+| `?join`, `?join;msg=…`                           | Unchanged: `join` joins the room; `join;msg=` opens a room message link. |
+
+Whether an address is a room or a person is decided by the first step that
+knows it: rooms Fluux holds, contacts and chats, then one disco#info question to
+the address's server (answered once per server name for the session; a
+`conference` identity means rooms), and only without an answer the name guess
+(`conference.`, `muc.`, `chat.` and similar). Only `connect` and a link with no
+action are login links; every other action is navigation, which waits for the
+app to be online and never fills the login form. Other XEP-0147 actions
+(`roster`, `remove`, `unsubscribe`, `invite`, …) open a chat as before.
+
 ### When it applies
 
 One router (`apps/fluux/src/utils/deepLinkRouter.ts`) reads the launch URL
@@ -142,7 +271,7 @@ on what is on screen:
   remembered FAST token or a keychain password): a login link (`connect`
   action, or a bare user address) replaces the saved account at any moment —
   the reconnect is abandoned, a connection in flight is cancelled, and the
-  login form opens with the link's account. A room-join or message link is
+  login form opens with the link's account. A room-join, message or subscribe link (any action but `connect`) is
   navigation: it waits and runs once the account is online.
 - **Logged out** (login form up): a login link prefills the form; a navigation
   link waits for the next time the app is online.
@@ -153,7 +282,10 @@ on what is on screen:
 Both cold-start (double-clicking a link with the app closed) and the
 running-instance case (clicking a link while the app runs) are covered. The
 login form reads the launch link before it consults the keychain, so a link
-that opened the app wins over a saved account.
+that opened the app wins over a saved account. On iOS, a link that launches the
+closed app arrives with the window scene's connection options;
+`SceneLaunch.swift` in the push plugin hands it to the deep link plugin the
+same way as a link opened while the app runs.
 
 ## Web: query-string parameters
 
@@ -190,7 +322,7 @@ prefill is invalid, so a malformed link cannot survive a reload.
 | `server` with a disallowed scheme               | Field dropped; a valid `jid` still applies.         |
 | A link prefill present at login                 | Beats the saved localStorage seed; skips keychain auto-connect for a different saved account. |
 | Startup reconnect pending + login link          | Reconnect abandoned (connection cancelled); login form with the link's account. |
-| Startup reconnect pending + `join` / `message` URI | Reconnect continues; the link runs once online.  |
+| Startup reconnect pending + any link action other than `connect` (`join`, `message`, `subscribe`, …) | Reconnect continues; the link runs once online.  |
 
 ## Limitations
 

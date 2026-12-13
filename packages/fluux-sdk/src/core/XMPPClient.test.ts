@@ -31,6 +31,8 @@ import {
 } from './localMdsPublishes'
 import { makeReadPointer } from '../stores/shared/readPointer'
 import { rosterStore } from '../stores/rosterStore'
+import { pinnedStore } from '../stores/pinnedStore'
+import { buildScopedStorageKey } from '../utils/storageScope'
 
 let mockXmppClientInstance: MockXmppClient
 
@@ -115,6 +117,45 @@ describe('XMPPClient', () => {
       expect(connect).toHaveBeenCalledTimes(1)
       expect(rosterStore.getState().contacts.size).toBe(0)
       expect(rosterStore.getState()).toMatchObject({ accountJid: 'new@example.com', isLoaded: false })
+    })
+
+    // Intent: after a page reload, stanzas replayed by stream resumption land on the saved roster,
+    // an empty one included, so it is loaded for its account before the transport opens.
+    it('loads the saved empty roster for its account before opening the transport', async () => {
+      const client = new XMPPClient({
+        debug: false,
+        storageAdapter: {
+          getSessionState: async () => null,
+          setSessionState: async () => {},
+          clearSessionState: async () => {},
+          getRoster: async () => [],
+        },
+      })
+      let atTransport: { isLoaded: boolean; accountJid: string | null } | undefined
+      vi.spyOn(client.connection, 'connect').mockImplementation(async () => {
+        const { isLoaded, accountJid } = rosterStore.getState()
+        atTransport = { isLoaded, accountJid }
+      })
+      rosterStore.getState().reset()
+
+      await client.connect({ jid: 'reload@example.com/device', password: 'fixture', server: 'example.com' })
+
+      expect(atTransport).toEqual({ isLoaded: true, accountJid: 'reload@example.com' })
+      client.destroy()
+    })
+
+    // Intent: a pin made before the first session phase, such as while starting offline, extends the saved list.
+    it('loads the saved pins of the account at connect, before any edit can run', async () => {
+      pinnedStore.getState().reset()
+      localStorage.setItem(buildScopedStorageKey('fluux:pinned-conversations', 'pins@example.com'),
+        JSON.stringify({ pins: [{ jid: 'alice@example.com', kind: 'chat' }], dirty: false, base: [{ jid: 'alice@example.com', kind: 'chat' }] }))
+      vi.spyOn(xmppClient.connection, 'connect').mockResolvedValue(undefined)
+      await xmppClient.connect({ jid: 'pins@example.com/device', password: 'fixture', server: 'example.com' })
+      expect(pinnedStore.getState().pins).toEqual([{ jid: 'alice@example.com', kind: 'chat' }])
+      pinnedStore.getState().pin('team@conference.example.com', 'room')
+      expect(pinnedStore.getState().pins.map(p => p.jid)).toEqual(['alice@example.com', 'team@conference.example.com'])
+      pinnedStore.getState().reset()
+      localStorage.clear()
     })
 
     it('discards an old account roster fetch completing after an account switch', async () => {
@@ -1868,6 +1909,39 @@ describe('XMPPClient', () => {
       await vi.advanceTimersByTimeAsync(0)
 
       expect(fetchAvatarDataSpy).toHaveBeenCalledWith('contact@example.com', 'abc123hash')
+    })
+
+    it('contains a rejected async internal handler instead of leaking an unhandled rejection', async () => {
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        vi.spyOn(xmppClient.profile, 'removeContactAvatar').mockRejectedValue(new Error('idb closed'))
+
+        ;(xmppClient as any).emit('avatarMetadataUpdate', 'contact@example.com', null)
+        await vi.advanceTimersByTimeAsync(0)
+
+        expect(unhandled).not.toHaveBeenCalled()
+        expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('avatarMetadataUpdate'), expect.any(Error))
+      } finally {
+        process.off('unhandledRejection', unhandled)
+        consoleError.mockRestore()
+      }
+    })
+
+    it('keeps notifying internal handlers after one throws', () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const later = vi.fn()
+      const unsubscribeThrowing = (xmppClient as any).onInternal('rosterLoaded', () => { throw new Error('boom') })
+      const unsubscribeLater = (xmppClient as any).onInternal('rosterLoaded', later)
+      try {
+        expect(() => (xmppClient as any).emit('rosterLoaded')).not.toThrow()
+        expect(later).toHaveBeenCalled()
+      } finally {
+        unsubscribeThrowing()
+        unsubscribeLater()
+        consoleError.mockRestore()
+      }
     })
 
     it('should wire a null avatarMetadataUpdate to profile.removeContactAvatar', async () => {

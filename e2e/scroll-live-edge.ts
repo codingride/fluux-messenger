@@ -1,5 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
+import { statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import type { DemoClient } from '@fluux/sdk/demo'
 import type { roomStore } from '@fluux/sdk/stores'
+import type { useSettingsStore } from '../apps/fluux/src/stores/settingsStore'
+import { arrive, keepJson, waitForActions } from './harness/messageInteraction'
 import { TYPING_TIMEOUT_MS } from '../packages/fluux-sdk/src/stores/typingTimeout'
 import { armPinBurst, finishPinBurst } from './harness/pinBurst'
 import { withPinWindow, type PinGrowthStep } from './harness/pinWindow'
@@ -8,7 +13,6 @@ import {
   STRESS_ROOM_JID,
   AT_BOTTOM_OK_PX,
   CLEAR_OF_BOTTOM_PX,
-  SETTLE_MS,
   settle,
   wheelAwayFromBottom,
   loadDemo,
@@ -67,6 +71,11 @@ test.describe('Virtualization scroll invariants', () => {
       state.advanceReadPointer(jid, { id: last.id })
     }, roomJid)
     await enableScrollTrace(page)
+    // Start the first open from the same settled chat as the second. The app's own startup
+    // selection can still be activating when the demo reports ready (see activateChat); its
+    // switch pin would then start after the window below is armed and be latched instead of
+    // the room's, ending the window before the room's measurement settle was sampled.
+    await activateChat(page, 'ava@fluux.chat')
 
     const evidence: unknown[] = []
     for (let open = 0; open < 2; open++) {
@@ -733,18 +742,20 @@ test.describe('Ambient re-pin re-arms follow-live from geometry', () => {
     ).toBeLessThanOrEqual(PIN_TOLERANCE_PX)
   })
 
-  // FLM-229's approved "did not scroll" condition and FLM-245 I1: a real hover hold
-  // changes the initial policy. Native takeover keeps that reading position, even inside the band.
+  // An explicit hold changes takeover policy: native movement inside the near-bottom band
+  // keeps the reader in history.
   test('a held message yields to near-bottom native scrolling without re-pinning', async ({ page }, testInfo) => {
     await enterAtBottom(page)
     const list = page.locator('[data-message-list]').first()
     await page.mouse.move(0, 0)
     await hoverList(page)
+    await page.mouse.down()
     await expect(list).toHaveAttribute('data-message-interaction', /.+/)
     const held = await list.getAttribute('data-message-interaction')
     // Scroll while the hold is active, not after a no-movement boundary release.
     await page.mouse.wheel(0, -100)
     await expect(list).not.toHaveAttribute('data-message-interaction')
+    await page.mouse.up()
     await expect.poll(async () => (await readGeometry(page)).distFromBottom).toBeGreaterThan(PIN_TOLERANCE_PX)
     await settle(page)
     const before = await readGeometry(page)
@@ -1194,7 +1205,7 @@ test.describe('Typing indicator never covers message text', () => {
       await captureTargetHighlight(page, id, () => page.evaluate(id => {
         (window as unknown as { __roomStore: typeof roomStore }).__roomStore.getState().setTargetMessageId(id)
       }, id))
-      await page.waitForTimeout(SETTLE_MS)
+      await settle(page)
       await setRoomTypers(page, STRESS_ROOM_JID, ['AwayBot'])
       const before = await measureGlued(page, id)
       await page.evaluate(async () => {
@@ -1206,14 +1217,14 @@ test.describe('Typing indicator never covers message text', () => {
         row.appendChild(image)
         await image.decode()
       })
-      await page.waitForTimeout(SETTLE_MS)
+      await settle(page)
       const grown = await measureGlued(page, id)
       expect(grown.top - before.top).toBeGreaterThan(1000)
       expect(grown.belowFold).toBeLessThanOrEqual(1)
       const widths = []
       for (const width of [1280, 760]) {
         await page.setViewportSize({ width, height: 700 })
-        await page.waitForTimeout(SETTLE_MS)
+        await settle(page)
         const geometry = await measureGlued(page, id)
         expect(geometry.belowFold).toBeLessThanOrEqual(1)
         const rowTop = await page.evaluate(id => {
@@ -1229,11 +1240,11 @@ test.describe('Typing indicator never covers message text', () => {
       await list.evaluate(element => { (element as HTMLElement).tabIndex = 0; (element as HTMLElement).focus() })
       const top = await list.evaluate(element => element.scrollTop)
       await page.keyboard.press('PageUp')
-      await page.waitForTimeout(SETTLE_MS)
+      await settle(page)
       const upward = await list.evaluate(element => element.scrollTop)
       expect(upward).toBeLessThan(top)
       await page.keyboard.press('PageDown')
-      await page.waitForTimeout(SETTLE_MS)
+      await settle(page)
       const downward = await list.evaluate(element => element.scrollTop)
       expect(downward).toBeGreaterThan(upward)
       await testInfo.attach('selected-layout-geometry', { body: JSON.stringify({ before, grown, widths, top, upward, downward }), contentType: 'application/json' })
@@ -1261,7 +1272,7 @@ test.describe('Typing indicator never covers message text', () => {
       const initialHighlight = await captureTargetHighlight(page, tailId, () => page.evaluate(id => {
         (window as unknown as { __roomStore: typeof roomStore }).__roomStore.getState().setTargetMessageId(id)
       }, tailId))
-      await page.waitForTimeout(SETTLE_MS)
+      await settle(page)
       const before = await measureGlued(page, tailId)
       expect(before.dist, 'target navigation must settle at the bottom').toBeLessThanOrEqual(GLUED_TOLERANCE_PX)
 
@@ -1278,7 +1289,7 @@ test.describe('Typing indicator never covers message text', () => {
         )!
         row.style.minHeight = `${row.getBoundingClientRect().height + 80}px`
       })
-      await page.waitForTimeout(SETTLE_MS)
+      await settle(page)
       const grown = await measureGlued(page, tailId)
       expect(grown.client).toBe(after.client)
       expect(grown.belowFold, 'content growth must not clip the retained target').toBeLessThanOrEqual(0)
@@ -1299,7 +1310,7 @@ test.describe('Typing indicator never covers message text', () => {
           incrementUnread: true,
         })
       }, STRESS_ROOM_JID)
-      await page.waitForTimeout(SETTLE_MS)
+      await settle(page)
       const appended = await measureGlued(page, tailId)
       expect(appended.dist, 'layout correction must not start following later messages').toBeGreaterThan(20)
       expect(appended.typingHeight, 'the typing fixture must keep the same band through the geometry comparison').toBe(after.typingHeight)
@@ -1316,11 +1327,12 @@ test.describe('Typing indicator never covers message text', () => {
         }).__roomStore.getState()
         store.setTargetMessageId('after-target-resize')
       }))
-      await page.waitForTimeout(SETTLE_MS)
+      await settle(page)
       const retargeted = await measureGlued(page, 'after-target-resize')
       expect(retargeted.dist).toBeLessThanOrEqual(GLUED_TOLERANCE_PX)
       if (interaction === 'held') {
         await list.locator('.message-row[data-message-id="after-target-resize"]').hover({ position: { x: 100, y: 12 } })
+        await page.mouse.down()
         await expect(list).toHaveAttribute('data-message-interaction')
       }
       const interactionBeforeWheel = await list.getAttribute('data-message-interaction')
@@ -1358,7 +1370,7 @@ test.describe('Typing indicator never covers message text', () => {
       }, upward.dist)
       expect(movement.afterLayout, 'growth below the browser anchor must leave scrollTop unchanged').toBe(movement.before)
       expect(movement.afterInput - movement.before, 'the downward input must apply in full').toBe(upward.dist)
-      await page.waitForTimeout(SETTLE_MS)
+      await settle(page)
       await page.evaluate((jid) => {
         const client = (window as unknown as {
           __demoClient: { emitSDK: (event: string, payload: unknown) => void }
@@ -1374,7 +1386,7 @@ test.describe('Typing indicator never covers message text', () => {
           incrementUnread: true,
         })
       }, STRESS_ROOM_JID)
-      await page.waitForTimeout(SETTLE_MS)
+      await settle(page)
       const recovered = await measureGlued(page, 'after-growth-takeover')
       await testInfo.attach('target-growth-geometry', {
         body: JSON.stringify({ before, after, grown, appended, retargeted, initialHighlight, retargetHighlight, interactionBeforeWheel, upward, movement, recovered }),
@@ -1970,6 +1982,114 @@ test.describe('Send-stick diagnostic (1:1)', () => {
 
     expect(after.lastVisible, 'the reconciled last message must be fully visible at the bottom').toBe(true)
     expect(after.distFromBottom ?? 999, 'the view must be pinned to the bottom after reconcile').toBeLessThan(AT_BOTTOM_OK_PX)
+  })
+})
+
+test.describe('Reaction toolbar at the live edge', () => {
+  test.use({ viewport: { width: 1100, height: 640 }, deviceScaleFactor: 1 })
+
+  // FLM-1313: keep the chat pinned in every frame when a toolbar reaction grows the image above the latest text.
+  test('reacting to an image above the latest message keeps the bottom pinned', async ({ page, browser, baseURL }, testInfo) => {
+    const jid = 'emma@fluux.chat'
+    const id = 'reaction-portrait'
+    const tailId = 'reaction-following-text'
+    const name = 'portrait-600x800.jpg'
+    const portrait = fileURLToPath(new URL(`./fixtures/media/${name}`, import.meta.url))
+    const origin = new URL(baseURL!).origin
+    const src = `${origin}/demo/${name}`
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url())
+      if (url.href === src) return route.fulfill({ contentType: 'image/jpeg', path: portrait })
+      return url.origin === origin ? route.continue() : route.abort()
+    })
+    await loadDemo(page)
+    await page.evaluate(() => (window as unknown as { __demoClient: DemoClient }).__demoClient.stopAnimation())
+    await activateChat(page, jid)
+    await page.evaluate(({ jid, id, src, name, size }) => {
+      const demo = window as unknown as { __demoClient: DemoClient; __settingsStore: typeof useSettingsStore }
+      demo.__settingsStore.getState().setMediaAutoDownload('always')
+      demo.__demoClient.emitSDK('chat:message', { message: { id, stanzaId: undefined, originId: undefined, from: jid, body: '',
+        type: 'chat', conversationId: jid, isOutgoing: false, timestamp: new Date(),
+        attachment: { url: src, name, size, width: 600, height: 800, mediaType: 'image/jpeg' },
+      }, isLiveArrival: true })
+    }, { jid, id, src, name, size: statSync(portrait).size })
+    const list = page.locator('[data-message-list]')
+    const row = list.locator(`.message-row[data-message-id="${id}"]`)
+    const chip = row.locator('[data-reaction-emoji="👍"]')
+    await expect.poll(() => row.locator('img').evaluateAll(imgs =>
+      imgs.some(img => (img as HTMLImageElement).naturalWidth === 600))).toBe(true)
+    await arrive(page, 'chat', [tailId], false, 'Can we do a quick sync at 4?')
+    const tail = list.locator('.message-row').last()
+    await expect(tail).toHaveAttribute('data-message-id', tailId)
+    await enableScrollTrace(page)
+    await list.evaluate(el => el.closest<HTMLElement>('[tabindex="0"]')!.focus())
+    const pinDone = page.waitForEvent('console', { predicate: async message =>
+      message.text().startsWith('[Scroll] PIN completed') && (await message.args()[1]?.jsonValue())?.trigger === 'fab' })
+    await page.keyboard.press('End')
+    expect((await (await pinDone).args()[1].jsonValue()).outcome).toBe('settled')
+    await expect(row).toBeInViewport()
+    await expect(row.locator('[data-reaction-emoji]')).toHaveCount(0)
+
+    // Locator hover can scroll a partially visible portrait into view before the click.
+    const body = (await row.locator('[data-message-body]').boundingBox())!
+    const viewport = (await list.boundingBox())!
+    await page.mouse.move(body.x + 140, Math.max(body.y + Math.min(body.height / 2, 45), viewport.y + 4))
+    await waitForActions(page, id)
+    const label = 'React with 👍'
+    const button = row.getByRole('button', { name: label, exact: true })
+    const bounds = (await button.boundingBox())!
+    const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+    await page.mouse.move(point.x, point.y)
+    const hit = await page.evaluate(({ x, y }) => {
+      const target = document.elementFromPoint(x, y)
+      return { label: target?.closest('button')?.getAttribute('aria-label'), row: target?.closest('.message-row')?.getAttribute('data-message-id') }
+    }, point)
+    expect(hit).toEqual({ label, row: id })
+    await page.screenshot({ path: testInfo.outputPath('before-reaction.png') })
+
+    const trace: string[] = []
+    page.on('console', message => { if (message.text().startsWith('[Scroll]')) trace.push(message.text()) })
+    const recorder = await list.evaluateHandle((el, { id, tailId }) => {
+      const read = () => ({ top: el.scrollTop, total: el.scrollHeight, client: el.clientHeight,
+        distance: el.scrollHeight - el.clientHeight - el.scrollTop,
+        rowHeight: el.querySelector(`.message-row[data-message-id="${CSS.escape(id)}"]`)?.getBoundingClientRect().height ?? 0,
+        tailBottom: el.querySelector(`.message-row[data-message-id="${CSS.escape(tailId)}"]`)?.getBoundingClientRect().bottom ?? null,
+        viewportBottom: el.getBoundingClientRect().bottom,
+        hold: el.getAttribute('data-message-interaction'),
+        reacted: !!el.querySelector(`.message-row[data-message-id="${CSS.escape(id)}"] [data-reaction-emoji="👍"]`),
+      })
+      const before = read()
+      const frames: (ReturnType<typeof read> & { at: number })[] = []
+      let click: { trusted: boolean; label: string | null | undefined; row: string | null | undefined } | null = null
+      const finish = new Promise<void>((resolve, reject) => {
+        el.addEventListener('click', event => {
+          const target = event.target as Element
+          click = { trusted: event.isTrusted, label: target.closest('button')?.getAttribute('aria-label'),
+            row: target.closest('.message-row')?.getAttribute('data-message-id') }
+        }, { capture: true, once: true })
+        const sample = (at: number) => {
+          if (click) frames.push({ at, ...read() })
+          if (frames.filter(frame => frame.reacted).length >= 20) resolve()
+          else if (frames.length >= 240) reject(new Error('Reaction did not render within the frame window'))
+          else requestAnimationFrame(sample)
+        }
+        requestAnimationFrame(sample)
+      })
+      return { before, result: async () => { await finish; return { frames, click } } }
+    }, { id, tailId })
+    const before = await recorder.evaluate(rec => rec.before)
+    expect(before.total).toBeGreaterThan(before.client)
+    expect(before.distance, 'the click must start at the actual bottom').toBeLessThanOrEqual(1)
+    await page.mouse.click(point.x, point.y)
+    const { frames, click } = await recorder.evaluate(rec => rec.result())
+    await recorder.dispose()
+    await expect(chip).toHaveText('👍1')
+    await page.screenshot({ path: testInfo.outputPath('after-reaction.png') })
+    const maxDistance = Math.max(...frames.map(frame => frame.distance))
+    await keepJson('toolbar-reaction-frames', { browser: browser.version(), before, click, frames, maxDistance, trace })
+    expect(click).toEqual({ trusted: true, label, row: id })
+    expect(frames.at(-1)!.rowHeight, 'the first reaction must grow the clicked row').toBeGreaterThan(before.rowHeight)
+    expect(maxDistance, 'no sampled frame may open a gap below the newest message').toBeLessThanOrEqual(1)
   })
 })
 
@@ -2679,7 +2799,7 @@ test.describe('Incoming reaction under a stationary pointer', () => {
           }
           return id
         }, { kind, jid, reading, mode })
-        await expect(page.locator(`.message-row[data-message-id="${lastId}"]`)).toBeInViewport()
+        // Initial unread positioning may still own the viewport when fixture rows arrive.
         // A raw scrollTop write cancels an incoming pin as user takeover. Navigate through the
         // app instead, and wait for its measured settlement rather than the helper's fixed delay.
         await page.locator('[data-message-list]').evaluate(el => el.closest<HTMLElement>('[tabindex="0"]')!.focus())
@@ -2694,6 +2814,7 @@ test.describe('Incoming reaction under a stationary pointer', () => {
         await page.keyboard.press('End')
         const navigation = await (await navigationDone).args()[1].jsonValue()
         expect(navigation.outcome, 'End must settle the bottom before interaction starts').toBe('settled')
+        await expect(page.locator(`.message-row[data-message-id="${lastId}"]`)).toBeInViewport()
         // Replay the captured WebKit endpoint: a fractional row measurement left exactly one
         // CSS pixel below the viewport, before pointer acquisition and without reader input.
         const bottomReplay = mode === 'tall' ? await page.evaluate(async () => {
@@ -2734,19 +2855,31 @@ test.describe('Incoming reaction under a stationary pointer', () => {
           if (mode === 'focus-transfer') {
             await page.keyboard.press('Shift')
             await priorRow.getByRole('button', { name: 'More reactions', exact: true }).focus()
-          } else await priorRow.locator('[data-message-body]').first().hover()
+          } else {
+            await priorRow.locator('[data-message-body]').first().hover()
+            await page.mouse.down()
+          }
           await expect(list).toHaveAttribute('data-message-interaction', await priorRow.getAttribute('data-message-row-id') as string)
           expect(await list.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(1)
           if (mode === 'focus-transfer') await row.getByRole('button', { name: 'More reactions', exact: true }).focus()
-          else await row.locator('[data-message-body]').first().hover()
+          else {
+            await page.mouse.up()
+            await row.locator('[data-message-body]').first().hover()
+            await page.mouse.down()
+          }
         } else if (mode === 'tall') {
           expect((await row.boundingBox())!.height).toBeGreaterThan((await list.boundingBox())!.height)
           const box = (await row.boundingBox())!
           const bounds = (await list.boundingBox())!
           await page.mouse.move(box.x + 100, Math.min(box.y + box.height - 15, bounds.y + bounds.height - 20))
-        } else await row.locator('[data-message-body]').first().hover()
+          await page.mouse.down()
+        } else {
+          await row.locator('[data-message-body]').first().hover()
+          await page.mouse.down()
+        }
         await expect(list).toHaveAttribute('data-message-interaction', await row.getAttribute('data-message-row-id') as string)
         if (mode === 'shrink') {
+          await page.mouse.up()
           await row.getByRole('button', { name: 'More reactions', exact: true }).click()
           await expect(row.locator('[data-message-panel="reactions"]')).toBeVisible()
           const baseline = await row.evaluate(el => ({ top: el.getBoundingClientRect().top, height: el.getBoundingClientRect().height }))

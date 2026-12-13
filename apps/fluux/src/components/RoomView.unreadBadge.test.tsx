@@ -59,8 +59,7 @@ const frozenRoom = {
 } as unknown as Room
 
 const ROOM_PROPS = {
-  scrollerRef: { current: null },
-  isAtBottomRef: { current: true },
+  listHandleRef: { current: null },
   room: frozenRoom,
   contactsByJid: new Map(),
   ownAvatar: null,
@@ -70,7 +69,6 @@ const ROOM_PROPS = {
   onReply: vi.fn(),
   onEdit: vi.fn(),
   lastOutgoingMessageId: null,
-  lastMessageId: 'r4',
   typingUsers: [] as string[],
   activeReactionPickerMessageId: null,
   onReactionPickerChange: vi.fn(),

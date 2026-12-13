@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Zobrazených {{shown}} z {{total}}. Spresnite vyhľadávanie ďalším písaním",
         "cancel": "Zrušiť",
         "save": "Uložiť",
         "saving": "Ukladá sa...",
@@ -22,6 +23,29 @@
         "dismiss": "Zamietnuť"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Zadajte odtlačok SHA-256 od správcu servera, nie odtlačok zobrazený tu.",
+            "administratorFingerprint": "Odtlačok od správcu servera",
+            "review": "Skontrolovať certifikát",
+            "intro": "Fluux nemohol overiť, kto tento certifikát vydal. Ak vám správca servera dal jeho odtlačok SHA-256, môžete ho skontrolovať nižšie. Heslo sa odošle až potom, čo certifikátu dôverujete a spojenie sa overí.",
+            "account": "Účet",
+            "domain": "Server",
+            "address": "Adresa",
+            "validity": "Platný od {{from}} do {{to}}",
+            "fingerprint": "Odtlačok SHA-256",
+            "paste": "Odtlačok od správcu servera (voliteľné)",
+            "risk": "Ak pole necháte prázdne, dôverujete zobrazenému certifikátu bez overenia. Ktokoľvek, kto dokáže toto spojenie zachytiť, by mohol predložiť iný certifikát.",
+            "mismatch": "Odtlačok nesúhlasí.",
+            "trust": "Dôverovať a skúsiť znova",
+            "cancel": "Zrušiť",
+            "changedTitle": "Certifikát sa zmenil",
+            "trusted": "Certifikát, ktorému ste dôverovali",
+            "sent": "Certifikát, ktorý poslal server",
+            "forget": "Zabudnúť certifikát",
+            "forgotten": "Certifikát bol zabudnutý. Ďalšie prihlásenie použije obvyklé kontroly certifikátov.",
+            "notReviewable": "Platnosť tohto certifikátu vypršala alebo bol vydaný pre iné meno, preto mu nemožno dôverovať.",
+            "failed": "Tento krok sa nepodarilo dokončiť: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Pripojte sa k vášmu XMPP serveru",
         "jidLabel": "JID (Jabber ID)",
@@ -58,7 +82,8 @@
                 "expired": "Platnosť certifikátu servera vypršala. Kontaktujte správcu servera. Ak je adresa nesprávna, upravte pole servera nižšie.",
                 "nameMismatch": "Certifikát servera bol vydaný pre iné meno hostiteľa. Skontrolujte adresu servera nižšie alebo kontaktujte správcu servera.",
                 "untrusted": "Certifikát servera je podpísaný sám sebou alebo vydaný neznámou autoritou, preto mu nemožno dôverovať. Skontrolujte adresu servera alebo kontaktujte správcu servera.",
-                "generic": "Bezpečnostný certifikát servera sa nepodarilo overiť. Skontrolujte adresu servera nižšie alebo kontaktujte správcu servera."
+                "generic": "Bezpečnostný certifikát servera sa nepodarilo overiť. Skontrolujte adresu servera nižšie alebo kontaktujte správcu servera.",
+                "changed": "Server poslal iný certifikát, než ktorému ste pre tento účet dôverovali, preto bolo prihlásenie zastavené. Predtým, než dôverujete novému, poraďte sa so správcom servera."
             }
         },
         "advancedMode": "Pokročilý režim"
@@ -77,7 +102,8 @@
         "viewProfile": "Zobraziť profil",
         "resizeHint": "Potiahnutím zmeníte veľkosť, dvojklikom obnovíte",
         "dismiss": "Zamietnuť",
-        "search": "Hľadať"
+        "search": "Hľadať",
+        "saved": "Uložené"
     },
     "newMessage": {
         "title": "Nová správa",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Čo sa deje?",
         "active": "Aktívny",
         "activeNow": "Práve aktívny",
-        "idle": "Nečinný",
+        "idleMinutes": "Nečinný {{count}}m",
+        "idleHours": "Nečinný {{count}}h",
+        "idleDays": "Nečinný {{count}}d",
         "lastSeen": "Naposledy videný {{time}}",
         "justNow": "práve teraz",
         "minutesAgo": "pred {{count}}m",
@@ -132,6 +160,7 @@
         "deleteConfirmMessage": "História správ bude natrvalo vymazaná.",
         "draft": "Koncept",
         "messageRequestPreview": "Žiadosť o správu",
+        "messageRequestCapNotice": "Zobrazuje sa {{limit}} najnovších správ. Zvyšok sa presunie do četu po prijatí.",
         "messageRequestsHeading": "Žiadosti o správy"
     },
     "contacts": {
@@ -143,6 +172,7 @@
         "rename": "Premenovať",
         "removeContact": "Odstrániť kontakt",
         "removeFromRoster": "Odstrániť z mojich kontaktov",
+        "removeFromSelection": "Odstrániť {{name}} z výberu",
         "addContact": "Pridať kontakt",
         "renameContact": "Premenovať kontakt",
         "displayName": "Zobrazované meno",
@@ -161,6 +191,7 @@
         "contact": "Kontakt",
         "startConversation": "Začať konverzáciu",
         "addToContacts": "Pridať do kontaktov",
+        "copyAddress": "Kopírovať adresu",
         "connectedDevices": "Pripojené zariadenia",
         "about": "O kontakte",
         "groups": "Skupiny",
@@ -173,7 +204,7 @@
         "manage": "Spravovať",
         "searchContacts": "Hľadať kontakty...",
         "addMoreContacts": "Pridať ďalšie kontakty...",
-        "keyboardHint": "Tab/↑↓ na navigáciu, Enter na výber",
+        "keyboardHint": "Tab/↑↓ na navigáciu, Enter na výber, Esc na zatvorenie",
         "noContactsFound": "Žiadne kontakty sa nenašli",
         "pressEnterToAdd": "Stlačte Enter pre pridanie",
         "blockUser": "Zablokovať používateľa",
@@ -202,7 +233,38 @@
             "glanceEncrypted": "Šifrované, neoverené",
             "glanceNotEncrypted": "Nešifrované",
             "glanceDisabled": "Šifrovanie vypnuté",
-            "glanceLocked": "Šifrované, uzamknuté"
+            "glanceLocked": "Šifrované, uzamknuté",
+            "methodInUse": "Používa sa",
+            "receivesMessages": "Prijíma vaše správy",
+            "receivesNoMessages": "Neprijíma vaše správy",
+            "wouldReceiveMessages": "Prijímal by touto metódou",
+            "listErrorTitle": "Kľúče sa nepodarilo načítať",
+            "listErrorDescription": "Kľúče tohto kontaktu sa nepodarilo prečítať. Skúste to znova.",
+            "tryAgain": "Skúsiť znova",
+            "needsDecisionTitle": "Čaká na vaše rozhodnutie",
+            "needsDecisionDescription": "Správy tomuto kontaktu sa nedajú šifrovať, kým sa o kľúči nerozhodnete.",
+            "trustPendingTitle": "Čaká na vaše skoršie rozhodnutia o dôvere",
+            "trustPendingDescription": "Správy tomuto kontaktu sa nedajú šifrovať, kým toto zariadenie nezíska vaše rozhodnutia o dôvere zo staršej verzie alebo z vašich ďalších zariadení. Pokus sa automaticky opakuje.",
+            "distrustedTitle": "Žiadne dôveryhodné kľúče",
+            "distrustedDescription": "Tomuto kontaktu nemožno posielať správy, kým nebudete dôverovať jednému z jeho kľúčov.",
+            "receivesWhenUnlocked": "Prijme vaše správy po odomknutí",
+            "keyTrust": {
+                "verified": "Overený",
+                "introduced": "Predstavený",
+                "tofu": "Dôveryhodný, neoverený",
+                "unknown": "Čaká na vaše rozhodnutie",
+                "untrusted": "Nedôveryhodný"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "čaká na vaše rozhodnutie",
+                "distrusted": "nedôverujete mu",
+                "no-key": "kontakt ho už nezverejňuje",
+                "invalid-key": "neplatný certifikát",
+                "over-limit": "príliš veľa zariadení, toto sa preskočí",
+                "trust-pending": "čaká na vaše rozhodnutia o dôvere zo staršej verzie alebo z vašich ďalších zariadení"
+            },
+            "trustButton": "Dôverovať tomuto kľúču",
+            "distrustButton": "Nedôverovať tomuto kľúču"
         },
         "actionsMenu": "Ďalšie akcie",
         "requestsHeading": "Žiadosti"
@@ -248,6 +310,7 @@
         "nicknamePlaceholder": "Vaše zobrazované meno v miestnosti",
         "pleaseEnterNickname": "Prosím zadajte prezývku",
         "failedToSaveBookmark": "Nepodarilo sa uložiť záložku",
+        "failedToRemoveBookmark": "Nepodarilo sa odstrániť záložku",
         "autoJoinLabel": "Automatické pripojenie",
         "autoJoinDescription": "Automaticky sa pripojiť k tejto miestnosti pri pripojení",
         "joinRoomTitle": "Pripojiť sa k miestnosti",
@@ -283,6 +346,7 @@
         "allMessages": "Všetky správy",
         "thisSessionOnly": "Len táto relácia",
         "alwaysSavedToBookmark": "Vždy (uložené do záložky)",
+        "notificationsOff": "Vypnuté",
         "showMembers": "Zobraziť členov",
         "hideMembers": "Skryť členov",
         "members": "Členovia",
@@ -386,6 +450,7 @@
         "invitingTo": "Pozvať kontakty do {{room}}",
         "selectContacts": "Vybrať kontakty",
         "searchContactsToInvite": "Hľadať kontakty na pozvanie...",
+        "alreadyInRoom": "Už je v miestnosti",
         "inviteReason": "Dôvod (voliteľné)",
         "inviteReasonPlaceholder": "Prečo ich pozývate?",
         "inviteError": "Nepodarilo sa odoslať pozvánky",
@@ -414,6 +479,95 @@
         "destroyRoomConfirm": "Toto natrvalo zničí miestnosť a odstráni všetkých členov. Túto akciu nemožno vrátiť späť.",
         "destroyRoomError": "Nepodarilo sa zničiť miestnosť.",
         "dangerZone": "Nebezpečná zóna",
+        "settings": {
+            "sectionsLabel": "Sekcie nastavení miestnosti",
+            "unsaved": "Neuložené zmeny",
+            "footer": "Nastavenia miestnosti platia po uložení pre všetkých. Oznámenia sa týkajú len vás a platia hneď.",
+            "currentTopic": "Aktuálna téma",
+            "noTopic": "Téma nie je nastavená",
+            "topicHint": "Zobrazuje sa pod názvom miestnosti v hlavičke. Jej zmena zverejní v miestnosti oznam.",
+            "membersDesc": "Udeľovať a odoberať členstvo, povyšovať správcov a zakazovať adresy.",
+            "bulkModerationDesc": "Odstrániť veľa správ naraz.",
+            "destroyTitle": "Zničiť túto miestnosť",
+            "sections": {
+                "general": {
+                    "label": "Všeobecné",
+                    "description": "Názov, popis a téma viditeľné pre všetkých."
+                },
+                "notifications": {
+                    "label": "Oznámenia",
+                    "description": "Týka sa len vás a platí hneď."
+                },
+                "access": {
+                    "label": "Prístup a súkromie",
+                    "description": "Kto môže miestnosť nájsť a pripojiť sa a čo uvidí."
+                },
+                "permissions": {
+                    "label": "Oprávnenia",
+                    "description": "Čo môžu účastníci robiť."
+                },
+                "moderation": {
+                    "label": "Moderovanie",
+                    "description": "Hlas, návštevníci a tí, ktorí miestnosť spravujú."
+                },
+                "advanced": {
+                    "label": "História a pokročilé",
+                    "description": "Archivácia a možnosti špecifické pre server."
+                },
+                "danger": {
+                    "label": "Nebezpečná zóna",
+                    "description": "Nevratné akcie."
+                }
+            },
+            "groups": {
+                "identity": "Identita",
+                "notifyMe": "Upozorňovať ma na",
+                "visibility": "Viditeľnosť",
+                "joining": "Pripájanie",
+                "participantsCan": "Účastníci môžu",
+                "privateMessages": "Súkromné správy",
+                "memberList": "Zoznam členov",
+                "voice": "Hlas",
+                "visitors": "Návštevníci",
+                "people": "Ľudia",
+                "history": "História",
+                "features": "Funkcie",
+                "other": "Ďalšie možnosti servera"
+            },
+            "fields": {
+                "roomName": "Názov miestnosti",
+                "roomDesc": "Popis",
+                "lang": "Jazyk",
+                "publicRoom": "Zobraziť vo verejnom adresári",
+                "persistentRoom": "Ponechať miestnosť, keď je prázdna",
+                "publicList": "Ktokoľvek vidí, kto je v miestnosti",
+                "whois": "Skutočné adresy vidia",
+                "membersOnly": "Len pre členov",
+                "passwordProtected": "Vyžadovať heslo",
+                "roomSecret": "Heslo",
+                "captchaProtected": "Vyžadovať CAPTCHA",
+                "captchaWhitelist": "Nevyžadovať CAPTCHA od týchto adries",
+                "maxUsers": "Maximálny počet účastníkov",
+                "allowSubscription": "Povoliť odber bez pripojenia",
+                "changeSubject": "Meniť tému",
+                "allowInvites": "Pozývať ďalších",
+                "allowQueryUsers": "Získavať údaje o ostatných účastníkoch",
+                "allowPm": "Kto môže posielať súkromné správy",
+                "allowPmFromVisitors": "Návštevníci môžu písať",
+                "getMemberList": "Kto môže získať zoznam členov",
+                "presenceBroadcast": "Oznamovať príchody a odchody pre",
+                "moderatedRoom": "Moderovaná miestnosť",
+                "membersByDefault": "Noví používatelia dostanú hlas",
+                "allowVoiceRequests": "Návštevníci môžu žiadať o hlas",
+                "voiceRequestMinInterval": "Sekundy medzi žiadosťami o hlas",
+                "allowVisitorStatus": "Návštevníci môžu nastaviť stavovú správu",
+                "allowVisitorNickChange": "Návštevníci môžu zmeniť prezývku",
+                "mam": "Archivovať správy (MAM)",
+                "enableLogging": "Verejné záznamy",
+                "enableHats": "Odznaky rolí (hats)",
+                "pubsub": "Priradený uzol PubSub"
+            }
+        },
         "createRoom": "Vytvoriť miestnosť",
         "roomName": "Názov miestnosti",
         "roomNamePlaceholder": "napr., Tímový chat",
@@ -517,6 +671,26 @@
         "reply": "Odpovedať",
         "copyMessage": "Kopírovať text",
         "replyQuoteHiddenEncrypted": "Citácia skrytá: originál bol šifrovaný",
+        "forwardMessageLink": "Preposlať správu",
+        "forwardLinkOnly": "Odošle váš komentár, citovanú kópiu správy a odkaz na originál. Citáciu môžu čítať všetci v cieli.",
+        "forwardQuotedCopy": "Citovaná kópia preposlanej správy",
+        "forwardedCopyUnknownAuthor": "neznámy odosielateľ",
+        "forwardedFromLabel": "Preposlané od",
+        "forwardedCopyDirectChat": "Priamy čet",
+        "forwardedCopyOpen": "Otvoriť pôvodnú správu",
+        "forwardedCopyUnknownSource": "neznáma miestnosť",
+        "forwardedCopyDiffers": "Preposlaná kópia sa líši od pôvodnej správy",
+        "forwardedCopyClaimed": "Kópia odoslaná s preposlaním:",
+        "forwardedOriginNotFound": "Pôvodná správa nie je vo vašej histórii",
+        "forwardQuoteOnly": "Odošle váš komentár a citovanú kópiu správy. Citáciu môžu čítať všetci v cieli.",
+        "forwardEncryptedOnly": "Táto správa pochádza zo šifrovaného četu, preto ju možno preposlať iba do šifrovaného četu.",
+        "forwardDestination": "Čet alebo miestnosť",
+        "forwardChoose": "Vyberte čet alebo miestnosť",
+        "forwardUnavailable": "Cieľ nie je dostupný",
+        "forwardComment": "Komentár (voliteľný)",
+        "forwardSend": "Odoslať",
+        "forwardSending": "Odosiela sa…",
+        "forwardFailed": "Správu sa nepodarilo odoslať. Váš výber a komentár sa zachovali.",
         "forwardMessage": "Preposlať správu (už čoskoro)",
         "moreReactions": "Viac reakcií",
         "reactions": "Reakcie",
@@ -541,14 +715,18 @@
         "scrollToBottom": "Posunúť nadol",
         "edited": "(upravené)",
         "originalMessage": "Originál: {{body}}",
+        "originalMessageNotFound": "Pôvodná správa sa nenašla",
         "messageWasEdited": "Správa bola upravená",
         "audioFile": "Zvukový súbor",
         "audio": "Zvuk",
         "file": "Súbor",
+        "fileTypeText": "Textový súbor",
         "loadingPreview": "Načítava sa náhľad...",
         "previewUnavailable": "Náhľad nie je dostupný",
         "truncated": "skrátené",
         "messageDeleted": "Správa vymazaná",
+        "joinRoomToSeeMessage": "Pripojte sa k miestnosti a zobrazte správu",
+        "linkedMessagePreview": "Otvoriť správu v miestnosti",
         "messageModerated": "Správa odstránená používateľom {{moderator}}",
         "deleteMessage": "Vymazať správu",
         "deleteMessageConfirm": "Táto správa bude vymazaná. Túto akciu nemožno vrátiť späť.",
@@ -563,6 +741,22 @@
         "copyMessageLink": "Kopírovať odkaz na správu",
         "linkedMessageUnavailable": "Táto správa už nie je dostupná",
         "linkedMessageLoadFailed": "Túto správu sa nepodarilo načítať",
+        "jumpToDate": {
+            "title": "Prejsť na dátum",
+            "date": "Dátum",
+            "go": "Prejsť",
+            "searching": "Hľadá sa...",
+            "today": "Dnes",
+            "weekAgo": "Pred týždňom",
+            "monthAgo": "Pred mesiacom",
+            "yearAgo": "Pred rokom",
+            "none": "Žiadne správy {{date}} ani neskôr",
+            "failed": "Archív správ nie je dostupný. Skúste to znova, keď budete online.",
+            "showingLater": "Žiadne správy {{date}}. Zobrazuje sa {{shown}}.",
+            "invalid": "Vyberte deň, ktorý nie je v budúcnosti.",
+            "fromPill": "{{date}}. Prejsť na dátum",
+            "showingLatest": "Žiadne správy {{date}} ani neskôr. Zobrazuje sa najnovšia správa."
+        },
         "copyLinkChoose": "Ktorý odkaz kopírovať?",
         "openInBrowser": "Otvoriť v prehliadači",
         "saveImage": "Uložiť obrázok",
@@ -592,19 +786,34 @@
             "verifiedTooltip": "Overený kľúč OpenPGP",
             "tofuNewTooltip": "Nový kontakt. Overte odtlačok pre úplnú dôveru",
             "unverifiedKeysetTooltip": "Tento kontakt má nový kľúč, ktorý nebol overený.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Šifrovanie pozastavené",
+            "blockedTooltip": "Kľúč protistrany sa zmenil. Vyriešte to, aby ste obnovili šifrovanie",
             "sendBlockedEncryptionRequired": "Správa nebola odoslaná. Pre túto konverzáciu sa vyžaduje šifrovanie, ale momentálne nie je k dispozícii.",
             "sendBlockedKeyChanged": "Správa nebola odoslaná. Šifrovací kľúč tohto kontaktu sa zmenil. Pred odoslaním skontrolujte zmenu kľúča.",
             "sendBlockedKeyLocked": "Správa nebola odoslaná. Na odoslanie tejto správy odomknite svoj šifrovací kľúč.",
             "sendBlockedKeyConflict": "Správa nebola odoslaná. Pred odoslaním vyriešte konflikt svojho šifrovacieho kľúča.",
             "sendBlockedGeneric": "Správa nebola odoslaná. Šifrovanie zlyhalo.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Správa nebola odoslaná. Nedôverujete žiadnemu kľúču tohto kontaktu. Pred odoslaním jednému z nich dôverujte.",
+            "sendBlockedTrustPending": "Správa nebola odoslaná. Kľúče tohto kontaktu čakajú na vaše rozhodnutia o dôvere zo staršej verzie alebo z vašich ďalších zariadení. Skúste to znova o chvíľu.",
+            "heldKeys": {
+                "partial": "Kontakt {{name}} pridal nový kľúč potom, ako ste ho overili. Kľúč nedostáva správy, kým mu nebudete dôverovať alebo ho neoveríte.",
+                "all": "Kontakt {{name}} pridal nový kľúč potom, ako ste ho overili. Kľúč nedostáva správy, kým mu nebudete dôverovať alebo ho neoveríte. Dovtedy nemôžete odosielať správy.",
+                "distrusted": "Nedôverujete žiadnemu kľúču kontaktu {{name}}. Nemôžete odosielať správy, kým jednému z nich nebudete dôverovať.",
+                "pendingPartial": "Niektoré kľúče kontaktu {{name}} nedostávajú správy, kým toto zariadenie nezíska vaše rozhodnutia o dôvere zo staršej verzie alebo z vašich ďalších zariadení. Pokus sa automaticky opakuje.",
+                "pendingAll": "Kľúče kontaktu {{name}} nedostávajú správy, kým toto zariadenie nezíska vaše rozhodnutia o dôvere zo staršej verzie alebo z vašich ďalších zariadení. Dovtedy nemôžete odosielať správy. Pokus sa automaticky opakuje.",
+                "review": "Skontrolovať kľúče"
+            },
+            "plaintextForced": "Šifrovanie vypnuté",
+            "plaintextForcedTooltip": "Pre túto konverzáciu ste vypli šifrovanie, takže správy sa odosielajú v čistom texte",
             "keyLocked": "Šifrovanie uzamknuté",
             "keyLockedTooltip": "Šifrovanie uzamknuté. Kliknutím odomknite",
             "encryptedClickToUnlock": "Šifrovaná správa. Kliknutím odomknite",
             "encryptedCouldNotDecrypt": "Túto správu sa nepodarilo dešifrovať",
+            "previewDecrypting": "Dešifrovanie…",
+            "previewWaiting": "Šifrovaná správa · čaká",
+            "previewLocked": "Šifrovaná správa · uzamknuté",
+            "previewDisabled": "Šifrovaná správa · vypnuté",
+            "previewVerification": "Šifrovaná správa · čaká na overenie",
             "encryptedDecrypting": "Šifrovaná správa, dešifrovanie...",
             "encryptedDisabled": "Šifrovanie je vypnuté. Zapnite ho v nastaveniach",
             "unsupportedMethodTooltip": "Šifrované pomocou {{method}}, metóda, ktorú toto zariadenie zatiaľ nepodporuje",
@@ -618,8 +827,8 @@
                 "fingerprint_mismatch": "Odtlačok sa nezhoduje s deklarovanou hodnotou",
                 "uid_mismatch": "Identita certifikátu sa nezhoduje s adresou partnera"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Vypnúť šifrovanie pre túto konverzáciu",
+            "enableEncryption": "Znovu zapnúť šifrovanie",
             "tooltip": {
                 "header": "Šifrované",
                 "protocol": {
@@ -661,22 +870,15 @@
             "confirmSuccess": "Odtlačok overený",
             "revokeAction": "Odstrániť overenie"
         },
-        "keyChangeBanner": {
-            "title": "Šifrovací kľúč používateľa {{name}} sa zmenil",
-            "body": "Zdá sa, že tento kontakt vymenil svoj šifrovací kľúč. Môžete overiť nový odtlačok na obnovenie plnej dôvery alebo ho prijať bez overenia a pokračovať so základnou dôverou.",
-            "reVerify": "Znovu overiť",
-            "encryptionBlocked": "Šifrovanie je pozastavené pre túto konverzáciu, kým nevyriešite zmenu.",
-            "acceptWithoutVerifying": "Prijať bez overenia",
-            "acceptedWithoutVerifying": "Nový kľúč prijatý. Kontakt nie je overený",
-            "acceptFailed": "Nepodarilo sa prijať nový kľúč. Skúste znova"
-        },
         "offlinePlaceholder": "Offline. Odosielať budete môcť po opätovnom pripojení.",
         "loadImage": "Načítať obrázok",
         "loadVideo": "Načítať video",
         "loadAudio": "Načítať zvuk",
         "loadFilePreview": "Načítať náhľad",
         "showLinkImage": "Zobraziť obrázok",
-        "emojiSuggestions": "Návrhy emoji"
+        "emojiSuggestions": "Návrhy emoji",
+        "saveMessage": "Uložiť správu",
+        "removeFromSaved": "Odstrániť z uložených"
     },
     "dates": {
         "today": "Dnes",
@@ -697,6 +899,9 @@
     "oxNotificationPreviewNeedsPassword": "Zadajte heslo, aby rozšírenie upozornení mohlo načítavať šifrované správy.",
     "oxNotificationPreviewKeyUnavailable": "Váš kľúč OpenPGP nemožno použiť na náhľady. Overte, že je OpenPGP odomknuté a kľúč má šifrovací podkľúč, ktorého platnosť nevypršala.",
     "oxNotificationPreviewServerUnreachable": "Server sa nepodarilo kontaktovať kvôli nastaveniu náhľadov. Skontrolujte pripojenie a skúste to znova.",
+    "oxNotificationPreviewPolicyRefused": "Váš server nesplnil minimálnu úroveň pripojenia, ktorú ste zvolili, preto sa náhľady nenastavili. Oznámenia zostávajú všeobecné.",
+    "oxNotificationPreviewPolicyUnsupported": "Toto zariadenie nemôže ponúknuť vami nastavenú minimálnu úroveň pripojenia, preto sa náhľady nenastavili. Upozornenia zostávajú všeobecné.",
+    "oxNotificationPreviewCertificateUntrusted": "Certifikát servera bol odmietnutý, preto sa náhľady nenastavili. Upozornenia zostávajú všeobecné.",
     "oxNotificationPreviewPasswordRefused": "Server toto heslo odmietol.",
     "oxNotificationPreviewPasswordSubmit": "Zapnúť náhľady",
         "title": "Nastavenia",
@@ -713,6 +918,20 @@
             "privacy": "Súkromie",
             "mcp": "Integrácia Claude",
             "advanced": "Pokročilé"
+        },
+        "categoryDescriptions": {
+            "profile": "Váš profil, účet a pripojené zariadenia.",
+            "appearance": "Motív, režim, hustota zobrazenia a farba zvýraznenia.",
+            "accessibility": "Veľkosť textu, šírka čítania, animácie a priehľadnosť.",
+            "language": "Jazyk rozhrania a regionálne formáty.",
+            "notifications": "Zvoľte, ako a kedy vás Fluux upozorní.",
+            "encryption": "Kľúče koncového šifrovania pre vaše konverzácie.",
+            "privacy": "Archivácia správ na serveri a automatické sťahovanie médií.",
+            "blocked": "Ľudia, ktorí vám nemôžu písať ani vidieť váš stav.",
+            "storage": "Médiá uložené vo vyrovnávacej pamäti tohto zariadenia a miesto, ktoré zaberajú.",
+            "updates": "Udržujte Fluux aktuálny.",
+            "mcp": "Nastavenia miestneho mosta Claude.",
+            "advanced": "Vývojárske nástroje a diagnostika."
         },
         "groups": {
             "general": "Všeobecné",
@@ -805,6 +1024,17 @@
         "notificationStatus": "Oznámenia na ploche",
         "notificationStatusWeb": "Notifikácie",
         "notificationEnabled": "Povolené. Budete dostávať oznámenia",
+        "notificationDeniedMac": "Oznámenia sú v macOS blokované. Povoľte ich v nastaveniach systému.",
+        "notificationUnknownMac": "Nie je možné prečítať povolenie oznámení macOS. Vráťte sa na túto stránku a skontrolujte ho znova.",
+        "notificationUnsupportedMac": "Povolenie oznámení nie je v tomto prostredí podporované.",
+        "badgesEnabled": "Odznaky ikony aplikácie sú zapnuté",
+        "badgesDisabledMac": "Odznaky ikony aplikácie sú v macOS vypnuté. Zapnite ich v nastaveniach systému.",
+        "badgesUnsupported": "Odznaky ikony aplikácie nie sú podporované.",
+        "badgesUnknown": "Povolenie odznakov ikony aplikácie nie je známe.",
+        "alertsEnabledMac": "Upozornenia sú v macOS zapnuté",
+        "alertsDisabledMac": "Upozornenia sú v macOS vypnuté",
+        "alertsUnsupported": "Upozornenia nie sú podporované",
+        "alertsUnknown": "Nastavenia upozornení macOS nie sú známe",
         "notificationDenied": "Zakázané. Povoľte v systémových nastaveniach",
         "notificationDefault": "Nekonfigurované. Kliknite pre povolenie",
         "notificationUnavailable": "Nedostupné v tomto prehliadači",
@@ -870,10 +1100,55 @@
             "indexRebuilt": "{{count}} správ indexovaných",
             "logs": "Záznamy",
             "logsDescription": "Otvoriť priečinok s diagnostickými záznamami Fluux.",
-            "openLogs": "Otvoriť priečinok záznamov"
+            "openLogs": "Otvoriť priečinok záznamov",
+            "saveDiagnostics": "Uložiť diagnostiku…",
+            "saveDiagnosticsDescription": "Uloží jeden textový súbor s údajmi o systéme a záznamom za posledných 7 dní. Adresy četu sú nahradené a nič sa nenahráva. Môžu v ňom zostať názvy miestností a prezývky. Pred zdieľaním si ho skontrolujte.",
+            "diagnosticsSaved": "Diagnostika uložená",
+            "diagnosticsSaveFailed": "Diagnostiku sa nepodarilo uložiť"
         },
         "encryption": {
-            "experimental": "Experimentálne",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Každý čet používa jednu metódu šifrovania. Ak sú dostupné obe, uprednostní sa OMEMO pred OpenPGP, pokiaľ čet nie je nastavený na konkrétnu metódu.",
+                "stateOff": "Vypnuté",
+                "stateOn": "Zapnuté",
+                "stateLocked": "Zamknuté",
+                "stateOnBackedUp": "Zapnuté, zálohované",
+                "stateOnNoBackup": "Zapnuté, zatiaľ bez zálohy",
+                "stateOnBackupUnconfirmed": "Zapnuté, záloha nepotvrdená",
+                "stateOnBackupChanged": "Zapnuté, záloha sa zmenila",
+                "stateOnBackupOutOfDate": "Zapnuté, záloha je zastaraná",
+                "stateWaiting": "Zapnuté, čaká na pripojenie",
+                "stateNeedsAttention": "Vyžaduje pozornosť",
+                "omemoNotUsed": "Zatiaľ sa nepoužíva",
+                "omemoNotUsedDevices": "Zatiaľ sa nepoužíva · zariadenia vo vašom účte: {{devices}}",
+                "omemoDescription": "Prezrite si a odstráňte zariadenia OMEMO zaregistrované vo vašom účte."
+            },
+            "omemoDevices": {
+                "title": "Vaše zariadenia OMEMO",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP šifrovanie medzi koncovými bodmi",
             "openpgpDescription": "Zverejnite verejný kľúč na svojom serveri a šifrujte súkromné správy kontaktom, ktorí tiež majú kľúč.",
             "statusLabel": "Stav",
@@ -913,6 +1188,11 @@
             "backupLabel": "Záloha kľúča",
             "backupDescription": "Zverejnite šifrovanú kópiu svojho kľúča na svojom XMPP serveri. Chránená heslom, ktoré poznáte len vy, a čitateľná iba vaším účtom (access_model: whitelist). Umožňuje čítať šifrovanú históriu na novom zariadení po prihlásení a zadaní hesla.",
             "backupAction": "Uložiť na server",
+            "backupCheckAction": "Skontrolovať kódom",
+            "backupCheckDialogTitle": "Skontrolovať zálohu na serveri",
+            "backupCheckDialogBody": "Zadajte kód zálohy. Záloha sa otvorí len na kontrolu: nič sa neobnoví, nenahradí ani nezverejní.",
+            "backupCheckConfirm": "Skontrolovať",
+            "backupCheckSuccess": "Záloha potvrdená",
             "backupDialogTitle": "Uložiť váš kľúč OpenPGP",
             "backupDialogBody": "Na ochranu vášho kľúča bolo vygenerované heslo. Zapíšte si ho alebo uložte do správcu hesiel. Budete ho potrebovať pri obnove kľúča na inom zariadení.",
             "backupDialogWarning": "Ak toto heslo stratíte, záloha bude neobnoviteľná a vaša šifrovaná história bude na novom zariadení nečitateľná. Uložte si ho teraz.",
@@ -934,6 +1214,8 @@
             "backupStatusInSync": "Tento kľúč je zálohovaný na serveri.",
             "backupStatusMismatch": "Na serveri existuje záloha, ale nezodpovedá kľúču tohto zariadenia.",
             "backupStatusUnconfirmed": "Na tomto serveri existuje záloha, ale nie je potvrdené, že obsahuje tento kľúč.",
+            "backupStatusChanged": "Záloha sa zmenila. Zadajte jej kód a potvrďte ju.",
+            "backupStatusOutOfDate": "Záloha je zastaraná. Chýba v nej časť tohto kľúča. Zálohujte znova a aktualizujte ju.",
             "backupStatusUnknown": "Nepodarilo sa overiť, či na tomto serveri existuje záloha.",
             "backupStatusRetry": "Overiť znova",
             "statusRecoveryNeeded": "Miestny kľúč sa nepodarilo odomknúť. Obnovte zálohu a získajte späť šifrovaciu identitu tohto účtu.",
@@ -1001,7 +1283,7 @@
             "rotatePluginUnavailable": "Modul OpenPGP nie je k dispozícii",
             "trustStateCompromised": {
                 "title": "Kontrola integrity stavu dôvery zlyhala",
-                "description": "Miestne údaje dôvery mohli byť zmanipulované. Tiché opätovné pripnutie kľúča je zablokované, aby sa zabránilo zámene kľúčov.",
+                "description": "Miestne údaje dôvery mohli byť zmanipulované. Pred pokračovaním skontrolujte kľúče svojich kontaktov.",
                 "reestablishButton": "Znova overiť a pokračovať"
             },
             "ownKeyConflict": {
@@ -1116,6 +1398,7 @@
             "toolLocations": "Kde nájsť tieto nástroje",
             "consoleLocation": "Po zapnutí tohto režimu otvorte konzolu z palety príkazov.",
             "serverLocation": "Pole vlastného servera sa zobrazí na prihlasovacej obrazovke.",
+            "minimumLocation": "Minimálna úroveň pripojenia sa zobrazuje na prihlasovacej obrazovke a po prihlásení v časti Pripojenie v Profil › Účet.",
             "title": "Pokročilé",
             "warning": "Tieto možnosti sú určené pre pokročilých používateľov. Ich zmena môže narušiť pripojenie alebo oslabiť zabezpečenie.",
             "empty": "Pokročilé možnosti sa zobrazia tu.",
@@ -1156,6 +1439,7 @@
         "whatsNew": "Čo je nové",
         "keyboardShortcuts": "Klávesové skratky",
         "about": "O aplikácii",
+        "helpAndInfo": "Pomocník a informácie",
         "reportIssue": "Nahlásiť problém",
         "logOut": "Odhlásiť sa",
         "logoutConfirm": "Ste si istí, že sa chcete odpojiť?",
@@ -1167,7 +1451,8 @@
         "added": "Pridané",
         "changed": "Zmenené",
         "fixed": "Opravené",
-        "removed": "Odstránené"
+        "removed": "Odstránené",
+        "viewFull": "Zobraziť úplný zoznam zmien"
     },
     "about": {
         "title": "O aplikácii",
@@ -1181,6 +1466,8 @@
         "copyVersionInfo": "Kopírovať informácie o verzii"
     },
     "profile": {
+        "trustedCertificate": "Dôveryhodný certifikát",
+        "trustedCertificateDescription": "Tomuto certifikátu servera pre {{domain}} ste dôverovali. SHA-256: {{fingerprint}}",
         "authentication": "Overenie",
         "deviceDetails": "Podrobnosti zariadení",
         "sessionId": "Identifikátor relácie",
@@ -1210,6 +1497,38 @@
         "priority": "Priorita",
         "offlineNotice": "Úprava profilu nie je dostupná offline",
         "connection": "Pripojenie",
+        "tls": {
+            "level0": "Úroveň 0 · Šifrované zastaraným algoritmom",
+            "level1": "Úroveň 1 · Klasické TLS 1.2",
+            "level2": "Úroveň 2 · Klasické TLS 1.3",
+            "level3": "Úroveň 3 · Hybridné postkvantové TLS 1.3",
+            "unknown": "Šifrované · neznáma úroveň",
+            "outside-defined-levels": "Šifrované · mimo definovaných úrovní",
+            "plaintext": "Nešifrované",
+            "encrypted": "Šifrované",
+            "identity-unverified": "Identita servera nie je overená",
+            "checking": "Kontrola pripojenia",
+            "disconnected": "Nepripojené",
+            "details": "Zabezpečenie pripojenia",
+            "unavailable": "Nie je k dispozícii",
+            "route": "Prenos",
+            "route_websocket": "WebSocket spravovaný prehliadačom",
+            "route_direct-tls": "Natívne TCP · priame TLS",
+            "route_starttls": "Natívne TCP · STARTTLS",
+            "version": "Verzia TLS",
+            "suite": "Šifrovacia sada",
+            "group": "Skupina výmeny kľúčov",
+            "identity": "Identita servera",
+            "identity_pinned": "Certifikát, ktorému ste dôverovali",
+            "identity_verified": "Overená",
+            "identity_bypassed": "Obídené",
+            "identity_unknown": "Nie je k dispozícii",
+            "identity_browser": "Spravované prehliadačom",
+            "retired-draft": "Stiahnutý návrh výmeny kľúčov; nemusí byť prelomený",
+            "prohibited-rc4": "Sada RC4 zakázaná RFC 7465",
+            "hybridNote": "Úroveň 3 sa týka výmeny kľúčov, nie postkvantového overovania servera.",
+            "reportingOnly": "Úroveň aktívneho pripojenia je oddelená od zvoleného minima."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Webové notifikácie",
@@ -1256,6 +1575,10 @@
             "description": "Vyberte konverzáciu z bočného panela alebo vytvorte novú zo zoznamu kontaktov.",
             "action": "Začať konverzáciu"
         },
+        "welcome": {
+            "title": "Vitajte vo Fluuxe",
+            "description": "Začnite konverzáciu s niektorým zo svojich kontaktov alebo nájdite skupinový chat, ku ktorému sa pripojíte."
+        },
         "rooms": {
             "title": "Chatovacie miestnosti",
             "description": "Pripojte sa k miestnosti zo záložiek alebo vytvorte nový skupinový chat.",
@@ -1272,7 +1595,7 @@
         },
         "search": {
             "title": "Výsledky vyhľadávania",
-            "description": "Vyberte výsledok v bočnom paneli na zobrazenie konverzácie."
+            "description": "Tu sa zobrazujú ukážky správ."
         }
     },
     "avatar": {
@@ -1294,6 +1617,18 @@
         "chooseDifferentSource": "Vybrať iný zdroj",
         "takePhoto": "Urobiť fotografiu"
     },
+    "pins": {
+        "group": "Pripnuté konverzácie",
+        "pinChat": "Pripnúť čet",
+        "unpinChat": "Odopnúť čet",
+        "pinRoom": "Pripnúť miestnosť",
+        "unpinRoom": "Odopnúť miestnosť",
+        "pinned": "Pripnuté",
+        "unpin": "Odopnúť",
+        "moveLeft": "Posunúť doľava",
+        "moveRight": "Posunúť doprava",
+        "more": "Ďalšie pripnuté konverzácie"
+    },
     "shortcuts": {
         "title": "Klávesové skratky",
         "navigation": "Navigácia",
@@ -1305,12 +1640,15 @@
         "toggleLightDarkMode": "Prepnúť svetlý/tmavý režim",
         "javascriptConsole": "Konzola JavaScript (ak je dostupná)",
         "nextUnread": "Ďalšia neprečítaná konverzácia",
+        "openPinned": "Otvoriť pripnutú konverzáciu",
+        "togglePin": "Pripnúť alebo odopnúť konverzáciu",
         "messagesView": "Správy",
         "roomsView": "Miestnosti",
         "connectionsView": "Kontakty",
         "archiveView": "Archív",
         "eventsView": "Udalosti",
         "adminView": "Administrácia",
+        "closeConversation": "Zavrieť konverzáciu",
         "findInConversation": "Hľadať v konverzácii",
         "nextMatch": "Ďalšia zhoda",
         "previousMatch": "Predchádzajúca zhoda",
@@ -1331,6 +1669,9 @@
         "notSupported": "Nahrávanie súborov nie je podporované týmto serverom",
         "fileTooLarge": "Súbor je príliš veľký (max {{max}}MB)",
         "failed": "Nahrávanie zlyhalo",
+        "uploadingFile": "Nahráva sa {{name}}",
+        "cancelUpload": "Zrušiť nahrávanie",
+        "timedOut": "Časový limit nahrávania vypršal",
         "dropToUpload": "Pustite súbor pre nahranie"
     },
     "admin": {
@@ -1446,6 +1787,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Koncepty",
+        "searchDrafts": "Nájsť koncept…",
+        "confirmResumeTitle": "Otvoriť koncept?",
+        "confirmResumeEdit": "Otvorením konceptu sa zahodia neuložené zmeny tejto správy.",
+        "confirmResumeWhisper": "Otvorením konceptu miestnosti sa zahodí neodoslaný súkromný text.",
+        "confirmResumeWhisperFile": "Otvorením konceptu miestnosti sa zahodí neodoslaný súkromný text a priložený súbor.",
+        "confirmResumeAction": "Zahodiť a otvoriť koncept",
+        "moreMatches": "Ďalšie výsledky",
         "open": "Otvoriť paletu príkazov",
         "placeholder": "Prejsť na...",
         "noResults": "Žiadne výsledky sa nenašli",
@@ -1489,11 +1838,11 @@
         "members_by_default": "Noví používatelia automaticky získajú rolu účastníka, čo im umožňuje hovoriť v moderovaných miestnostiach.",
         "allow_private_messages_from_visitors": "Určuje, či môžu návštevníci (používatelia bez práva hlasu) posielať súkromné správy.",
         "allow_query_users": "Umožniť používateľom posielať informačné dotazy (objavovanie služieb) ostatným účastníkom.",
-        "allow_visitor_status": "Umožniť návštevníkom priložiť stavovú správu k ich prítomnosti.",
-        "allow_visitor_nickchange": "Umožniť návštevníkom meniť prezývku v miestnosti.",
-        "allow_voice_requests": "Umožniť návštevníkom v moderovanej miestnosti požiadať o právo hovoriť.",
+        "muc#roomconfig_allowvisitorstatus": "Umožniť návštevníkom priložiť stavovú správu k ich prítomnosti.",
+        "muc#roomconfig_allowvisitornickchange": "Umožniť návštevníkom meniť prezývku v miestnosti.",
+        "muc#roomconfig_allowvoicerequests": "Umožniť návštevníkom v moderovanej miestnosti požiadať o právo hovoriť.",
         "allow_subscription": "Umožniť používateľom odoberať správy z miestnosti bez prítomnosti. Odberatelia dostávajú správy bez pripojenia k miestnosti, užitočné pre mobilných klientov alebo upozornenia.",
-        "voice_request_min_interval": "Minimálna čakacia doba (v sekundách) medzi žiadosťami o hlas od toho istého návštevníka.",
+        "muc#roomconfig_voicerequestmininterval": "Minimálna čakacia doba (v sekundách) medzi žiadosťami o hlas od toho istého návštevníka.",
         "enable_hats": "Povoliť zobrazenie odznakov vedľa mien účastníkov, zobrazujúcich špeciálne roly alebo príslušnosti.",
         "mam": "Povoliť archív správ (MAM), aby klienti mohli načítať predchádzajúce správy pri pripojení alebo opätovnom pripojení. Toto je história, ktorú účastníci vidia vo svojej chatovacej aplikácii."
     },
@@ -1541,7 +1890,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} zareagoval na '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} zareagoval na vašu správu",
         "see": "Zobraziť"
     },
     "commands": {
@@ -1626,6 +1975,65 @@
         "sent": "Správa odoslaná. Túto importovanú položku môžete odstrániť."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Hľadať odosielateľov…",
+            "noSenders": "Žiadni zodpovedajúci odosielatelia",
+            "title": "Filtre",
+            "from": "Od",
+            "anyone": "Ktokoľvek",
+            "me": "Ja",
+            "date": "Dátum",
+            "anyTime": "Kedykoľvek",
+            "custom": "Vlastné obdobie",
+            "start": "Prvý deň",
+            "end": "Posledný deň",
+            "contains": "Obsahuje",
+            "image": "Obrázky",
+            "link": "Odkazy",
+            "file": "Súbory",
+            "poll": "Ankety",
+            "clear": "Vymazať filtre",
+            "apply": "Použiť",
+            "localEmpty": "V histórii tohto zariadenia nie sú žiadne zhody.",
+            "archiveEmpty": "V archíve servera nie sú žiadne ďalšie zhody.",
+            "pageEmpty": "Na tejto stránke nie sú žiadne ďalšie zhody. Načítajte ďalšie a skontrolujte staršie správy.",
+            "invalidRange": "Prvý deň nesmie byť neskôr ako posledný.",
+            "invalidFilters": "Pred hľadaním doplňte alebo opravte filtre.",
+            "incomplete": "Niektoré staršie zhody môžu chýbať, pretože podrobnosti o ich obsahu nie sú v tomto zariadení dostupné.",
+            "unavailable": "Fluux nemohol v tomto zariadení pripraviť filtre hľadania."
+        },
+        "filtersBuilding": "Fluux pripravuje filtre odosielateľa a obsahu pre históriu tohto zariadenia. Výsledky sa zobrazia po dokončení prípravy.",
+        "needsWords": "Ak chcete hľadať v týchto dátumoch, pridajte slovo alebo vo Filtroch vyberte odosielateľa či obsah",
+        "values": {
+            "mine": "Vaše vlastné správy",
+            "link": "Správy s odkazom",
+            "image": "Správy s obrázkom",
+            "file": "Správy so súborom",
+            "poll": "Správy s anketou"
+        },
+        "chip": {
+            "from": "Od: {{name}}",
+            "mine": "Odoslané mnou",
+            "link": "S odkazom",
+            "image": "S obrázkom",
+            "file": "So súborom",
+            "poll": "S anketou",
+            "list": "Filtre hľadania",
+            "after": "Po: {{date}}",
+            "before": "Pred: {{date}}",
+            "on": "Dátum: {{date}}",
+            "invalid": "Fluux nerozumie {{filter}}",
+            "remove": "Odstrániť {{label}}"
+        },
+        "dates": {
+            "today": "Dnes",
+            "yesterday": "Včera",
+            "thisMonth": "Tento mesiac",
+            "thisYear": "Tento rok"
+        },
+        "operators": {
+            "label": "Filtre"
+        },
         "filter": {
             "all": "Všetko",
             "conversations": "Chaty",
@@ -1645,7 +2053,9 @@
         "previewBanner": "Prezeráte si náhľad výsledku hľadania",
         "goToMessage": "Prejsť na správu",
         "loadingContext": "Načítavajú sa správy…",
+        "previewCapNotice": "Náhľad je obmedzený na {{limit}} správ. Staršie správy sú v konverzácii.",
         "errors": {
+            "serverNeedsWords": "Archív servera potrebuje slová na hľadanie, okrem konverzácie medzi dvoma ľuďmi",
             "failed": "Hľadanie zlyhalo",
             "archiveRooms": "Server nepodporuje hľadanie v archíve miestností",
             "archiveUnsupported": "Server nepodporuje hľadanie v archíve. Skúste hľadať vo vnútri konverzácie.",
@@ -1658,5 +2068,153 @@
         "edit": "{{nickname}} (upravené): {{text}}",
         "retraction": "{{nickname}} odstránil(a) správu",
         "messages": "{{nickname}}: nové správy — {{count}}"
+    },
+    "saved": {
+        "title": "Uložené správy",
+        "marker": "Uložené",
+        "empty": "Žiadne uložené správy",
+        "emptyHint": "Otvorte ponuku Viac pri správe a vyberte Uložiť správu, aby sa tu uchovala.",
+        "remove": "Odstrániť z uložených",
+        "encrypted": "Šifrovaná správa",
+        "deleted": "Správa bola odstránená",
+        "tryAgain": "Skúsiť znova",
+        "full": "Zoznam uložených správ je plný ({{count}}). Odstráňte jednu, aby ste mohli uložiť ďalšiu.",
+        "refused": "Váš server odmietol túto správu uložiť.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Uložené v tejto konverzácii ({{count}}). Vidíte ich len vy.",
+        "scopeLabel": "V: {{name}}",
+        "clearScope": "Zobraziť všetky uložené správy",
+        "onlyYou": "Uložené správy vidíte len vy",
+        "zeroTitle": "Uchovajte správy, na ktorých záleží",
+        "factPrivate": "Vidíte ich len vy, aj v miestnostiach",
+        "factDevices": "Dostupné na všetkých vašich zariadeniach",
+        "factOriginal": "Jedno kliknutie k originálu",
+        "paneSavedOn": "Uložené {{date}}",
+        "panePosition": "{{index}} z {{total}}",
+        "copyOnly": "História konverzácie nie je v tomto zariadení, preto vidíte kópiu, ktorú ste uložili."
+    },
+    "errorBoundary": {
+        "title": "Niečo sa pokazilo",
+        "description": "Túto časť aplikácie Fluux nie je možné zobraziť. Zvyšok aplikácie funguje ďalej.",
+        "panel": "Tento panel nie je možné zobraziť.",
+        "message": "Túto správu nie je možné zobraziť.",
+        "retry": "Skúsiť znova",
+        "appDescription": "Vo Fluuxe nastala neočakávaná chyba. Opätovné načítanie ju zvyčajne vyrieši.",
+        "renderLoopTitle": "Fluux zastavil slučku vykresľovania",
+        "renderLoopDescription": "Fluux zistil slučku vykresľovania a zastavil ju skôr, ako aplikácia zamrzla. Ide o chybu. Skopírovanie diagnostických informácií nám pomôže opraviť ju.",
+        "recentStateChanges": "Nedávne zmeny stavu ({{count}})",
+        "technicalDetails": "Technické podrobnosti",
+        "copyDiagnostic": "Kopírovať diagnostické informácie",
+        "copyFailed": "Kopírovanie zlyhalo",
+        "reloadApp": "Znova načítať Fluux",
+        "forceReloadHint": "Ak sa to opakuje, stlačte Cmd+Shift+R (Ctrl+Shift+R vo Windows a Linuxe) na vynútené opätovné načítanie."
+    },
+    "storageOutdated": {
+        "title": "Fluux bol aktualizovaný na inej karte",
+        "description": "Znova načítajte túto kartu, aby ste mohli používať novú verziu. Dovtedy môžu byť história a vyhľadávanie pomalšie.",
+        "reload": "Znova načítať"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Podmienky zdieľania",
+        "shareInRoom": "Zdieľať moju pozíciu prečítania",
+        "roomDescription": "Odosielať iba v overených, nezverejnených, neanonymných miestnostiach len pre členov, s menej ako 20 prítomnými so stálymi identitami v miestnosti. Šifrované správy sú vylúčené.",
+        "offHidesReaders": "Vypnutie zdieľania skryje pozície ostatných a zastaví ďalšie aktualizácie, ale nevymaže archivované pozície.",
+        "metadata": "Miestnosť dostáva vašu pozíciu prečítania a môže ju archivovať. Prítomní ju môžu vidieť.",
+        "readThroughHere": "Prečítané potiaľto:",
+        "others_one": "+{{count}} ďalšia osoba",
+        "others_other": "+{{count}} ďalších osôb",
+        "readerCount_one": "{{count}} čitateľ",
+        "readerCount_other": "{{count}} čitateľov",
+        "exactPosition": "Ľudia s neskoršou pozíciou čítania nie sú zahrnutí v tomto zozname.",
+        "others_few": "+{{count}} ďalšie osoby",
+        "readerCount_few": "{{count}} čitatelia",
+        "others_many": "+{{count}} ďalších osôb",
+        "readerCount_many": "{{count}} čitateľov",
+        "readThrough": "Prečítané po túto správu",
+        "readers": "Prečítané po túto správu: {{names}}",
+        "saveFailed": "Voľbu sa na tomto zariadení nepodarilo uložiť. Zdieľanie je tu vypnuté, ale po opätovnom otvorení aplikácie môže pokračovať. Skontrolujte prístup k úložisku.",
+        "sharedChoice": "Nastavenie sa synchronizuje medzi aktualizovanými aplikáciami tohto účtu. Staršie aplikácie môžu používať vlastné miestne nastavenie.",
+        "syncFailed": "Zdieľanie je na tomto zariadení vypnuté. Voľbu účtu alebo poslednú zmenu sa nepodarilo potvrdiť. Iné zariadenia môžu naďalej zdieľať."
+    },
+    "connectionMinimum": {
+        "label": "Minimálna úroveň pripojenia",
+        "none": "Bez minima",
+        "atLeast": "Úroveň {{level}} alebo vyššia",
+        "only": "Iba úroveň 3",
+        "saveReconnect": "Uložiť a znovu pripojiť",
+        "description": "Platí pre tento účet na tomto zariadení.",
+        "invalid": "Uložené minimum je neplatné alebo nepodporované",
+        "notSaved": "Zvolená úroveň sa neuložila, takže naďalej platí predchádzajúca. Skúste to znova.",
+        "accountAddress": "Pre túto adresu účtu nemožno uložiť úroveň. Zadajte ju v tvare name@example.com bez portu a cesty.",
+        "refusal": {
+            "server": {
+                "title": "Server nespĺňa vašu minimálnu úroveň",
+                "body": "Neboli odoslané žiadne prihlasovacie údaje. Ak chcete minimum zachovať, pripojte sa znova alebo upravte adresu servera. Ak chcete tento server napriek tomu použiť, zvoľte nižšiu úroveň."
+            },
+            "unavailable": {
+                "title": "Minimálna úroveň nie je na tomto zariadení dostupná",
+                "body": "Toto zariadenie nemôže ponúknuť minimálnu úroveň uloženú pre tento účet, takže neboli odoslané žiadne prihlasovacie údaje. Zvoľte inú úroveň a potom sa pripojte."
+            },
+            "endpoint": {
+                "title": "Minimálna úroveň vyžaduje priame pripojenie",
+                "body": "Minimálna úroveň funguje len cez priame pripojenie TLS alebo STARTTLS, nie cez adresu WebSocket, takže neboli odoslané žiadne prihlasovacie údaje. Nechajte adresu servera prázdnu, zadajte adresu tls:// alebo tcp://, alebo zvoľte „Bez minima“."
+            },
+            "changed": {
+                "title": "Minimálna úroveň sa počas prihlasovania zmenila",
+                "body": "Toto prihlásenie sa zastavilo skôr, ako boli odoslané akékoľvek prihlasovacie údaje. Pripojte sa znova, aby sa použila teraz zvolená úroveň."
+            },
+            "notSaved": {
+                "title": "Minimálna úroveň sa neuložila",
+                "body": "Vašu poslednú zmenu minimálnej úrovne sa nepodarilo uložiť, takže naďalej platí predchádzajúca úroveň. Neboli odoslané žiadne prihlasovacie údaje. Zvoľte úroveň znova alebo sa pripojte a prihláste sa s predchádzajúcou úrovňou."
+            },
+            "invalid": {
+                "title": "Minimálnu úroveň nemožno načítať",
+                "body": "Minimálnu úroveň uloženú pre tento účet nemožno načítať, takže neboli odoslané žiadne prihlasovacie údaje. Zvoľte úroveň a potom sa pripojte."
+            },
+            "setup": {
+                "title": "Pripojenie nemožno pripraviť",
+                "body": "Aplikácia nemohla pripraviť pripojenie s vašou minimálnou úrovňou, takže neboli odoslané žiadne prihlasovacie údaje. Pripojte sa znova. Ak sa to stále nedarí, reštartujte aplikáciu."
+            },
+            "account": {
+                "title": "Skontrolujte adresu účtu",
+                "body": "Túto adresu účtu nemožno použiť na prihlásenie, takže neboli odoslané žiadne prihlasovacie údaje. Zadajte ju v tvare name@example.com bez portu a cesty a potom sa pripojte."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "O úrovniach TLS",
+        "minimumTitle": "O minimálnych úrovniach",
+        "rule": "Ak nastavíte minimum, Fluux zablokuje prihlásenie, keď ho spojenie nespĺňa.",
+        "scope": "Tieto úrovne opisujú TLS medzi Fluux a vaším serverom, nie koncové šifrovanie správ ani spojenia medzi servermi.",
+        "requirements": "Úrovne 1–3 vyžadujú overenú identitu servera, schválenú šifrovaciu sadu a schválenú metódu výmeny kľúčov. V aplikácii pre počítač sa počíta aj certifikát, ktorému ste pre tento účet dôverovali, aj keď ste neporovnali jeho odtlačok.",
+        "requirementsMobile": "Úrovne 1–3 vyžadujú overenú identitu servera, schválenú šifrovaciu sadu a schválenú metódu výmeny kľúčov. Certifikát, ktorému pre tento účet dôverujete po overení zhody s odtlačkom od správcu servera, potvrdzuje identitu servera. Pripojenie stále musí spĺňať požiadavky danej úrovne na šifrovanie.",
+        "level": "Úroveň {{level}}",
+        "level1": "TLS 1.2 s klasickou výmenou kľúčov.",
+        "level2": "TLS 1.3 s klasickou výmenou kľúčov.",
+        "level3": "TLS 1.3 s hybridnou postkvantovou výmenou kľúčov (klasickou a ML-KEM).",
+        "level0": "Úroveň 0 varuje pred zastaraným algoritmom; nemožno ju zvoliť ako minimum.",
+        "none": "Zachováva bežné vyjednávanie bez pridania požiadavky na úroveň TLS.",
+        "accept1": "Prijíma úrovne 1, 2 a 3.",
+        "accept2": "Prijíma úrovne 2 a 3.",
+        "accept3": "Prijíma iba úroveň 3.",
+        "availability": "Nové možnosti závisia od toho, čo táto verzia aplikácie dokáže vynútiť, nie od úrovne aktuálneho spojenia."
+    },
+    "preview": {
+        "pollClosed": "Anketa uzavretá: {{title}}",
+        "photo": "Fotka",
+        "video": "Video",
+        "audio": "Zvuk",
+        "code": "Kód",
+        "text": "Text",
+        "pdf": "PDF",
+        "book": "Kniha",
+        "spreadsheet": "Tabuľka",
+        "presentation": "Prezentácia",
+        "document": "Dokument",
+        "archive": "Archív",
+        "file": "Súbor"
     }
 }

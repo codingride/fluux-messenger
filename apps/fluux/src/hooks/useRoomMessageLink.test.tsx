@@ -45,6 +45,18 @@ describe('room message link navigation', () => {
     expect(bridge).not.toHaveBeenCalled()
   })
 
+  it('drops a link its owner no longer wants, so a late success never navigates', async () => {
+    let owned = true
+    const { result } = renderHook(useRoomMessageLink)
+    act(() => result.current(link, undefined, () => owned))
+    navigate.mockClear()
+    owned = false
+    act(() => roomStore.getState().addRoom({ ...roomStore.getState().rooms.get(link.roomJid)!, joined: true }))
+    await Promise.resolve()
+    expect(locate).not.toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
   // A conservative gap can survive a completed bridge. Local targets must not
   // repeat that archive walk on later opens; only fresh archive context needs it.
   it.each(['resident', 'cache', 'archive'] as const)('bridges only archive-fetched targets when a gap remains: %s', async source => {
@@ -94,7 +106,7 @@ describe('room message link navigation', () => {
     const { result } = renderHook(useRoomMessageLink)
     act(() => result.current(link))
     locate.mockResolvedValue({ kind })
-    vi.spyOn(roomStore.getState(), 'recenterToLatest').mockResolvedValue(undefined)
+    vi.spyOn(roomStore.getState(), 'recenterToLatest').mockResolvedValue(true)
     act(() => roomStore.getState().addRoom({ ...roomStore.getState().rooms.get(link.roomJid)!, joined: true }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith('error', notice))
     act(() => roomStore.setState({ activeRoomJid: link.roomJid }))
@@ -105,7 +117,7 @@ describe('room message link navigation', () => {
   it('reports a failed archive lookup after network membership resets, without retrying after reconnect', async () => {
     let finish!: (value: { kind: 'unknown' }) => void
     locate.mockImplementation(() => new Promise(resolve => { finish = resolve }))
-    vi.spyOn(roomStore.getState(), 'recenterToLatest').mockResolvedValue(undefined)
+    vi.spyOn(roomStore.getState(), 'recenterToLatest').mockResolvedValue(true)
     const { result } = renderHook(useRoomMessageLink)
     act(() => result.current(link))
     act(() => roomStore.getState().addRoom({ ...roomStore.getState().rooms.get(link.roomJid)!, joined: true }))

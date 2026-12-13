@@ -15,6 +15,7 @@
  * transport — are getters so the engine always sees the live value.
  */
 import { xml, Element, Client } from '@xmpp/client'
+import type { ClientEvents } from './types/client'
 import type { Discovery } from './modules/Discovery'
 import type { Admin } from './modules/Admin'
 import type { Roster } from './modules/Roster'
@@ -28,12 +29,13 @@ import {
 } from './modules/connectionTimeouts'
 import { NS_CARBONS, NS_P1_PUSH_WEBPUSH } from './namespaces'
 import { getLocalPart } from './jid'
-import { logInfo } from './logger'
+import { logInfo, logWarn } from './logger'
 import { getCachedPlatform } from './platform'
 import { SDK_VERSION } from '../version'
 import { generateUUID } from '../utils/uuid'
+import { raceDeadline } from '../utils/deadline'
 import { bumpAvatarResumeCount } from '../utils/avatarCache'
-import type { StoreBindings } from './types'
+import type { StoreBindings, SessionPhase } from './types'
 import type { ModuleDependencies } from './modules/BaseModule'
 
 /**
@@ -58,12 +60,14 @@ export interface SessionLifecycleDeps {
   ensureE2EEManager: () => void
   sendStanza: (stanza: Element) => Promise<void>
   emitSDK: ModuleDependencies['emitSDK']
-  /** Emit the SDK `online` event (fresh-session side effects depend on it). */
+  /** Emit the public `online` event, for a resumed stream upgraded to a fresh session. */
   emitOnline: () => void
-  emitFreshSessionInputsReady: () => void
+  /** Tell the side effects which phase the session entered. */
+  emitSessionPhase: (phase: SessionPhase) => void
+  emitFreshSessionInputsReady: (generation: number) => void
   /** Discovery finished, including failure or a response without capability data. */
-  emitFreshSessionDiscoverySettled: () => void
-  emitConversationListReady: (conversations: SyncedConversation[]) => void
+  emitFreshSessionDiscoverySettled: (generation: number) => void
+  emitConversationListReady: ClientEvents['conversationListReady']
   /** Transition the presence machine to connected (`CONNECT`). */
   connectPresence: () => void
 }
@@ -113,7 +117,14 @@ export class SessionLifecycleEngine {
     // Increment session generation to invalidate any in-progress handleFreshSession/handleSmResumption.
     // If the system sleeps during an await below and a reconnect fires, the new call increments
     // this counter again, causing the stale run to bail out at its next checkpoint.
-    const generation = ++this.sessionGeneration
+    let generation = ++this.sessionGeneration
+
+    // The side effects hear the phase before anything else runs, so each starts
+    // from the same decision: resumed or fresh. A resumed stream whose local
+    // cache was cleared is upgraded below, with a second phase.
+    this.deps.emitSessionPhase(isResumption
+      ? { kind: 'resumed', generation }
+      : { kind: 'fresh', generation, afterResume: false })
 
     // Session-scoped discovery caches (e.g. the account PEP probe) must not
     // leak across sessions — server capabilities can change between logins.
@@ -136,7 +147,7 @@ export class SessionLifecycleEngine {
     this.deps.ensureE2EEManager()
 
     if (isResumption) {
-      await this.handleSmResumption(generation, previouslyJoinedRooms, disconnectDurationMs)
+      generation = await this.handleSmResumption(generation, previouslyJoinedRooms, disconnectDurationMs)
     } else {
       await this.handleFreshSession(previouslyJoinedRooms, generation)
     }
@@ -201,13 +212,16 @@ export class SessionLifecycleEngine {
    * Send sequence:
    * 1) Send initial presence
    * 2) Send presence probes to refresh contact status
+   *
+   * Resolves to the generation the session finished under: a resumed stream
+   * whose local cache was cleared is upgraded to a fresh session, which is a
+   * new generation.
    */
   private async handleSmResumption(
-    generation?: number,
+    gen: number,
     previouslyJoinedRooms?: Array<{ jid: string; nickname: string; password?: string; autojoin?: boolean }>,
     disconnectDurationMs?: number
-  ): Promise<void> {
-    const gen = generation ?? this.sessionGeneration
+  ): Promise<number> {
     const stores = this.deps.getStores()
 
     // Check if local cache was cleared (e.g., Ctrl-Shift+R on Linux clears WebKit cache).
@@ -218,16 +232,22 @@ export class SessionLifecycleEngine {
       logInfo('SM resumption: cache marker missing — local storage was cleared, upgrading to full sync')
       stores?.console.addEvent('Cache cleared during SM session — performing full sync', 'sm')
       this.smResumedSession = false
-      // Connection.ts emitted 'resumed'; side effects need 'online' to run their
-      // fresh-session path. Emitting it BEFORE setup makes this the plain fresh
-      // path from here on: side effects reset on 'online' and then see the same
+      // The side effects heard 'resumed'; they need a fresh phase to run their
+      // fresh-session path. Announcing it BEFORE setup makes this the plain
+      // fresh path from here on: side effects reset on it and then see the same
       // setup sequence. A setup failure propagates like any fresh-session
       // failure, so the transport discards the session and no cache marker is
       // written; the next connection upgrades again.
+      const upgraded = ++this.sessionGeneration
+      this.deps.emitSessionPhase({ kind: 'fresh', generation: upgraded, afterResume: true })
       this.deps.emitOnline()
-      await this.handleFreshSession(previouslyJoinedRooms, gen)
-      return
+      await this.handleFreshSession(previouslyJoinedRooms, upgraded)
+      return upgraded
     }
+
+    // The resumed stream keeps the rooms the store already holds (see below),
+    // so a link to a room can be checked against them now.
+    stores?.room.markBookmarksLoaded()
 
     // Repopulate sidebar ordering from the durable cache. On a reload that resumes
     // via SM, the room list is rebuilt from persisted state where every non-active
@@ -251,7 +271,7 @@ export class SessionLifecycleEngine {
     }
 
     await this.deps.roster.sendInitialPresence()
-    if (this.isSessionSuperseded(gen, 'SM resumption aborted after sendInitialPresence')) return
+    if (this.isSessionSuperseded(gen, 'SM resumption aborted after sendInitialPresence')) return gen
 
     stores?.console.addEvent('Sending presence probes to refresh contact status', 'sm')
     this.deps.roster.sendPresenceProbes().catch(() => {})
@@ -285,11 +305,55 @@ export class SessionLifecycleEngine {
         if (this.isSessionStale(gen)) return
         for (const room of roomsToAutojoin) {
           if (!this.deps.getStores()?.room.getRoom(room.jid)?.joined) {
-            void this.deps.muc.autojoinRoom(room.jid, room.nick, { password: room.password })
+            // Same privacy gate as a fresh session: a bookmark added on another
+            // client while we were away must not expose the real JID unasked.
+            const release = this.deps.muc.queueRoomJoin(room.jid)
+            void this.autojoinBookmark(room, gen, release, 'SM resumption aborted before autojoin')
           }
         }
-      }).catch(() => {})
+      }).catch((err: unknown) => {
+        // Bookmarks added on another client while away are joined on the next
+        // fresh session instead.
+        logWarn(`SM resumption: bookmark fetch failed, autojoin skipped: ${err instanceof Error ? err.message : String(err)}`)
+      })
     }
+    return gen
+  }
+
+  /**
+   * Autojoin one bookmarked room behind the real-JID exposure gate (issue #37).
+   *
+   * Both session paths go through here, so a room that would expose the user's
+   * real JID (non-anonymous and not private) is autojoined only once the user has
+   * acknowledged it. Inspect via disco#info first; if it exposes the JID and isn't
+   * acknowledged, leave it bookmarked-but-not-joined so the user joins it
+   * deliberately from the UI, where the exposure warning is shown. Otherwise pass
+   * the features straight to joinRoom() so it doesn't re-run disco.
+   *
+   * `release` frees the room's queued-join claim when no join follows (stale
+   * session or privacy skip); an actual join takes the claim over itself.
+   */
+  private async autojoinBookmark(
+    room: { jid: string; nick: string; password?: string },
+    gen: number,
+    release: () => void,
+    staleCheckpoint: string
+  ): Promise<void> {
+    const features = await this.deps.muc.queryRoomFeatures(room.jid).catch(() => null)
+    if (this.isSessionSuperseded(gen, staleCheckpoint)) {
+      release()
+      return
+    }
+    const exposesRealJid = features ? (features.isNonAnonymous && !features.isPrivate) : false
+    if (exposesRealJid && !this.deps.getStores()?.room.isNonAnonymousRoomAcknowledged(room.jid)) {
+      logInfo(`Skipping autojoin of non-anonymous room ${room.jid} (real-JID exposure not acknowledged)`)
+      release()
+      return
+    }
+    await this.deps.muc.autojoinRoom(room.jid, room.nick, {
+      password: room.password,
+      knownFeatures: features,
+    })
   }
 
   /**
@@ -308,21 +372,20 @@ export class SessionLifecycleEngine {
    * docs/MAM_CATCHUP.md for the readiness and transport boundary.
    */
   private async handleFreshSession(
-    previouslyJoinedRooms?: Array<{ jid: string; nickname: string; password?: string; autojoin?: boolean }>,
-    generation?: number
+    previouslyJoinedRooms: Array<{ jid: string; nickname: string; password?: string; autojoin?: boolean }> | undefined,
+    gen: number
   ): Promise<void> {
-    const gen = generation ?? this.sessionGeneration
     const iqTimeout = FRESH_SESSION_IQ_TIMEOUT_MS
 
     // Race the entire setup against a safety timeout to prevent hanging
     // after sleep/wake when the connection is unstable.
     const setupWork = this.runFreshSessionSetup(previouslyJoinedRooms, gen, iqTimeout)
     const setupStart = Date.now()
-    const timeoutPromise = new Promise<'timeout'>((resolve) =>
-      setTimeout(() => resolve('timeout'), FRESH_SESSION_SETUP_TIMEOUT_MS)
+    const result = await raceDeadline(
+      setupWork.then(() => 'done' as const),
+      FRESH_SESSION_SETUP_TIMEOUT_MS,
+      () => 'timeout' as const,
     )
-
-    const result = await Promise.race([setupWork.then(() => 'done' as const), timeoutPromise])
     if (result === 'timeout') {
       const elapsed = Date.now() - setupStart
       // If elapsed time far exceeds the requested delay, the system slept
@@ -387,7 +450,7 @@ export class SessionLifecycleEngine {
       }
     }).catch(() => {}).finally(() => {
       // Preparation can recover an unavailable discovery without treating it as synchronized state.
-      if (!this.isSessionStale(gen)) this.deps.emitFreshSessionDiscoverySettled()
+      if (!this.isSessionStale(gen)) this.deps.emitFreshSessionDiscoverySettled(gen)
     })
     this.deps.push.checkSupport().catch(() => {})
     this.deps.discovery.discoverHttpUploadService().catch(() => {})
@@ -403,6 +466,11 @@ export class SessionLifecycleEngine {
 
     const { roomsToAutojoin } = await this.deps.muc.fetchBookmarks(iqTimeout)
     if (this.isSessionSuperseded(gen, 'Fresh session aborted after fetchBookmarks')) return
+
+    // Rooms arrive with the bookmarks, after the roster: until now a room
+    // missing from the store may still be on its way (a failed fetch settles
+    // it too, with the rooms the store had).
+    stores?.room.markBookmarksLoaded()
 
     stores?.room.hydratePreviewsFromCache().catch(() => {})
 
@@ -464,78 +532,67 @@ export class SessionLifecycleEngine {
       }
     }
 
-    // Always join autojoin bookmarks (both fresh connect and reconnect)
-    if (roomsToAutojoin.length > 0) {
-      for (const room of roomsToAutojoin) {
-        // Issue #37: don't silently autojoin a room that exposes the user's real JID
-        // (non-anonymous, non-private) unless they've already acknowledged it. Inspect
-        // via disco#info first; if it exposes the JID and isn't acknowledged, leave it
-        // bookmarked-but-not-joined so the user joins it deliberately from the UI (where
-        // the exposure warning is shown). Otherwise pass the features straight to
-        // joinRoom() so it doesn't re-run disco.
-        void (async () => {
-          const features = await this.deps.muc.queryRoomFeatures(room.jid).catch(() => null)
-          if (this.isSessionSuperseded(gen, 'Fresh session aborted before autojoin')) {
-            clearQueuedAutojoin(room.jid)
-            return
-          }
-          const exposesRealJid = features ? (features.isNonAnonymous && !features.isPrivate) : false
-          if (exposesRealJid && !this.deps.getStores()?.room.isNonAnonymousRoomAcknowledged(room.jid)) {
-            logInfo(`Skipping autojoin of non-anonymous room ${room.jid} (real-JID exposure not acknowledged)`)
-            clearQueuedAutojoin(room.jid)
-            return
-          }
-          await this.deps.muc.autojoinRoom(room.jid, room.nick, {
-            password: room.password,
-            knownFeatures: features,
-          })
-        })()
-      }
+    // Always join autojoin bookmarks (both fresh connect and reconnect), behind
+    // the real-JID exposure gate (issue #37).
+    for (const room of roomsToAutojoin) {
+      void this.autojoinBookmark(room, gen, () => clearQueuedAutojoin(room.jid), 'Fresh session aborted before autojoin')
     }
   }
 
   private async loadFreshSessionInputs(gen: number, iqTimeout: number): Promise<void> {
     const revision = this.conversationListRevision
-    const [roster, list] = await Promise.allSettled([
-      this.deps.roster.fetchRoster(iqTimeout),
-      this.deps.conversationSync.fetchConversations(iqTimeout),
-    ])
-    if (this.isSessionSuperseded(gen, 'Fresh session aborted after loading inputs')) return
+    const capture = this.deps.getStores()?.chat.beginReconnectArchiveCapture?.()
+    try {
+      const [roster, list] = await Promise.allSettled([
+        this.deps.roster.fetchRoster(iqTimeout),
+        this.deps.conversationSync.fetchConversations(iqTimeout),
+      ])
+      if (this.isSessionSuperseded(gen, 'Fresh session aborted after loading inputs')) return
 
-    if (list.status === 'fulfilled' && list.value !== null) {
-      this.mergeServerConversations(list.value, revision)
+      if (list.status === 'fulfilled' && list.value !== null && (!capture || capture.isCurrent())) {
+        this.mergeServerConversations(list.value, { revision })
+      }
+      this.deps.emitFreshSessionInputsReady(gen)
+      if (roster.status === 'rejected') throw roster.reason
+    } finally {
+      capture?.finish()
     }
-    this.deps.emitFreshSessionInputsReady()
-    if (roster.status === 'rejected') throw roster.reason
   }
 
-  /**
-   * Fetch the conversation list and merge it, for a session that resumed
-   * without the baseline of the session it resumes.
-   */
-  async refreshConversationList(timeoutMs = FRESH_SESSION_IQ_TIMEOUT_MS): Promise<void> {
+  /** Return whether the fetch established a current baseline. */
+  async refreshConversationList(reason?: 'readback', timeoutMs = FRESH_SESSION_IQ_TIMEOUT_MS): Promise<boolean> {
+    const gen = this.sessionGeneration
     const revision = this.conversationListRevision
-    const list = await this.deps.conversationSync.fetchConversations(timeoutMs)
-    if (list !== null) this.mergeServerConversations(list, revision)
+    const capture = this.deps.getStores()?.chat.beginReconnectArchiveCapture?.()
+    try {
+      const list = await this.deps.conversationSync.fetchConversations(timeoutMs)
+      if (list !== null && !this.isSessionStale(gen) && (!capture || capture.isCurrent())) {
+        return this.mergeServerConversations(list, { revision, reason })
+      }
+      return false
+    } finally {
+      capture?.finish()
+    }
   }
 
   /**
    * Merge server-side conversation list into the local chatStore.
    *
    * Reconciliation rules live in docs/XEP-CONVERSATION_SYNC.md. A fetched
-   * snapshot carries the revision from before its request so a live list
-   * received while it waited cannot be overwritten.
+   * snapshot carries the revision from before its request so it cannot
+   * overwrite a newer live list. The store protects pending local choices
+   * against both kinds of list.
    */
   mergeServerConversations(
     serverConvs: SyncedConversation[],
-    revision = this.conversationListRevision,
-  ): void {
-    if (revision !== this.conversationListRevision) return
+    fetch?: { revision: number; reason?: 'readback' },
+  ): boolean {
+    if (fetch && fetch.revision !== this.conversationListRevision) return false
     this.conversationListRevision += 1
     const stores = this.deps.getStores()
     const chat = stores?.chat
     const roster = stores?.roster
-    if (!chat) return
+    if (!chat) return false
 
     // Build batch: resolve names upfront, then apply all in a single store update
     const batch = serverConvs.map((serverConv) => {
@@ -549,9 +606,15 @@ export class SessionLifecycleEngine {
       }
     })
 
-    chat.mergeServerConversations(batch)
-    this.deps.emitConversationListReady(serverConvs)
-    logInfo(`Conversation sync: merged ${serverConvs.length} conversations from server`)
+    if (fetch?.reason === 'readback') chat.mergeServerConversations(batch, true)
+    else chat.mergeServerConversations(batch)
+    if (fetch) {
+      this.deps.emitConversationListReady(serverConvs, fetch.reason ?? 'reconnect')
+    } else {
+      this.deps.emitConversationListReady(serverConvs)
+    }
+    logInfo(`Conversation sync: merged ${serverConvs.length} conversations from ${fetch?.reason ?? (fetch ? 'reconnect fetch' : 'live notification')}`)
+    return true
   }
 
   private enableCarbons(): void {

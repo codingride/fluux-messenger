@@ -68,6 +68,9 @@ function harness(virtualized: boolean, contentHeight = 1000, targetInset = 0, hi
   const geometry = { height: contentHeight, client: 600, targetTop: contentHeight - 80 - targetInset, targetHeight: 80 }
   let scrollTop = 0
   let messageCount = 20
+  let windowAtLiveEdge = !historical
+  let marker: string | undefined
+  let selectedIndexed = true
   let rowGrowthSignature = 0
   let scroller: HTMLDivElement
   let target: HTMLDivElement
@@ -112,8 +115,8 @@ function harness(virtualized: boolean, contentHeight = 1000, targetInset = 0, hi
     getVirtualItems: () => [{ index: 19, start: geometry.targetTop, size: geometry.targetHeight, key: 'selected' }],
     getTotalSize: () => geometry.height,
     itemCount: 20,
-    getOffsetForMessageId: (id) => id === 'selected' ? geometry.targetTop : null,
-    getIndexForMessageId: (id) => id === 'selected' ? 19 : null,
+    getOffsetForMessageId: (id) => id === 'selected' && selectedIndexed ? geometry.targetTop : null,
+    getIndexForMessageId: (id) => id === 'selected' && selectedIndexed ? 19 : null,
     ensureMessageMounted: vi.fn(async () => {}),
     measureElement: vi.fn(),
     scrollToOffset: (top, options) => navigationWrite(top, options?.owner, () => {
@@ -154,7 +157,8 @@ function harness(virtualized: boolean, contentHeight = 1000, targetInset = 0, hi
       onLoadAround: loadAround,
       onLoadNewer: loadNewer,
       onScrollToTop: loadOlder,
-      windowAtLiveEdge: !historical,
+      windowAtLiveEdge,
+      firstNewMessageId: marker,
       targetMessageId,
       onTargetMessageConsumed: consumeStoreTarget,
       onLiveEdgeMeasured: measuredLiveEdge,
@@ -203,7 +207,7 @@ function harness(virtualized: boolean, contentHeight = 1000, targetInset = 0, hi
         result.handleScroll(event)
       }} onWheel={result.handleWheel} data-message-list>
         <div ref={result.contentWrapperRef}>
-          <div ref={setTarget} className="message-row" data-message-id="selected" />
+          {selectedIndexed && <div ref={setTarget} className="message-row" data-message-id="selected" />}
         </div>
       </div>
     )
@@ -231,7 +235,7 @@ function harness(virtualized: boolean, contentHeight = 1000, targetInset = 0, hi
     act(() => resizeCallbacks.get(scroller)!(height))
   }
   return {
-    geometry, loadNewer, loadOlder, retained, request: (id: string) => act(() => api.requestMessageTarget(id)), scroller: scroller!, target: target!, unmount: view.unmount, writes, scrollEvents, measuredLiveEdge, consumeStoreTarget,
+    geometry, loadAround, loadNewer, loadOlder, retained, request: (id: string) => act(() => api.requestMessageTarget(id)), scroller: scroller!, target: target!, unmount: view.unmount, writes, scrollEvents, measuredLiveEdge, consumeStoreTarget,
     replayRef: () => {
       let detached: { anchoring: string; automaticAdjustmentEnabled: boolean }
       act(() => {
@@ -269,6 +273,27 @@ function harness(virtualized: boolean, contentHeight = 1000, targetInset = 0, hi
       fireEvent.scroll(scroller)
     },
     follow: () => act(() => api.scrollToBottom()),
+    end: () => fireEvent.keyDown(window, { key: 'End' }),
+    toMarker: () => act(() => api.scrollToMarker()),
+    // The unread divider sits above the selected row.
+    showMarker: () => {
+      marker = 'selected'
+      view.rerender(<HookHarness />)
+    },
+    // The resident window no longer holds the selected row (an around-load or a slide replaces it),
+    // then holds it again.
+    setSelectedResident: (resident: boolean) => {
+      selectedIndexed = resident
+      view.rerender(<HookHarness />)
+    },
+    // A newer slice arrives at the bottom of a slid window and brings it back to the live edge.
+    loadNewerSlice: (height: number) => {
+      windowAtLiveEdge = true
+      geometry.height += height
+      messageCount++
+      if (virtualizer) virtualizer.itemCount = messageCount
+      view.rerender(<HookHarness />)
+    },
     growAbove: (height: number, anchored = true) => {
       geometry.height += height
       geometry.targetTop += height
@@ -486,6 +511,340 @@ describe('return-to-latest and Home handoff from a released fling', () => {
     settle()
     expect(scope.scroller.scrollTop).toBe(releasedAt - 300)
   })
+})
+
+// The review of FLM-252's fix (findings F1 and F2): the released-fling exemption reached only
+// navigations whose frame loop already owned the pixels, and only return-to-latest's direct live-edge
+// request. Return-to-latest and End from a slid window first load newer messages, and a message
+// jump outside the resident window first loads around its target: no loop owns the pixels while they
+// load. Return-to-latest and End also first visit an unread divider below the view, then hand over
+// to the live edge when that visit lands there. Leftover movement of the old fling in any of these
+// was read as the reader's own scroll and cancelled the navigation. Same recorded readings as above
+// (4469 -> 4439, client 646). Not device proof.
+describe('return-to-latest, End and message jumps through a released fling while loading or visiting the unread divider', () => {
+  type Observation = 'frame' | 'measurement' | 'native'
+  type Navigation = 'button' | 'End' | 'last-read'
+  const flingMoves = (scope: ReturnType<typeof harness>, top: number, observation: Observation) => {
+    scope.scroller.scrollTop = top
+    scope.writes.length = 0
+    if (observation === 'measurement') scope.beforeMeasure()
+    if (observation === 'native') scope.nativeScroll(top)
+    runFrame()
+  }
+  const navigate = (scope: ReturnType<typeof harness>, navigation: Navigation) => {
+    if (navigation === 'button') scope.follow()
+    else if (navigation === 'End') scope.end()
+    else scope.toMarker()
+  }
+  const readerAt = (top: number, slid: boolean) => {
+    const scope = harness(true, 9878, 0, slid)
+    scope.geometry.client = 646
+    scope.setScrollDelivery(false)
+    scope.nativeScroll(top)
+    settle()
+    scope.loadNewer.mockClear()
+    return scope
+  }
+  const each = <T extends string>(values: readonly T[]) => (['button', 'End'] as const)
+    .flatMap(navigation => values.map(observation => ({ navigation, observation })))
+  const NEWER_SLICE = 600
+  const latestAfterSlice = 9878 + NEWER_SLICE - 646
+
+  // FLM-255: with a scrollbar that takes space, as the list's own scrollbar style gives it in a
+  // desktop WebKit or Chromium view, the iOS library cannot end a released fling at a navigation's
+  // first write, and holds every write until the fling ends. Return-to-latest's frames (60) and a
+  // jump's (30) ran out first, or the jump read the fling's slowing position as its own landing, and
+  // the held write was refused once the navigation had ended. Positions read on each frame of a
+  // WebKit replay with that scrollbar, from the navigation's first frame to the end of the fling:
+  // End from a slid window, after the newer messages arrived; a quote jump, after the slice around
+  // its target arrived.
+  const replayedLiveEdgeFling = [
+    3703, 3680, 3658, 3637, 3617, 3598, 3580, 3563, 3547, 3532, 3517, 3503, 3490, 3477, 3465, 3454,
+    3443, 3433, 3423, 3414, 3405, 3397, 3389, 3381, 3374, 3367, 3360, 3354, 3348, 3342, 3336, 3331,
+    3326, 3321, 3316, 3312, 3308, 3304, 3300, 3296, 3292, 3289, 3286, 3283, 3280, 3277, 3274, 3271,
+    3268, 3266, 3264, 3262, 3260, 3258, 3256, 3254, 3252, 3250, 3248, 3246, 3244, 3242, 3241, 3240,
+    3239, 3238, 3237, 3236, 3235, 3234, 3233, 3232, 3231, 3230, 3229, 3228,
+  ]
+  const replayedJumpFling = [
+    2479, 2461, 2443, 2426, 2410, 2395, 2381, 2367, 2354, 2342, 2330, 2319, 2308, 2298, 2288, 2279,
+    2270, 2262, 2254, 2246, 2239, 2232, 2225, 2219, 2213, 2207, 2202, 2197, 2192, 2187, 2182, 2178,
+    2174, 2170, 2166, 2162, 2159, 2156, 2153, 2150, 2147, 2144, 2141, 2138, 2136, 2134, 2132, 2130,
+    2128, 2126, 2124, 2122, 2120, 2118, 2116, 2114, 2112, 2110, 2109, 2108, 2107, 2106, 2105, 2104,
+    2103, 2102, 2101, 2100, 2099, 2098, 2097,
+  ]
+  // The same movement, from where the fixture's fling is at the navigation's first frame.
+  const replayFrom = (replayed: readonly number[], top: number) =>
+    replayed.map(replayedTop => top - (replayed[0] - replayedTop))
+
+  // F1: in a slid window, the press only asks for the newer slice; the fling keeps moving while it
+  // loads, and a 'frame' sample is first read by the live-edge loop once the slice has arrived.
+  it.each(each(['frame', 'measurement', 'native'] as const))(
+    '$navigation lands on the latest message after loading newer while the old fling moves (sample: $observation)',
+    test => {
+      const scope = readerAt(4469, true)
+      scope.holdWritesDuringFling()
+      navigate(scope, test.navigation)
+      expect(scope.loadNewer, 'the slid window recenters first').toHaveBeenCalledTimes(1)
+      flingMoves(scope, 4439, test.observation)
+      scope.loadNewerSlice(NEWER_SLICE)
+      const dropped = [...scope.droppedHeldWrites]
+      scope.releaseFling()
+      settle()
+      expect({ dropped, top: scope.scroller.scrollTop }).toEqual({ dropped: [], top: latestAfterSlice })
+    },
+  )
+
+  it.each(each(['frame', 'measurement', 'native'] as const))(
+    'keeps a new wheel input as the reader\'s while $navigation loads newer (sample: $observation)',
+    test => {
+      const scope = readerAt(4469, true)
+      scope.holdWritesDuringFling()
+      navigate(scope, test.navigation)
+      scope.wheel(-20)
+      flingMoves(scope, 4439, test.observation)
+      scope.loadNewerSlice(NEWER_SLICE)
+      scope.releaseFling()
+      settle()
+      expect(scope.scroller.scrollTop).toBe(4439)
+      expect(scope.writes).toEqual([])
+    },
+  )
+
+  it.each(each(['frame', 'measurement', 'native'] as const))(
+    'keeps movement as the reader\'s without a pending fling while $navigation loads newer (sample: $observation)',
+    test => {
+      const scope = readerAt(4469, true)
+      navigate(scope, test.navigation)
+      flingMoves(scope, 4169, test.observation)
+      scope.loadNewerSlice(NEWER_SLICE)
+      settle()
+      expect(scope.scroller.scrollTop).toBe(4169)
+    },
+  )
+
+  // F1's matching phase: a jump to a message outside the resident window loads around it first.
+  // Its frame loop reads the fling as the navigation's once the slice has arrived, so only the
+  // samples taken during the load are at stake.
+  describe.each(['measurement', 'native'] as const)('message jump loading around its target (sample: %s)', observation => {
+    const jumpTarget = (scope: ReturnType<typeof harness>) => {
+      scope.geometry.targetTop = 2114
+      scope.geometry.targetHeight = 68
+      scope.setSelectedResident(false)
+      let arrived!: () => void
+      scope.loadAround.mockImplementation(() => new Promise<void>(resolve => { arrived = resolve }))
+      scope.search()
+      expect(scope.loadAround, 'the target is outside the resident window').toHaveBeenCalledTimes(1)
+      return async () => {
+        scope.setSelectedResident(true)
+        await act(async () => { arrived() })
+      }
+    }
+    const centered = (scope: ReturnType<typeof harness>) =>
+      scope.geometry.targetTop + scope.geometry.targetHeight / 2 - scope.geometry.client / 2
+
+    it('lands on the target when the old fling moves during the load', async () => {
+      const scope = readerAt(4469, true)
+      scope.holdWritesDuringFling()
+      const arrive = jumpTarget(scope)
+      flingMoves(scope, 4439, observation)
+      await arrive()
+      runFrame()
+      const dropped = [...scope.droppedHeldWrites]
+      scope.releaseFling()
+      settle()
+      expect({ dropped, top: scope.scroller.scrollTop }).toEqual({ dropped: [], top: centered(scope) })
+    })
+
+    it('lands on the target after a fling that holds its write past the jump\'s frames', async () => {
+      const scope = readerAt(4469, true)
+      scope.holdWritesDuringFling()
+      const arrive = jumpTarget(scope)
+      flingMoves(scope, 4439, observation)
+      await arrive()
+      runFrame()
+      for (const top of replayFrom(replayedJumpFling, 4439).slice(1)) flingMoves(scope, top, observation)
+      const dropped = [...scope.droppedHeldWrites]
+      scope.releaseFling()
+      settle()
+      expect({ dropped, top: scope.scroller.scrollTop }).toEqual({ dropped: [], top: centered(scope) })
+    })
+
+    it('keeps a new wheel input as the reader\'s during the load', async () => {
+      const scope = readerAt(4469, true)
+      scope.holdWritesDuringFling()
+      const arrive = jumpTarget(scope)
+      scope.wheel(-20)
+      flingMoves(scope, 4439, observation)
+      await arrive()
+      scope.releaseFling()
+      settle()
+      expect(scope.scroller.scrollTop).toBe(4439)
+      expect(scope.writes).toEqual([])
+    })
+  })
+
+  // F2: with the unread divider below the view, return-to-latest and End first visit the divider;
+  // the jump-to-last-read pill visits it from below. The visit was not counted as the reader's
+  // navigation, and its own frames cancelled it once the held write's fling had moved more than
+  // their takeover distance since the last frame.
+  const markerTop = 6000
+  const dividerLanding = markerTop + 80 / 2 - 646 / 2
+  // Showing the divider row, or moving it, re-pins the reader's anchor in this fixture, so the
+  // reader's position is restored afterwards.
+  const dividerReaderAt = (top: number, dividerTop = markerTop) => {
+    const scope = readerAt(top, false)
+    scope.geometry.targetTop = dividerTop
+    scope.showMarker()
+    settle()
+    scope.nativeScroll(top)
+    settle()
+    return scope
+  }
+  const visits = <T extends string>(values: readonly T[]) => (['button', 'End', 'last-read'] as const)
+    .flatMap(navigation => values.map(observation => ({ navigation, observation })))
+  // The recorded first step (30 px), then 350 px more before the visit's next frame.
+  const flingPath = (navigation: Navigation) => navigation === 'last-read'
+    ? { from: 7469, steps: [7439, 7089] }
+    : { from: 4469, steps: [4439, 4089] }
+  it.each(visits(['frame', 'measurement', 'native'] as const))(
+    '$navigation stops at the unread divider while the old fling keeps moving (sample: $observation)',
+    test => {
+      const path = flingPath(test.navigation)
+      const scope = dividerReaderAt(path.from)
+      scope.holdWritesDuringFling()
+      navigate(scope, test.navigation)
+      for (const top of path.steps) flingMoves(scope, top, test.observation)
+      const dropped = [...scope.droppedHeldWrites]
+      scope.releaseFling()
+      settle()
+      expect({ dropped, top: scope.scroller.scrollTop }).toEqual({ dropped: [], top: dividerLanding })
+    },
+  )
+
+  // As it slows down, the fling moves the list less than the visit's settling drift on each frame.
+  // The visit read those frames as its own landings and settled on the fling's position while its
+  // write was still held; the fling's next scroll events were then the reader's, and the write was
+  // refused when the fling ended. Positions read in a WebKit replay with a classic scrollbar, which
+  // holds the write until the fling ends: the visit's frames, then the fling's next scroll events.
+  const replayedVisitFrames = [1605, 1582, 1560, 1539, 1519, 1500, 1482, 1465, 1449, 1434, 1419, 1405, 1392, 1379, 1367, 1356]
+  const replayedFlingAfterVisit = [1345, 1335, 1325, 1316, 1307, 1299, 1291, 1283]
+  it.each(visits(['frame', 'measurement', 'native'] as const))(
+    '$navigation stops at the unread divider after the old fling slows down before it ends (sample: $observation)',
+    test => {
+      const from = flingPath(test.navigation).from
+      const replayed = (top: number) => from - 30 - (replayedVisitFrames[0] - top)
+      const scope = dividerReaderAt(from)
+      scope.holdWritesDuringFling()
+      navigate(scope, test.navigation)
+      for (const top of replayedVisitFrames) flingMoves(scope, replayed(top), test.observation)
+      for (const top of replayedFlingAfterVisit) flingMoves(scope, replayed(top), 'native')
+      const dropped = [...scope.droppedHeldWrites]
+      scope.releaseFling()
+      settle()
+      expect({ dropped, top: scope.scroller.scrollTop }).toEqual({ dropped: [], top: dividerLanding })
+    },
+  )
+
+  it.each(each(['measurement', 'native'] as const))(
+    'keeps a new wheel input as the reader\'s while $navigation visits the unread divider (sample: $observation)',
+    test => {
+      const scope = dividerReaderAt(4469)
+      scope.holdWritesDuringFling()
+      navigate(scope, test.navigation)
+      scope.wheel(-20)
+      flingMoves(scope, 4439, test.observation)
+      scope.releaseFling()
+      settle()
+      expect(scope.scroller.scrollTop).toBe(4439)
+    },
+  )
+
+  // F2's fallback: a divider among the newest rows that has left the resident window by the visit's
+  // first frame cannot be shown, and the visit hands over to the live edge; the old fling keeps
+  // moving after the handover.
+  const latest = 9878 - 646
+  const newestRowTop = 9878 - 80
+  const pressThenLoseDivider = (scope: ReturnType<typeof harness>, navigation: Navigation) => {
+    expect(scope.scroller.scrollTop + 646, 'the divider is below the view').toBeLessThan(newestRowTop)
+    navigate(scope, navigation)
+    scope.setSelectedResident(false)
+    runFrame()
+  }
+  it.each(each(['frame', 'measurement', 'native'] as const))(
+    '$navigation lands on the latest message when the divider visit hands over to the live edge during the old fling (sample: $observation)',
+    test => {
+      const scope = dividerReaderAt(4469, newestRowTop)
+      scope.holdWritesDuringFling()
+      pressThenLoseDivider(scope, test.navigation)
+      flingMoves(scope, 4439, test.observation)
+      const dropped = [...scope.droppedHeldWrites]
+      scope.releaseFling()
+      settle()
+      expect({ dropped, top: scope.scroller.scrollTop }).toEqual({ dropped: [], top: latest })
+    },
+  )
+
+  it.each(each(['frame', 'measurement', 'native'] as const))(
+    'keeps movement as the reader\'s without a pending fling after $navigation hands over to the live edge (sample: $observation)',
+    test => {
+      const scope = dividerReaderAt(4469, newestRowTop)
+      pressThenLoseDivider(scope, test.navigation)
+      expect(scope.scroller.scrollTop, 'the handover lands on the latest message').toBe(latest)
+      flingMoves(scope, latest - 300, test.observation)
+      settle()
+      expect(scope.scroller.scrollTop).toBe(latest - 300)
+    },
+  )
+
+  it.each(each(['frame', 'native'] as const))(
+    '$navigation lands on the latest message after a fling that holds its write past the loop\'s frames (sample: $observation)',
+    test => {
+      const scope = readerAt(4469, true)
+      scope.holdWritesDuringFling()
+      navigate(scope, test.navigation)
+      flingMoves(scope, 4439, test.observation)
+      scope.loadNewerSlice(NEWER_SLICE)
+      for (const top of replayFrom(replayedLiveEdgeFling, 4439).slice(1)) flingMoves(scope, top, test.observation)
+      const dropped = [...scope.droppedHeldWrites]
+      scope.releaseFling()
+      settle()
+      expect({ dropped, top: scope.scroller.scrollTop }).toEqual({ dropped: [], top: latestAfterSlice })
+    },
+  )
+
+  // Past the loop's former 60 frames, the reader's new input still ends the held navigation.
+  it.each(each(['frame', 'native'] as const))(
+    'keeps a new wheel input late in a fling that holds $navigation\'s write as the reader\'s (sample: $observation)',
+    test => {
+      const scope = readerAt(4469, true)
+      scope.holdWritesDuringFling()
+      navigate(scope, test.navigation)
+      flingMoves(scope, 4439, test.observation)
+      scope.loadNewerSlice(NEWER_SLICE)
+      const tops = replayFrom(replayedLiveEdgeFling, 4439).slice(1)
+      for (const top of tops.slice(0, 65)) flingMoves(scope, top, test.observation)
+      scope.wheel(-20)
+      flingMoves(scope, tops[65], test.observation)
+      scope.releaseFling()
+      settle()
+      expect(scope.scroller.scrollTop).toBe(tops[65])
+      expect(scope.writes).toEqual([])
+    },
+  )
+
+  it.each(each(['frame', 'native'] as const))(
+    '$navigation lands on the latest message when the divider visit hands over to the live edge during a fling that holds its write past the loop\'s frames (sample: $observation)',
+    test => {
+      const scope = dividerReaderAt(4469, newestRowTop)
+      scope.holdWritesDuringFling()
+      pressThenLoseDivider(scope, test.navigation)
+      for (const top of replayFrom(replayedLiveEdgeFling, 4469).slice(1)) flingMoves(scope, top, test.observation)
+      const dropped = [...scope.droppedHeldWrites]
+      scope.releaseFling()
+      settle()
+      expect({ dropped, top: scope.scroller.scrollTop }).toEqual({ dropped: [], top: latest })
+    },
+  )
 })
 
 function startInput(scroller: HTMLDivElement, kind: 'touch' | 'keyboard' | 'scrollbar') {

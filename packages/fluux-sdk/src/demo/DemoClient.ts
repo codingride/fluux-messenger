@@ -23,9 +23,13 @@
  * @module Demo
  */
 
-import { xml, type Element } from '@xmpp/client'
+import { xml, type Element, type Client } from '@xmpp/client'
 import { XMPPClient } from '../core/XMPPClient'
-import { fromCodePointOffset } from '../utils/xep0426'
+import type { XMPPClientConfig } from '../core/clientConfig'
+import { RoomReadMarkers } from '../core/modules/RoomReadMarkers'
+import { createDefaultStoreBindings } from '../core/defaultStoreBindings'
+import { createPresenceReader } from '../core/presenceReader'
+import { parseMessageContent } from '../core/modules/messagingUtils'
 import { connectionStore } from '../stores/connectionStore'
 import { chatStore } from '../stores/chatStore'
 import { roomStore } from '../stores/roomStore'
@@ -101,9 +105,9 @@ function firstUnreadIndex(messages: readonly { isOutgoing?: boolean }[], desired
  * towards the badge — in a 1:1 even when it is delayed, which is how offline
  * delivery is represented (`notificationState.onMessageReceived`). So the read
  * position has to be stated here: emit everything before the unread tail, mark it
- * read, then let the tail arrive. A pointerless entity carrying a live-accumulated
- * count stands every later recount down (`pointerless-defer`), so a count left
- * wrong at seed time could never be corrected afterwards.
+ * read, then let the tail arrive. A pointerless entity's later recounts may raise
+ * its count but never lower it (`pointerless-defer`), so a count left too high at
+ * seed time could never be corrected afterwards.
  *
  * The coverage record is what lets those later recounts run at all — without one
  * they stand down on `coverage-missing` — and the seeded archive is contiguous with
@@ -179,6 +183,51 @@ export class DemoClient extends XMPPClient {
   // marker. Backs the pubsub publish/items/retract IQs so MDS sync and the
   // fresh-session seed (fetchAllDisplayed) work in demo mode.
   private mdsNodeItems = new Map<string, { stanzaId: string; by: string }>()
+
+  private markerDemoRooms = new Set<string>()
+
+  constructor(config: XMPPClientConfig = {}) {
+    super(config)
+    // Demo-only transport boundary. The actual marker validator and row-local
+    // subscriptions run unchanged, but no XMPP traffic leaves this client.
+    const connection = {} as Client
+    this.roomReadMarkers.cancelPending()
+    this.roomReadMarkers = new RoomReadMarkers({
+      stores: createDefaultStoreBindings(), presence: createPresenceReader(),
+      getCurrentJid: () => this.currentJid, getXmpp: () => connection,
+      sendStanza: async (_stanza, beforeWrite) => { beforeWrite?.() }, emit: () => {}, emitSDK: () => {},
+      sendIQ: async request => {
+        const roomJid = request.attrs.to
+        const room = roomStore.getState().getRoom(roomJid)
+        const features = this.markerDemoRooms.has(roomJid)
+          ? ['muc_hidden', 'muc_membersonly', 'muc_nonanonymous', 'urn:xmpp:occupant-id:0', NS_STANZA_ID] : []
+        return xml('iq', { type: 'result', from: roomJid }, xml('query', { xmlns: NS_DISCO_INFO },
+          ...features.map(feature => xml('feature', { var: feature })),
+          xml('x', { xmlns: NS_DATA_FORMS, type: 'result' },
+            xml('field', { var: 'FORM_TYPE', type: 'hidden' }, xml('value', {}, 'http://jabber.org/protocol/muc#roominfo')),
+            xml('field', { var: 'muc#roominfo_occupants' }, xml('value', {}, String(room?.occupants.size ?? 0))))))
+      },
+    })
+  }
+
+  /**
+   * Demo-only peer-marker input for the render harness. Use a small seeded room
+   * whose occupants already have stable IDs (for example the showcase scene).
+   * This proves rendering, never a real server's discovery or identity claims.
+   */
+  async simulateRoomDisplayed(roomJid: string, occupantId: string, stanzaId: string): Promise<void> {
+    const room = roomStore.getState().getRoom(roomJid)
+    const occupant = [...room?.occupants.values() ?? []].find(person => person.occupantId === occupantId)
+    if (!room?.joined || !occupant || ![...room.occupants.values()].every(person => !!person.occupantId)) {
+      throw new Error('The marker demo needs a joined room with stable occupant IDs')
+    }
+    this.markerDemoRooms.add(roomJid)
+    const rows = roomStore.getState().messages.get(roomJid) ?? []
+    this.roomReadMarkers.recordArchiveOrder(roomJid, rows.flatMap(row => row.stanzaId ? [row.stanzaId] : []))
+    await this.roomReadMarkers.receive(roomJid, xml('message', { type: 'groupchat', from: `${roomJid}/${occupant.nick}` },
+      xml('displayed', { xmlns: 'urn:xmpp:chat-markers:0', id: stanzaId }),
+      xml('occupant-id', { xmlns: 'urn:xmpp:occupant-id:0', id: occupantId })), rows)
+  }
 
   /** Current animation state. */
   get animationState(): AnimationState {
@@ -442,6 +491,11 @@ export class DemoClient extends XMPPClient {
     this.emitTransportStanza(this.mockElementToElement(response as unknown as MockElement))
   }
 
+  override handleKeepaliveTick(_displayActive?: boolean, _sleptMs?: number): void {
+    // The demo seeds the store without opening an XMPP connection. The real
+    // keepalive would let the idle connection actor replace that online state.
+  }
+
   /**
    * Synchronously populate all stores with demo data.
    *
@@ -550,6 +604,8 @@ export class DemoClient extends XMPPClient {
         roomCoverage: new Map([...state.roomCoverage, ...roomCoverage]),
       }))
     }
+    // The seeded rooms are all the demo account has.
+    roomStore.getState().markBookmarksLoaded()
 
     // Set MUC service JID so BrowseRoomsModal can discover it
     this.emitSDK('admin:room-service', { mucServiceJid: this.conferenceService })
@@ -736,60 +792,11 @@ export class DemoClient extends XMPPClient {
     // `RoomMessage.id` is a string invariant the UI relies on (row keys, dedup).
     const id = (stanza.attrs.id as string | undefined) || generateUUID()
 
-    // Parse reply info from the stanza (XEP-0461)
-    const replyEl = stanza.getChild('reply')
-    const replyTo = replyEl
-      ? { id: replyEl.attrs.id as string, to: replyEl.attrs.to as string | undefined }
-      : undefined
-
-    // Parse attachment from OOB element (XEP-0066)
-    const oobEl = stanza.getChild('x')
-    const fileEl = stanza.getChild('file')
-    let attachment: RoomMessage['attachment'] | undefined
-    if (oobEl?.getChildText('url')) {
-      const thumbEl = oobEl.getChild('thumbnail')
-      attachment = {
-        url: oobEl.getChildText('url')!,
-        ...(fileEl?.getChildText('media-type') && { mediaType: fileEl.getChildText('media-type')! }),
-        ...(fileEl?.getChildText('name') && { name: fileEl.getChildText('name')! }),
-        ...(fileEl?.getChildText('size') && { size: Number(fileEl.getChildText('size')) }),
-        ...(fileEl?.getChildText('width') && { width: Number(fileEl.getChildText('width')) }),
-        ...(fileEl?.getChildText('height') && { height: Number(fileEl.getChildText('height')) }),
-        ...(thumbEl && {
-          thumbnail: {
-            uri: thumbEl.attrs.uri as string,
-            mediaType: thumbEl.attrs['media-type'] as string,
-            width: Number(thumbEl.attrs.width),
-            height: Number(thumbEl.attrs.height),
-          },
-        }),
-      }
-    }
-
-    // Strip reply fallback from body (everything before user's actual text)
-    const fallbackEl = stanza.getChildren('fallback')?.find(
-      (f: any) => f.attrs?.for?.includes('reply')
-    )
-    // Fallback ranges are code-point offsets (XEP-0426), matching what the real
-    // send path emits; body.slice() indexes UTF-16 units.
-    let processedBody = body
-    if (fallbackEl) {
-      const bodyRange = fallbackEl.getChild('body')
-      if (bodyRange?.attrs?.end) {
-        processedBody = body.slice(fromCodePointOffset(body, Number(bodyRange.attrs.end)))
-      }
-    }
-    // Also strip OOB fallback (URL appended at end)
-    const oobFallbackEl = stanza.getChildren('fallback')?.find(
-      (f: any) => f.attrs?.for?.includes('oob')
-    )
-    if (oobFallbackEl) {
-      const bodyRange = oobFallbackEl.getChild('body')
-      if (bodyRange?.attrs?.start) {
-        const start = fromCodePointOffset(processedBody, Number(bodyRange.attrs.start))
-        processedBody = processedBody.slice(0, start).trimEnd()
-      }
-    }
+    // The real receive parser, so reply and OOB fallback removal, attachments and
+    // reference offsets are transformed together exactly as for a reflected message.
+    const { processedBody, replyTo, attachment, references } = parseMessageContent({
+      messageEl: stanza, body, messageContext: 'room', preserveFullReplyToJid: true,
+    })
 
     // Parse poll elements so creating/closing polls works in demo
     const pollEl = stanza.getChild('poll')
@@ -812,6 +819,7 @@ export class DemoClient extends XMPPClient {
       receivedAt: new Date(),
       isOutgoing: true,
       ...(replyTo && { replyTo }),
+      ...(references && { references }),
       ...(attachment && { attachment }),
       ...(poll && { poll }),
       ...(pollClosed && { pollClosed }),
@@ -1179,21 +1187,57 @@ export class DemoClient extends XMPPClient {
 
   /**
    * Build a MUC owner room config form response from seeded room data.
-   * Returns a data form with common room configuration fields.
+   * Mirrors the form ejabberd's mod_muc_room sends (vars, types, labels and
+   * options), so the demo shows the room settings as a real server fills them.
    */
   private buildRoomConfigResponse(roomJid: string | undefined): MockElement {
     const room = roomJid ? this.seededRooms.get(roomJid) : undefined
     const roomName = room?.name ?? roomJid?.split('@')[0] ?? ''
 
-    // Build x:data form fields from room data
-    const fields: MockElement[] = [
-      this.buildFormField('FORM_TYPE', 'http://jabber.org/protocol/muc#roomconfig', 'hidden'),
-      this.buildFormField('muc#roomconfig_roomname', roomName),
-      this.buildFormField('muc#roomconfig_roomdesc', room?.subject ?? ''),
-      this.buildFormField('muc#roomconfig_persistentroom', '1'),
-      this.buildFormField('muc#roomconfig_publicroom', '1'),
-      this.buildFormField('muc#roomconfig_membersonly', '0'),
+    type Spec = [varName: string, type: string, value: string | string[], label?: string, options?: Array<[string, string]>]
+    const roles: Array<[string, string]> = [['moderator', 'Moderator'], ['participant', 'Participant'], ['visitor', 'Visitor']]
+    const maxUsers = ['5', '10', '20', '30', '50', '100', '200', '500', '1000'].map((v): [string, string] => [v, v])
+    const spec: Spec[] = [
+      ['FORM_TYPE', 'hidden', 'http://jabber.org/protocol/muc#roomconfig'],
+      ['muc#roomconfig_roomname', 'text-single', roomName, 'Room title'],
+      ['muc#roomconfig_roomdesc', 'text-single', room?.subject ?? '', 'Room description'],
+      ['muc#roomconfig_lang', 'text-single', 'en', 'Natural Language for Room Discussions'],
+      ['muc#roomconfig_persistentroom', 'boolean', '1', 'Make room persistent'],
+      ['muc#roomconfig_publicroom', 'boolean', '1', 'Make room public searchable'],
+      ['public_list', 'boolean', '1', 'Make participants list public'],
+      ['muc#roomconfig_passwordprotectedroom', 'boolean', '0', 'Make room password protected'],
+      ['muc#roomconfig_roomsecret', 'text-private', '', 'Password'],
+      ['muc#roomconfig_maxusers', 'list-single', '200', 'Maximum Number of Occupants', [...maxUsers, ['none', 'No limit']]],
+      ['muc#roomconfig_whois', 'list-single', 'moderators', 'Present real Jabber IDs to', [['moderators', 'moderators only'], ['anyone', 'anyone']]],
+      ['muc#roomconfig_presencebroadcast', 'list-multi', ['moderator', 'participant', 'visitor'], 'Roles for which Presence is Broadcasted', roles],
+      ['muc#roomconfig_membersonly', 'boolean', '0', 'Make room members-only'],
+      ['muc#roomconfig_moderatedroom', 'boolean', '1', 'Make room moderated'],
+      ['members_by_default', 'boolean', '1', 'Default users as participants'],
+      ['muc#roomconfig_changesubject', 'boolean', '1', 'Allow users to change the subject'],
+      ['muc#roomconfig_allowpm', 'list-single', 'anyone', 'Allow users to send private messages', [['anyone', 'Anyone'], ['participants', 'Anyone with Voice'], ['moderators', 'Moderators Only'], ['none', 'Nobody']]],
+      ['allow_private_messages_from_visitors', 'list-single', 'anyone', 'Allow visitors to send private messages to', [['nobody', 'nobody'], ['moderators', 'moderators only'], ['anyone', 'anyone']]],
+      ['allow_query_users', 'boolean', '1', 'Allow users to query other users'],
+      ['muc#roomconfig_allowinvites', 'boolean', '0', 'Allow users to send invites'],
+      ['muc#roomconfig_allowvisitorstatus', 'boolean', '1', 'Allow visitors to send status text in presence updates'],
+      ['muc#roomconfig_allowvisitornickchange', 'boolean', '1', 'Allow visitors to change nickname'],
+      ['muc#roomconfig_allowvoicerequests', 'boolean', '1', 'Allow visitors to send voice requests'],
+      ['muc#roomconfig_voicerequestmininterval', 'text-single', '1800', 'Minimum interval between voice requests (in seconds)'],
+      ['allow_subscription', 'boolean', '0', 'Allow subscription'],
+      ['muc#roomconfig_getmemberlist', 'list-multi', ['moderator', 'participant', 'visitor'], 'Roles and Affiliations that May Retrieve Member List', roles],
+      ['enable_hats', 'boolean', '0', 'Enable hats'],
+      ['captcha_protected', 'boolean', '0', 'Make room CAPTCHA protected'],
+      ['muc#roomconfig_captcha_whitelist', 'jid-multi', [], 'Exclude Jabber IDs from CAPTCHA challenge'],
+      ['muc#roomconfig_pubsub', 'text-single', '', 'XMPP URI of Associated Publish-Subscribe Node'],
+      ['mam', 'boolean', '1', 'Enable message archiving'],
     ]
+    const fields = spec.map(([varName, type, value, label, options = []]) => this.mockElement(
+      'field',
+      label ? { var: varName, type, label } : { var: varName, type },
+      [
+        ...(Array.isArray(value) ? value : [value]).map(v => this.mockElement('value', {}, [], v)),
+        ...options.map(([v, optionLabel]) => this.mockElement('option', { label: optionLabel }, [this.mockElement('value', {}, [], v)])),
+      ],
+    ))
 
     return this.mockElement('iq', { type: 'result' }, [
       this.mockElement('query', { xmlns: NS_MUC_OWNER }, [

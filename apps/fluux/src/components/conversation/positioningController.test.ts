@@ -747,6 +747,42 @@ describe('positioning controller live-edge ownership', () => {
     expect(harness.complete).toHaveBeenCalledWith(request, 'best-effort')
   })
 
+  // FLM-255: with a scrollbar that takes space, the iOS library cannot end a released fling at
+  // return-to-latest's first write and holds every write until the fling ends: 75 frames after the
+  // first one in a WebKit replay. The loop's own 60 frames ran out first, and its held write was
+  // refused. The fling, not the loop, decides when a held write lands.
+  it('lands return-to-latest after a fling that holds its write past its frames', () => {
+    const harness = liveEdgeHarness()
+    harness.setFrameResult({ kind: 'held' })
+    const controller = new PositioningController()
+    observeLiveEntry(controller)
+    const request = controller.beginLiveEdgeNavigation({
+      conversationId,
+      navigationFacts: { unreadMarkerNeedsVisit: false, unreadMarkerAlign: 'start' },
+      executor: harness.executor,
+    })
+    for (let frame = 0; frame < 75; frame += 1) harness.runFrame()
+    expect(harness.complete).not.toHaveBeenCalled()
+
+    harness.setFrameResult({ kind: 'positioned', scrollTop: 9232, atLiveEdge: true, wrote: false, reassert: true })
+    while (harness.callbacks.length) harness.runFrame()
+    expect(harness.complete).toHaveBeenCalledWith(request, 'settled')
+  })
+
+  it('still ends return-to-latest whose write stays held', () => {
+    const harness = liveEdgeHarness()
+    harness.setFrameResult({ kind: 'held' })
+    const controller = new PositioningController()
+    observeLiveEntry(controller)
+    const request = controller.beginLiveEdgeNavigation({
+      conversationId,
+      navigationFacts: { unreadMarkerNeedsVisit: false, unreadMarkerAlign: 'start' },
+      executor: harness.executor,
+    })
+    for (let frame = 0; frame < 10_000 && harness.callbacks.length; frame += 1) harness.runFrame()
+    expect(harness.complete).toHaveBeenCalledWith(request, 'best-effort')
+  })
+
   it('restarts a content stimulus under the same generation and drops the stale frame', () => {
     const first = liveEdgeHarness()
     const second = liveEdgeHarness()
@@ -1648,10 +1684,9 @@ describe('positioning controller directional-history ownership', () => {
     })
   })
 
-  // FLM-210 (CI, chromium and webkit): the pointer rested on a row as a load-older began, so a hover
-  // hold refused the load's request. The coordinator hands a shift to the load only while its own
-  // request is still pending here; otherwise ambient insertion handling must hold the reader.
-  it('reports a load pending only for its own accepted request, until a hover hold supersedes it', () => {
+  // An interaction hold refuses the load's request. Only an accepted pending request can own
+  // its shift; otherwise ambient insertion preservation must keep the reading position.
+  it('reports a load pending only for its own accepted request, until an interaction hold supersedes it', () => {
     const history = directionalHarness()
     const controller = new PositioningController()
     observeLiveEntry(controller)
@@ -1660,7 +1695,7 @@ describe('positioning controller directional-history ownership', () => {
     expect(controller.isDirectionalHistoryPending(conversationId, request.generation + 1)).toBe(false)
     expect(controller.isDirectionalHistoryPending('other@example.test', request.generation)).toBe(false)
 
-    const hovered: AnchorPreservationExecutor = {
+    const held: AnchorPreservationExecutor = {
       observeGeometry: () => {},
       reachability: () => ({ kind: 'available', index: 5, mounted: true, placement: 'viable' }),
       beginLoop: () => null,
@@ -1671,10 +1706,10 @@ describe('positioning controller directional-history ownership', () => {
       conversationId,
       desired: {
         kind: 'anchor',
-        messageId: 'hovered-row',
+        messageId: 'held-row',
         placement: { kind: 'top-offset', offsetPx: pixelOffset(120) },
       },
-      executor: hovered,
+      executor: held,
     })
     expect(hold).not.toBeNull()
     expect(controller.isDirectionalHistoryPending(conversationId, request.generation)).toBe(false)
@@ -2304,6 +2339,7 @@ describe('positioning controller unread-marker ownership', () => {
     let frameResult: UnreadMarkerFrameResult = { kind: 'waiting' }
     let scrollTop = 0
     let contentHeight = 5_000
+    let pendingFling = false
     const finish = vi.fn()
     const complete = vi.fn()
     const recordFrame = vi.fn()
@@ -2327,7 +2363,7 @@ describe('positioning controller unread-marker ownership', () => {
           finish,
         }
       },
-      readGeometry: () => ({ scrollTop, contentHeight }),
+      readGeometry: () => ({ scrollTop, contentHeight, pendingFling }),
       positionFrame,
       complete,
     }
@@ -2349,6 +2385,9 @@ describe('positioning controller unread-marker ownership', () => {
       },
       setContentHeight: (value: number) => {
         contentHeight = value
+      },
+      setPendingFling: (value: boolean) => {
+        pendingFling = value
       },
       runFrame: () => {
         const callback = callbacks.shift()
@@ -2706,6 +2745,111 @@ describe('positioning controller unread-marker ownership', () => {
     expect(pill.callbacks).toHaveLength(1)
   })
 
+  // Return-to-latest's divider visit owns a released fling's leftover movement like the
+  // return-to-latest it stands for, through its handover to the live edge until that first settles.
+  // The divider placed on entering a conversation, and its handover, are not the reader's navigation.
+  it.each(['entry', 'return-to-latest'] as const)('reports pending navigation only for the reader\'s divider visit (%s)', visit => {
+    const harness = unreadHarness({ kind: 'available', index: 12, mounted: false, placement: 'viable' })
+    const executor: UnreadMarkerExecutor = {
+      ...harness.executor,
+      liveEdge: {
+        ...harness.executor.liveEdge,
+        beginLoop: () => ({ schedule: callback => harness.callbacks.push(callback), recordFrame: () => {}, finish: () => {} }),
+        positionFrame: () => ({ kind: 'positioned', scrollTop: 1000, atLiveEdge: true, wrote: false, reassert: true }),
+      },
+    }
+    const controller = new PositioningController()
+    if (visit === 'entry') {
+      controller.beginUnreadMarkerEntry({ conversationId, entryFacts: unreadFacts(), executor })
+    } else {
+      observeLiveEntry(controller)
+      controller.beginUnreadMarkerNavigation({
+        conversationId,
+        navigationFacts: { firstUnreadMessageId: 'first-unread', unreadMarkerNeedsVisit: true, unreadMarkerAlign: 'start' },
+        executor,
+      })
+    }
+    const navigation = visit === 'return-to-latest'
+    expect(controller.hasPendingNavigation(conversationId)).toBe(navigation)
+    expect(controller.hasPendingNavigation('another-room')).toBe(false)
+
+    harness.setFrameResult({ kind: 'unavailable' })
+    harness.runFrame()
+    expect(controller.snapshot().active?.request.source).toEqual({ kind: 'fallback', reason: 'unread-marker-unavailable' })
+    expect(harness.callbacks.length, 'the live-edge handover owns the pixels').toBeGreaterThan(0)
+    expect(controller.hasPendingNavigation(conversationId)).toBe(navigation)
+
+    while (harness.callbacks.length) harness.runFrame()
+    expect(controller.snapshot().active?.phase).toEqual({ kind: 'settled' })
+    expect(controller.hasPendingNavigation(conversationId)).toBe(false)
+  })
+
+  const beginDividerVisit = (
+    controller: PositioningController,
+    harness: ReturnType<typeof unreadHarness>,
+    visit: 'entry' | 'return-to-latest',
+  ) => {
+    if (visit === 'entry') {
+      controller.beginUnreadMarkerEntry({ conversationId, entryFacts: unreadFacts(), executor: harness.executor })
+      return
+    }
+    observeLiveEntry(controller)
+    controller.beginUnreadMarkerNavigation({
+      conversationId,
+      navigationFacts: { firstUnreadMessageId: 'first-unread', unreadMarkerNeedsVisit: true, unreadMarkerAlign: 'start' },
+      executor: harness.executor,
+    })
+  }
+
+  // A fling released before the press can start moving the list after the visit's first landing,
+  // and holds the visit's next write. Past the takeover distance, that movement is the reader's own
+  // divider visit's, as the viewport observer reads it; the divider placed on entering a
+  // conversation still yields to it.
+  it.each(['entry', 'return-to-latest'] as const)('keeps the held divider visit through a pending fling (%s)', visit => {
+    const harness = unreadHarness({ kind: 'available', index: 12, mounted: false, placement: 'viable' })
+    const controller = new PositioningController()
+    beginDividerVisit(controller, harness, visit)
+    harness.setFrameResult({ kind: 'positioned', scrollTop: 4439, atLiveEdge: false })
+    harness.runFrame()
+    harness.setPendingFling(true)
+    harness.setFrameResult({ kind: 'held' })
+    harness.setScrollTop(4089)
+    harness.runFrame()
+
+    const keeps = visit === 'return-to-latest'
+    expect(harness.positionFrame).toHaveBeenCalledTimes(keeps ? 2 : 1)
+    if (keeps) expect(harness.complete).not.toHaveBeenCalled()
+    else expect(harness.complete).toHaveBeenCalledWith(expect.objectContaining({ conversationId }), 'user-takeover')
+  })
+
+  // The fling, not the visit, decides when a held write lands. A fast iOS flick decelerates for
+  // about two and a half seconds, past the visit's own frames at 60 Hz; the visit still lands.
+  it('lands the divider visit after a fling that outlasts its frames', () => {
+    const harness = unreadHarness({ kind: 'available', index: 12, mounted: false, placement: 'viable' })
+    const controller = new PositioningController()
+    beginDividerVisit(controller, harness, 'return-to-latest')
+    harness.setPendingFling(true)
+    harness.setFrameResult({ kind: 'held' })
+    for (let frame = 0; frame < 150; frame += 1) harness.runFrame()
+    expect(harness.complete).not.toHaveBeenCalled()
+
+    harness.setPendingFling(false)
+    harness.setFrameResult({ kind: 'positioned', scrollTop: 5717, atLiveEdge: false })
+    while (harness.callbacks.length) harness.runFrame()
+    expect(harness.complete).toHaveBeenCalledWith(expect.objectContaining({ conversationId }), 'settled')
+    expect(harness.applyLiveEdge).not.toHaveBeenCalled()
+  })
+
+  it('still ends a divider visit whose write stays held', () => {
+    const harness = unreadHarness({ kind: 'available', index: 12, mounted: false, placement: 'viable' })
+    const controller = new PositioningController()
+    beginDividerVisit(controller, harness, 'return-to-latest')
+    harness.setPendingFling(true)
+    harness.setFrameResult({ kind: 'held' })
+    for (let frame = 0; frame < 10_000 && harness.callbacks.length; frame += 1) harness.runFrame()
+    expect(harness.complete).toHaveBeenCalledWith(expect.objectContaining({ conversationId }), 'unread-marker-unavailable')
+  })
+
   it('promotes an executor-declared near-top target without issuing another marker frame', () => {
     const harness = unreadHarness({
       kind: 'available',
@@ -3010,6 +3154,34 @@ describe('positioning controller explicit-target ownership', () => {
       'best-effort',
       true,
     )
+  })
+
+  // FLM-255: with a scrollbar that takes space, the iOS library holds a jump's write until the
+  // released fling ends: 70 frames after the jump's first frame in a WebKit replay. The jump read
+  // the fling's slowing position as its own landing and settled there, or ran out of its 30 frames,
+  // and its held write was refused. A held frame lands nothing and does not spend the jump's frames.
+  it('lands a message jump after a fling that holds its write past its frames', () => {
+    const harness = targetHarness()
+    const controller = new PositioningController()
+    observeLiveEntry(controller)
+    harness.setFrameResult({ kind: 'held' })
+    controller.beginExplicitTarget({ conversationId, messageId: 'target-a', executor: harness.executor })
+    for (let frame = 0; frame < 71; frame += 1) harness.runFrame()
+    expect(harness.complete).not.toHaveBeenCalled()
+
+    harness.setFrameResult({ kind: 'positioned', scrollTop: 1825, wrote: true })
+    while (harness.callbacks.length) harness.runFrame()
+    expect(harness.complete).toHaveBeenCalledWith(expect.any(Object), 'settled', true)
+  })
+
+  it('still ends a message jump whose write stays held', () => {
+    const harness = targetHarness()
+    const controller = new PositioningController()
+    observeLiveEntry(controller)
+    harness.setFrameResult({ kind: 'held' })
+    controller.beginExplicitTarget({ conversationId, messageId: 'target-a', executor: harness.executor })
+    for (let frame = 0; frame < 10_000 && harness.callbacks.length; frame += 1) harness.runFrame()
+    expect(harness.complete).toHaveBeenCalledWith(expect.any(Object), 'best-effort', true)
   })
 
   it('reports user takeover and invalidates the queued target frame', () => {

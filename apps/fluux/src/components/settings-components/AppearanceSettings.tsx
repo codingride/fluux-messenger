@@ -149,7 +149,7 @@ function SnippetEditorModal({
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-fluux-bg text-fluux-text rounded-lg border border-fluux-hover focus:border-fluux-brand outline-none"
+            className="w-full px-3 py-2 text-sm bg-fluux-bg text-fluux-text rounded-lg border border-fluux-hover outline-none"
             placeholder="my-tweaks.css"
           />
         </div>
@@ -160,7 +160,7 @@ function SnippetEditorModal({
           <TextArea
             value={css}
             onChange={(e) => setCss(e.target.value)}
-            className="w-full h-48 px-3 py-2 text-sm font-mono bg-fluux-bg text-fluux-text rounded-lg border border-fluux-hover focus:border-fluux-brand outline-none resize-y"
+            className="w-full h-48 px-3 py-2 text-sm font-mono bg-fluux-bg text-fluux-text rounded-lg border border-fluux-hover outline-none resize-y"
             placeholder={`/* Example: make the sidebar wider */\n.sidebar {\n  min-width: 300px;\n}\n\n/* Override a theme variable */\n:root {\n  --fluux-bg-accent: #e06c75;\n}`}
             spellCheck={false}
           />
@@ -247,12 +247,12 @@ export function AppearanceSettings() {
   }
 
   return (
-    <section className="w-full max-w-md">
+    <section className="w-full">
       <SettingsSection>
         <div className="space-y-6">
           {/* 1. Mode */}
           <div className="space-y-3">
-            <label className="text-sm font-medium text-fluux-text">{t('settings.mode')}</label>
+            <label className="type-section-title text-fluux-text">{t('settings.mode')}</label>
             <div className="grid w-full grid-cols-3 gap-3">
               {themeOptions.map((option) => {
                 const Icon = option.icon
@@ -286,7 +286,7 @@ export function AppearanceSettings() {
 
           {/* Display density */}
           <div className="space-y-3">
-            <label className="text-sm font-medium text-fluux-text">{t('settings.density')}</label>
+            <label className="type-section-title text-fluux-text">{t('settings.density')}</label>
             <div className="grid w-full grid-cols-2 gap-3">
               {densityOptions.map((option) => {
                 const isSelected = densityMode === option.value
@@ -313,7 +313,7 @@ export function AppearanceSettings() {
 
           {/* 2. Theme picker */}
           <div className="space-y-3">
-            <label className="text-sm font-medium text-fluux-text">{t('settings.theme')}</label>
+            <label className="type-section-title text-fluux-text">{t('settings.theme')}</label>
             <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))] gap-2">
               {allThemes.map((theme) => (
                 <ThemeCard
@@ -331,7 +331,7 @@ export function AppearanceSettings() {
 
           {/* 4. Accent color picker */}
           <div className="space-y-3">
-            <label className="text-sm font-medium text-fluux-text">{t('settings.accentColor')}</label>
+            <label className="type-section-title text-fluux-text">{t('settings.accentColor')}</label>
             <div className="flex flex-wrap gap-2 items-center">
               {/* Theme Default reset button */}
               <button

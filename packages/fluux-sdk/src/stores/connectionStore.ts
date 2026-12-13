@@ -1,4 +1,6 @@
+import { classifyConnectionError, type ConnectionErrorKind } from '../core/modules/transportErrors'
 import type { UpdateScope } from '../core/types/storeBindings'
+import type { ConnectionSecurity } from '../core/types/proxy'
 import type { DiscoveryFailure } from '../core/types/connection'
 import { createStore } from 'zustand/vanilla'
 import { subscribeWithSelector } from 'zustand/middleware'
@@ -73,11 +75,13 @@ interface ConnectionState {
   catchUpEpoch: number
   jid: string | null
   error: string | null
+  errorKind: ConnectionErrorKind | null
   discoveryFailure: DiscoveryFailure | null
   reconnectAttempt: number
   reconnectTargetTime: number | null
   serverInfo: ServerInfo | null
   connectionMethod: ConnectionMethod | null
+  connectionSecurity: ConnectionSecurity | null
   authMechanism: string | null
   /** Human-readable auth strategy: 'fast-token' (XEP-0484) or 'password' (SCRAM) */
   authMethod: 'fast-token' | 'password' | null
@@ -104,20 +108,15 @@ interface ConnectionState {
   // Actions - state setters only (connect/disconnect moved to hooks)
   setStatus: (status: ConnectionStatus) => void
   setIsVerifying: (isVerifying: boolean) => void
-  /**
-   * Compatibility alias for beginUpdate([]), with no local presentation scope.
-   * Producers register once with beginUpdate(scopes); its handles also derive
-   * isCatchingUp and catchUpStartedAt. Old callers retain the same lifecycle.
-   */
-  beginCatchUp: () => () => void
   /** Drop every owner (the connection left online). */
   resetCatchUp: () => void
   setJid: (jid: string | null) => void
   setDiscoveryFailure: (failure: DiscoveryFailure | null) => void
-  setError: (error: string | null) => void
+  setError: (error: string | null, kind?: ConnectionErrorKind) => void
   setReconnectState: (attempt: number, reconnectTargetTime: number | null) => void
   setServerInfo: (info: ServerInfo | null) => void
   setConnectionMethod: (method: ConnectionMethod | null) => void
+  setConnectionSecurity: (report: ConnectionSecurity | null) => void
   setAuthMechanism: (mechanism: string | null) => void
   setAuthMethod: (method: 'fast-token' | 'password' | null) => void
   // Own profile actions
@@ -153,11 +152,13 @@ const initialState = {
   catchUpEpoch: 0,
   jid: null,
   error: null,
+  errorKind: null as ConnectionErrorKind | null,
   discoveryFailure: null as DiscoveryFailure | null,
   reconnectAttempt: 0,
   reconnectTargetTime: null,
   serverInfo: null as ServerInfo | null,
   connectionMethod: null as ConnectionMethod | null,
+  connectionSecurity: null as ConnectionSecurity | null,
   authMechanism: null as string | null,
   authMethod: null as 'fast-token' | 'password' | null,
   ownAvatar: null as string | null,
@@ -266,7 +267,6 @@ export const connectionStore = createStore<ConnectionState>()(
     set({ status })
   },
   setIsVerifying: (isVerifying) => set({ isVerifying }),
-  beginCatchUp: () => get().beginUpdate([]),
   resetCatchUp: () => {
     clearUpdateTimers()
     set({
@@ -280,10 +280,11 @@ export const connectionStore = createStore<ConnectionState>()(
   },
   setJid: (jid) => set({ jid }),
   setDiscoveryFailure: (discoveryFailure) => set({ discoveryFailure }),
-  setError: (error) => set({ error }),
+  setError: (error, kind) => set({ error, errorKind: error === null ? null : kind ?? classifyConnectionError(error) }),
   setReconnectState: (attempt, reconnectTargetTime) => set({ reconnectAttempt: attempt, reconnectTargetTime }),
   setServerInfo: (info) => set({ serverInfo: info }),
   setConnectionMethod: (method) => set({ connectionMethod: method }),
+  setConnectionSecurity: (connectionSecurity) => set({ connectionSecurity }),
   setAuthMechanism: (mechanism) => set({ authMechanism: mechanism }),
   setAuthMethod: (method) => set({ authMethod: method }),
 

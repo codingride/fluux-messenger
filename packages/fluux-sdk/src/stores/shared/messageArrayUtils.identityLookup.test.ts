@@ -10,7 +10,8 @@ import {
   selectRoomMergeTargets,
 } from '../../utils/messageIdentity'
 import { roomStanzaIdsMergeable } from '../../utils/roomStanzaId'
-import { backfillArchiveIds, mergeAndProcessMessages } from './messageArrayUtils'
+import { UNCONFIRMED_DELIVERY_ERROR, type XMPPStanzaError } from '../../utils/xmppError'
+import { backfillArchiveIds, mergeAndProcessMessages, prependOlderMessages } from './messageArrayUtils'
 import { mergeArchive, type TimelineConfig } from './messageTimeline'
 
 interface Row {
@@ -21,6 +22,7 @@ interface Row {
   stanzaId?: string
   originId?: string
   occupantId?: string
+  deliveryError?: XMPPStanzaError
 }
 
 const roomJid = 'fixture@conference.example.com'
@@ -112,6 +114,58 @@ describe('archive identity lookup', () => {
     }
   })
 
+  it.each(['older', 'overlap'])('bounds identity-key work for a backward %s page', variant => {
+    const cfg = config('chat')
+    const resident = Array.from({ length: 600 }, (_, i) => row(`m${i + 100}`, {
+      stanzaId: `archive-${i + 100}`,
+      timestamp: new Date((i + 100) * 1_000),
+    }))
+    const incoming = Array.from({ length: 100 }, (_, i) => {
+      const index = (variant === 'older' ? 0 : 50) + i
+      return row(`m${index}`, { stanzaId: `archive-${index}`, timestamp: new Date(index * 1_000) })
+    })
+    let keyReads = 0
+    const result = mergeArchive(resident, incoming, 'backward', {
+      ...cfg,
+      getKeys: message => { keyReads++; return cfg.getKeys(message) },
+    }, false, true)
+
+    expect(result.newMessages).toHaveLength(variant === 'older' ? 100 : 50)
+    expect(result.resident).toHaveLength(variant === 'older' ? 700 : 650)
+    expect(keyReads).toBeLessThanOrEqual(4 * (resident.length + incoming.length))
+  })
+
+  it.each(['chat', 'room'] as const)('preserves scan candidates on the backward %s path for randomized identities', kind => {
+    let seed = 0x2b7
+    const random = (bound: number): number => {
+      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0
+      return seed % bound
+    }
+    const cfg = config(kind)
+    const make = (): Row => row(`m${random(8)}`, {
+      stanzaId: random(3) ? `s${random(9)}` : undefined,
+      originId: random(3) ? `o${random(7)}` : undefined,
+      occupantId: kind === 'room' && random(3) ? `occupant-${random(2)}` : undefined,
+      from: `${roomJid}/${random(2) ? 'alice' : 'bob'}`,
+      timestamp: new Date(random(5) * 1_000),
+    })
+
+    for (let trial = 0; trial < 60; trial++) {
+      const resident = Array.from({ length: random(35) }, make)
+      const incoming = Array.from({ length: random(20) }, make)
+      if (resident.length) resident.push(resident[0]) // Two positions may hold the same object.
+      const expectedNew = incoming.filter(message => !cfg.getMergeCandidates(message,
+        scan(resident, message, cfg.getKeys)).some(candidate => cfg.sameMessage(candidate, message)))
+      const result = prependOlderMessages(resident, incoming, cfg.getKeys, kind, 20,
+        cfg.sameMessage, (message, candidates) => {
+          expectSameCandidates(candidates, scan(resident, message, cfg.getKeys))
+          return cfg.getMergeCandidates(message, candidates)
+        })
+      expectSameCandidates(result.newMessages, expectedNew)
+      expect(result.merged.length).toBeLessThanOrEqual(Math.max(20, resident.length))
+    }
+  })
+
   it('keeps repeated and empty keys equivalent to a scan, preserving candidate order and positions', () => {
     const resident = [row('a'), row('b'), row('empty'), row('a')]
     resident.push(resident[0])
@@ -187,6 +241,50 @@ describe('archive identity lookup', () => {
     expect(identified.newMessages).toEqual([])
     expect(identified.patched).toEqual([confirmed])
     expect(identified.resident).toEqual([first, confirmed])
+  })
+
+  it('an archived copy removes the "not confirmed" mark from the message it names', () => {
+    const cfg = config('chat')
+    const sent = row('sent', { originId: 'sent', deliveryError: UNCONFIRMED_DELIVERY_ERROR })
+    const archived = row('sent', { originId: 'sent', stanzaId: 'archive-1' })
+
+    const result = backfillArchiveIds([sent], [archived], cfg.getKeys, cfg.sameMessage, cfg.getMergeCandidates)
+
+    expect(result.messages[0]).toMatchObject({ stanzaId: 'archive-1' })
+    expect(result.messages[0].deliveryError).toBeUndefined()
+    expect(result.patched).toHaveLength(1)
+  })
+
+  it('removes the mark from a row that already has its archive id', () => {
+    const cfg = config('chat')
+    const sent = row('sent', { originId: 'sent', stanzaId: 'archive-1', deliveryError: UNCONFIRMED_DELIVERY_ERROR })
+    const archived = row('sent', { originId: 'sent', stanzaId: 'archive-1' })
+
+    const result = backfillArchiveIds([sent], [archived], cfg.getKeys, cfg.sameMessage, cfg.getMergeCandidates)
+
+    expect(result.messages[0].deliveryError).toBeUndefined()
+  })
+
+  it('keeps an error the server returned, even when an archived copy exists', () => {
+    const cfg = config('chat')
+    const refused: XMPPStanzaError = { type: 'cancel', condition: 'service-unavailable' }
+    const sent = row('sent', { originId: 'sent', deliveryError: refused })
+    const archived = row('sent', { originId: 'sent', stanzaId: 'archive-1' })
+
+    const result = backfillArchiveIds([sent], [archived], cfg.getKeys, cfg.sameMessage, cfg.getMergeCandidates)
+
+    expect(result.messages[0].deliveryError).toEqual(refused)
+  })
+
+  it('leaves the mark on a message with no archived copy', () => {
+    const cfg = config('chat')
+    const sent = row('sent', { originId: 'sent', deliveryError: UNCONFIRMED_DELIVERY_ERROR })
+    const other = row('other', { originId: 'other', stanzaId: 'archive-2' })
+
+    const result = backfillArchiveIds([sent], [other], cfg.getKeys, cfg.sameMessage, cfg.getMergeCandidates)
+
+    expect(result.messages).toEqual([sent])
+    expect(result.patched).toEqual([])
   })
 
   it('backfills only the reciprocal room target when fallback candidates have different delivery times', () => {

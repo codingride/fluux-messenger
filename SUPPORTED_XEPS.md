@@ -10,7 +10,7 @@ This document lists the XMPP Extension Protocols (XEPs) and related RFCs impleme
 | [RFC 6121](https://datatracker.ietf.org/doc/html/rfc6121) | XMPP IM             | ✅ Implemented | Instant messaging, presence, roster management                                                                                                      |
 | [RFC 7622](https://datatracker.ietf.org/doc/html/rfc7622) | XMPP Address Format | ✅ Implemented | JID parsing and validation                                                                                                                          |
 | [RFC 7395](https://datatracker.ietf.org/doc/html/rfc7395) | XMPP over WebSocket | ✅ Implemented | WebSocket transport for browser connectivity. Desktop Rust proxy bridges WebSocket (RFC 7395) framing to native TCP (RFC 6120) framing              |
-| [RFC 5122](https://datatracker.ietf.org/doc/html/rfc5122) | XMPP URI Scheme     | ✅ Implemented | Deep linking support for `xmpp:` URIs - opens conversations and joins rooms from external links                                                     |
+| [RFC 5122](https://datatracker.ietf.org/doc/html/rfc5122) | XMPP URI Scheme     | ✅ Implemented | Deep linking support for `xmpp:` URIs - opens conversations and joins rooms from external links; `?subscribe` opens Add contact, `?message` reaches a room (Join button, no automatic join) or person, and `;body=` fills the draft, never sent                                                     |
 | [RFC 7590](https://datatracker.ietf.org/doc/html/rfc7590) | Use of TLS in XMPP  | ✅ Implemented | WSS for WebSocket connections, direct TLS and STARTTLS for native TCP connections (desktop), HTTPS for XEP-0156 discovery                           |
 
 ## Connection & Stream
@@ -61,7 +61,7 @@ This document lists the XMPP Extension Protocols (XEPs) and related RFCs impleme
 | [XEP-0359](https://xmpp.org/extensions/xep-0359.html) | Unique and Stable Stanza IDs | ✅ Implemented | Message deduplication using stanza-id and origin-id                                                                        |
 | [XEP-0490](https://xmpp.org/extensions/xep-0490.html) | Message Displayed Synchronization | ✅ Implemented | Syncs the last-read position for 1:1 chats and MUC rooms across devices via a private PEP node (`urn:xmpp:mds:displayed:0`); forward-only by archive order, with local fallback when PEP is unavailable |
 | [XEP-0393](https://xmpp.org/extensions/xep-0393.html) | Message Styling              | ✅ Implemented | Bold, italic, strikethrough, monospace, block quotes                                                                       |
-| [XEP-0428](https://xmpp.org/extensions/xep-0428.html) | Fallback Indication          | ✅ Implemented | Used with message replies for client compatibility                                                                         |
+| [XEP-0428](https://xmpp.org/extensions/xep-0428.html) | Fallback Indication          | ✅ Implemented | Used with message replies, and to mark the quote and link a forward adds                                                                         |
 | [XEP-0444](https://xmpp.org/extensions/xep-0444.html) | Message Reactions            | ✅ Implemented | Emoji reactions on messages in 1:1 and MUC                                                                                 |
 | [XEP-0461](https://xmpp.org/extensions/xep-0461.html) | Message Replies              | ✅ Implemented | Reply-to with quoted preview and fallback body                                                                             |
 | [XEP-0308](https://xmpp.org/extensions/xep-0308.html) | Last Message Correction      | ✅ Implemented | Edit last sent message with validation                                                                                     |
@@ -74,9 +74,11 @@ This document lists the XMPP Extension Protocols (XEPs) and related RFCs impleme
 | [XEP-0446](https://xmpp.org/extensions/xep-0446.html) | File Metadata Element        | ✅ Implemented | Original image/video dimensions for proper layout reservation                                                              |
 | [XEP-0422](https://xmpp.org/extensions/xep-0422.html) | Message Fastening            | ✅ Implemented | Link previews with OGP metadata attached to messages                                                                       |
 | [XEP-0203](https://xmpp.org/extensions/xep-0203.html) | Delayed Delivery             | ✅ Implemented | Offline message timestamps                                                                                                 |
-| [XEP-0297](https://xmpp.org/extensions/xep-0297.html) | Stanza Forwarding            | ✅ Implemented | Used by Message Carbons                                                                                                    |
+| [XEP-0297](https://xmpp.org/extensions/xep-0297.html) | Stanza Forwarding            | ✅ Implemented | Used by Message Carbons, and to forward a room or one-to-one message to a one-to-one chat as a structured copy, with the quote marked as its XEP-0428 fallback; advertises `urn:xmpp:forward:0` |
 | [XEP-0313](https://xmpp.org/extensions/xep-0313.html) | Message Archive Management   | ✅ Implemented | History fetch for 1:1 chats and MUC rooms with scroll-up lazy loading, IndexedDB caching with MAM fallback, RSM pagination; archiving default (§6) shown in Privacy settings, changed only when the user overrides it |
-| [XEP-0334](https://xmpp.org/extensions/xep-0334.html) | Message Processing Hints     | ✅ Implemented | `<no-store/>` hint for transient messages (Quick Chat rooms), chat states and reactions                                    |
+| [XEP-0431](https://xmpp.org/extensions/xep-0431.html) | Full Text Search in MAM      | ✅ Implemented | Search on server: detected from the `urn:xmpp:fulltext:0` feature on the account, query sent in the `{urn:xmpp:fulltext:0}fulltext` MAM field for chats and rooms |
+| [XEP-0333](https://xmpp.org/extensions/xep-0333.html) | Chat Markers | Partial | Opt-in displayed positions in verified private rooms below 20 occupants; one default-off switch per room, no direct-chat markers. See [room read positions](docs/ROOM_READ_MARKERS.md) |
+| [XEP-0334](https://xmpp.org/extensions/xep-0334.html) | Message Processing Hints     | ✅ Implemented | `<store/>` for room read positions; `<no-store/>` hint for transient messages (Quick Chat rooms), chat states and reactions                                    |
 | [XEP-0357](https://xmpp.org/extensions/xep-0357.html) | Push Notifications           | ✅ Implemented | iOS: APNs token registered with a push app server (XEP-0050 command), then enabled on the user's server on every fresh session; the notification shows the contact name, or the room name and the occupant's nick |
 
 ## PubSub & PEP
@@ -85,7 +87,7 @@ This document lists the XMPP Extension Protocols (XEPs) and related RFCs impleme
 |-------------------------------------------------------|-----------------------------------------------|---------------|----------------------------------------------------------------------------------------------------------------------|
 | [XEP-0060](https://xmpp.org/extensions/xep-0060.html) | Publish-Subscribe                             | ✅ Implemented | PubSub event handling for avatars, nicknames, bookmarks, and settings                                                |
 | [XEP-0163](https://xmpp.org/extensions/xep-0163.html) | Personal Eventing Protocol                    | ✅ Implemented | PEP notifications for avatars (XEP-0084), nicknames (XEP-0172), bookmarks (XEP-0402), appearance settings (XEP-0223), read markers (XEP-0490) |
-| [XEP-0223](https://xmpp.org/extensions/xep-0223.html) | Persistent Storage of Private Data via PubSub | ✅ Implemented | Private PEP storage for appearance settings, conversation list sync, and per-room ignored users                      |
+| [XEP-0223](https://xmpp.org/extensions/xep-0223.html) | Persistent Storage of Private Data via PubSub | ✅ Implemented | Private PEP storage for appearance settings, conversation list sync, pinned conversation shortcuts, and per-room ignored users                      |
 
 ## Multi-User Chat (MUC)
 
@@ -98,7 +100,7 @@ This document lists the XMPP Extension Protocols (XEPs) and related RFCs impleme
 | [XEP-0249](https://xmpp.org/extensions/xep-0249.html) | Direct MUC Invitations      | ✅ Implemented | Receive room invitations with Accept/Decline in Events view                                                 |
 | [XEP-0372](https://xmpp.org/extensions/xep-0372.html) | References                  | ✅ Implemented | @mention notifications with position-based highlighting                                                     |
 | [XEP-0398](https://xmpp.org/extensions/xep-0398.html) | User Avatar to vCard-Based Avatars Conversion | ✅ Implemented | MUC occupant avatars via vCard conversion                                                     |
-| [XEP-0402](https://xmpp.org/extensions/xep-0402.html) | PEP Native Bookmarks        | ✅ Implemented | Room bookmarks with autojoin, custom extensions for notification preferences                                |
+| [XEP-0402](https://xmpp.org/extensions/xep-0402.html) | PEP Native Bookmarks        | ✅ Implemented | Room bookmarks with autojoin, custom extension for the room notification level: Mentions only, All messages or Off ([spec](docs/XEP-ROOM_NOTIFICATIONS.md))                               |
 | [XEP-0421](https://xmpp.org/extensions/xep-0421.html) | Anonymous Unique Occupant Identifiers | ✅ Implemented | Stable occupant identifiers for anonymous MUC rooms                                             |
 
 ## End-to-End Encryption
@@ -131,7 +133,7 @@ The following XEPs are planned for future implementation:
 | XEP                                                   | Name                      | Category  |
 |-------------------------------------------------------|---------------------------|-----------|
 | [XEP-0184](https://xmpp.org/extensions/xep-0184.html) | Message Delivery Receipts | Messaging |
-| [XEP-0333](https://xmpp.org/extensions/xep-0333.html) | Chat Markers              | Messaging |
+| [XEP-0333](https://xmpp.org/extensions/xep-0333.html) | Chat Markers (direct chats) | Messaging |
 | [XEP-0384](https://xmpp.org/extensions/xep-0384.html) | OMEMO Encryption          | Security  |
 
 ## Custom Extensions
@@ -140,7 +142,7 @@ Fluux uses custom extensions across several namespaces:
 
 ### Bookmark Extensions (`urn:xmpp:fluux:0`)
 
-- **Room notification preferences**: Stored in XEP-0402 bookmark extensions to enable per-room notification settings (mentions only vs. all messages)
+- **Room notification preferences**: Stored in XEP-0402 bookmark extensions to enable per-room notification settings (mentions only, all messages or off), see [XEP-ROOM_NOTIFICATIONS](docs/XEP-ROOM_NOTIFICATIONS.md)
 - **@all mentions**: Room-wide mention indicator (`urn:fluux:mentions:0`) for notifying all participants
 - **Quick chat marker**: `<quickchat xmlns="urn:xmpp:fluux:0"/>` element included in MUC invitations to indicate the room is a temporary quick chat (non-persistent, auto-destroys when empty)
 
@@ -161,7 +163,10 @@ Reaction-based polls for MUC rooms, built on top of XEP-0444 (Message Reactions)
 | `urn:xmpp:fluux:appearance:0`        | Theme and appearance settings sync across devices                                                                  |
 | `urn:xmpp:fluux:conversations:0`     | Conversation list sync (active and archived 1:1 conversations) with debounced publishing and merge-on-reconnect    |
 | `urn:xmpp:fluux:ignored-users:0`     | Per-room ignored users list, stored as one PEP item per room                                                       |
-| `urn:xmpp:fluux:verifications:0`     | Cross-device sync of peer-verification records; private PEP node (`accessModel=whitelist`), encrypted to own key   |
+| `urn:xmpp:fluux:pinned-conversations:0` | Pinned conversation shortcuts in the app bar: one private item holding the ordered list, published only after the first read; see [XEP-PINNED_CONVERSATIONS](docs/XEP-PINNED_CONVERSATIONS.md) |
+| `urn:xmpp:fluux:saved-messages:0`     | Saved messages: one private item per message holding a XEP-0297 forwarded copy, synced to every client; sealed to the account's own OpenPGP key while it is on, see [XEP-SAVED_MESSAGES](docs/XEP-SAVED_MESSAGES.md) |
+| `urn:xmpp:fluux:verifications:1`     | Cross-device sync of every verified key of each contact; private PEP node (`accessModel=whitelist`), signed and encrypted to own key |
+| `urn:xmpp:fluux:verifications:0`     | Earlier one-key-per-contact verification node; read once to migrate when the `:1` node is absent, never written    |
 
 ### Other
 

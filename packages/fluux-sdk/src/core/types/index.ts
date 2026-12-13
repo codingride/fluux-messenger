@@ -15,21 +15,24 @@ export type { XMLElementData } from './stanza'
 export type { ConnectionStatus, ConnectionMethod, ConnectOptions, SmResumptionState, DiscoveryFailure, SystemState, ClientState } from './connection'
 
 // Base message type (shared between chat and room messages)
-export type { BaseMessage, MessageSecurityContext, UnsupportedEncryptionInfo, PollData, PollOption, PollSettings, PollClosedData } from './message-base'
+export type { BaseMessage, ForwardedCopy, MessageSecurityContext, UnsupportedEncryptionInfo, PollData, PollOption, PollSettings, PollClosedData } from './message-base'
 
 // Chat types
 export type {
   ChatStateNotification,
   ReplyInfo,
-  ReplyTarget,
-  SendMessageOptions,
+  ForwardMessageOptions,
+  ForwardedCopyInput,
   MentionReference,
+  DataReference,
+  MessageReference,
   Message,
   ChatMessageTarget,
   ConversationEntity,
   ConversationMetadata,
   Conversation,
 } from './chat'
+export type { ReplyTarget, QuotedMessage, SendMessageOptions } from './outgoing'
 
 // Roster types
 export type {
@@ -168,6 +171,7 @@ export type {
   StoreBindings,
   XMPPClientEvents,
   InternalClientEvents,
+  SessionPhase,
   ClientEvents,
   PresenceOptions,
   PrivacyOptions,
@@ -195,6 +199,9 @@ export type {
 
 // Proxy types
 export type {
+  ConnectionSecurity,
+  TlsAlgorithm,
+  ProxyTlsSnapshot,
   ProxyStartResult,
   ProxyAdapter,
 } from './proxy'
@@ -212,6 +219,7 @@ export type {
   BlockingEvents,
   AdminEvents,
   ConsoleEvents,
+  StorageEvents,
   StanzaEvents,
 } from './sdk-events'
 
@@ -283,3 +291,4 @@ export function isChatMessage(msg: AnyMessage): msg is Message {
 export function isRoomMessage(msg: AnyMessage): msg is RoomMessage {
   return msg.type === 'groupchat'
 }
+export type { SavedMessage, SavedPendingOp } from './saved'

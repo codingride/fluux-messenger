@@ -72,6 +72,8 @@
 
 // Provider - wraps application with XMPP context
 export { XMPPProvider, useXMPPContext } from './provider'
+export { clearRoomReadMarkersLocalData, ROOM_READ_MARKERS_STORAGE_KEY } from './core/modules/RoomReadMarkers'
+export type { RoomReadMarkers, RoomReadConsent, RoomReader } from './core/modules/RoomReadMarkers'
 export type { XMPPProviderProps } from './provider'
 
 // High-level React hooks
@@ -100,6 +102,20 @@ export { useAdmin } from './hooks/useAdmin'
 export { useAdminPermissions } from './hooks/useAdminPermissions'
 export { useBlocking } from './hooks/useBlocking'
 export { useIgnore } from './hooks/useIgnore'
+export { useSavedMessages, useSavedCountInConversation } from './hooks/useSavedMessages'
+export type { SaveResult } from './hooks/useSavedMessages'
+export type { SavedMessage } from './core/types/saved'
+export type { PinnedConversation } from './core/types/pinned'
+export { pinnedStore, clearPinnedLocalData } from './stores/pinnedStore'
+export { savedStore, findSavedEntry, selectSavedInConversation, clearSavedLocalData } from './stores/savedStore'
+export { writeSealHint as setSavedSealing } from './utils/savedSealHint'
+export { canSaveMessage, buildSavedMessage } from './utils/savedMessageBuilder'
+export { findLatestCopy } from './utils/savedLatestCopy'
+export { findFirstMessageOfDay, type FirstMessageOfDay, type DayArchive } from './utils/firstMessageOfDay'
+export { localDayBounds, localDayValue } from './utils/localDay'
+export { parseSearchFilters, parseDateSpan, searchInputTokens, roomSenderValue, parseRoomSender, removeSearchFilter, hasTokenFilters, DATE_OPERATORS, TOKEN_OPERATORS, HAS_VALUES, IS_VALUES } from './utils/searchFilters'
+export type { ParsedSearchInput, SearchFilterToken, SearchOperator, DateOperator, TokenOperator, HasValue } from './utils/searchFilters'
+export { sameSavedMessage } from './utils/savedMessageKeys'
 export { usePresence } from './hooks/usePresence'
 export type { UsePresenceReturn } from './hooks/usePresence'
 export { useSystemState } from './hooks/useSystemState'
@@ -203,6 +219,7 @@ export {
   adminStore,
   blockingStore,
   searchStore,
+  setSearchLocale,
 } from './stores'
 
 export type { CacheMigrationProgress, CacheMigrationState } from './stores/cacheMigrationStore'
@@ -214,7 +231,7 @@ export type { CacheMigrationProgress, CacheMigrationState } from './stores/cache
 // issues in some environments (e.g., Tauri WebView).
 
 // Granular selectors for reduced re-renders (use with shallow comparison)
-export { chatSelectors, roomSelectors, rosterSelectors } from './stores'
+export { chatSelectors, connectionSelectors, roomSelectors, rosterSelectors } from './stores'
 
 // Per-room sidebar activity tone (shared by the icon-rail indicator and the room list)
 export { roomActivityTone } from './stores'
@@ -231,6 +248,8 @@ export type { SyncedConversation } from './core/modules/ConversationSync'
 export { isMessageFromIgnoredUser, isReplyToIgnoredUser, filterIgnoredReactions } from './stores/ignoreStore'
 
 // Notification state utilities (pure functions for badge computation, etc.)
+export type { NotifyLevel } from './core/notifyLevel'
+export { resolveNotifyLevel, savedNotifyLevel, parseNotifyLevel, notifiesForAllMessages, hasBadgeActivity } from './core/notifyLevel'
 export { computeBadgeCount, shouldNotifyConversation, shouldNotifyRoom } from './stores/shared/notificationState'
 export type { EntityNotificationState, NotificationMessage, EntityContext, BadgeInput } from './stores/shared/notificationState'
 export { unreadConversations } from './stores/unreadConversations'
@@ -299,6 +318,8 @@ export type {
   Conversation,
   ReplyInfo,
   ReplyTarget,
+  QuotedMessage,
+  ForwardMessageOptions,
   SendMessageOptions,
   ChatStateNotification,
 
@@ -319,6 +340,10 @@ export type {
   RoomRole,
   RoomFeatures,
   MentionReference,
+  DataReference,
+  ForwardedCopy,
+  ForwardedCopyInput,
+  MessageReference,
   Hat,
 
   // Discriminated union type for any message
@@ -436,6 +461,7 @@ export type {
   BlockingEvents,
   AdminEvents,
   ConsoleEvents,
+  StorageEvents,
   StanzaEvents,
 } from './core/types'
 
@@ -501,6 +527,11 @@ export type {
   Logger as E2EELogger,
   PEPItem,
   PEPPublishOptions,
+  PeerIdentity,
+  PeerIdentityGroup,
+  IdentityTrustDecision,
+  IdentityNotUsedReason,
+  ConversationSecurity,
   PeerSupport,
   PinnedStrategy,
   PluginConfiguration,
@@ -524,7 +555,7 @@ export type {
 // =============================================================================
 
 // Utility functions
-export { getLastSeenInfo, getPresenceLabel, getStatusText } from './utils/lastSeen'
+export { getLastSeenInfo } from './utils/lastSeen'
 export type { LastSeenInfo } from './utils/lastSeen'
 
 // Presence utilities
@@ -542,6 +573,8 @@ export {
   resolveMessageReference,
   archiveReference,
   archiveIdentityConflict,
+  chatArchivePair,
+  sameChatMessage,
   canonicalReference,
   createMessageLookup,
   findMessageById,
@@ -596,9 +629,13 @@ export type { NickDisplay } from './core/nick'
 export { discoSupportsPep } from './core/modules/Discovery'
 
 // XMPP URI utilities (RFC 5122)
-export { buildRoomMessageLink, parseRoomMessageLink } from './utils/roomMessageLink'
+export { buildRoomMessageLink, parseRoomMessageLink, findRoomMessageLink, roomMessageLinkReferences } from './utils/roomMessageLink'
 export type { RoomMessageLink } from './utils/roomMessageLink'
+export { applyRoomMessagePreviewUpdate } from './stores/shared/correctionHandoff'
+export { findForwardedOrigin, forwardedCopyRoomLink, forwardedCopyMatchesMessage, forwardedFileName, FORWARD_ORIGIN_WINDOW_MS, type ForwardOrigin } from './utils/forwardOrigin'
+export { subscribeMessageCacheUpdates } from './utils/messageCacheUpdates'
 export { parseXmppUri, isMucJid } from './utils/xmppUri'
+export { boundedPlainText } from './core/modules/messagingUtils'
 export type { XmppUri } from './utils/xmppUri'
 
 // Login prefill utilities
@@ -626,8 +663,12 @@ export {
 export type { ConsistentColorOptions } from './core/consistentColor'
 
 // Message preview utilities
-export { getAttachmentEmoji, formatMessagePreview, stripReplyQuote } from './utils/messagePreview'
-export type { AttachmentDisplay } from './utils/messagePreview'
+export { getAttachmentEmoji, getMessagePreview, stripReplyQuote } from './utils/messagePreview'
+export { stripQuotedLines } from './utils/previewQuotes'
+export type { AttachmentDisplay, AttachmentKind, MessagePreview } from './utils/messagePreview'
+export { forwardedCopyQuoteRange } from './utils/forwardedCopyQuote'
+export { editableForward, forwardFallbackRange, forwardQuoteText, forwardRequiresEncryption, isReadableSource, withoutForwardFallback } from './utils/forwardMessage'
+export { isEncryptedSource } from './utils/encryptedSource'
 export { isPreviewableMessage } from './stores/shared/lastMessageUtils'
 
 // Configuration constants
@@ -671,7 +712,7 @@ export type { XMPPStanzaError, XMPPErrorType } from './utils/xmppError'
 // for side effects (core/mdsSideEffects) via a relative import.
 
 // Transport error classification and humanization
-export { classifyConnectionError, extractTransportErrorClass, humanizeTransportError } from './core/modules/transportErrors'
+export { ConnectionError, classifyConnectionError, extractTransportErrorClass, humanizeTransportError } from './core/modules/transportErrors'
 export type { ConnectionErrorKind } from './core/modules/transportErrors'
 
 // The failures a caller distinguishes by type rather than by message.
@@ -716,7 +757,7 @@ export type { StorageAdapter, SessionState, StoredCredentials, JoinedRoomInfo } 
 export { flush as flushPersistentStorage } from './stores/shared/throttledStorage'
 
 // Proxy adapter for WebSocket-to-TCP bridging (desktop apps)
-export type { ProxyAdapter, ProxyStartResult } from './core/types'
+export type { ProxyAdapter, ProxyStartResult, ConnectionSecurity, TlsAlgorithm, ProxyTlsSnapshot } from './core/types'
 
 // Emoji shortcode utilities (for clients that send :shortcodes: instead of Unicode)
 export { shortcodeToEmoji, convertShortcodes } from './core/emoji'
@@ -740,7 +781,8 @@ export { checkForMention, findMentionRanges, findIrcPrefixRange } from './core/m
 // is tree-shaken out of production app bundles. It is intentionally NOT
 // re-exported here — see src/demo/index.ts.
 
-export { setMeasurementEnabled } from './utils/measure'
+export { setMeasurementEnabled, setSlowStageSink } from './utils/measure'
+export type { SlowStageSink } from './utils/measure'
 
 export { isSpamModerated } from './utils/moderation'
 
@@ -750,3 +792,5 @@ export { subscribeSettledReads } from './stores/settledReadEvents'
 export type { SettledReadEvent } from './stores/settledReadEvents'
 
 export { isNotificationMessageReady, isNotificationMessageUnread, resolveNotificationMessage } from './utils/notificationMessage'
+
+export { subscribeDecryptionActivity, isMessageDecrypting } from './core/e2ee/decryptionActivity'

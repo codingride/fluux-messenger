@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // virtualized scroll is verified via the scroll-hook unit tests + the real-engine pass.
 vi.mock('@/utils/featureFlags', () => ({ isFeatureEnabled: () => false }))
 import { render, screen, act, fireEvent } from '@testing-library/react'
-import { MessageList } from './MessageList'
+import { FlatMessageList as MessageList } from './MessageList.flat-test-utils'
 import type { BaseMessage } from '@fluux/sdk'
 import { PositioningController } from './positioningController'
 
@@ -2538,7 +2538,7 @@ describe('MessageList scroll behavior', () => {
         render(renderList(createTestMessages(5)))
         const scroller = document.querySelector('[data-message-list]')!
         const wrapper = Array.from(scroller.children).find(
-          (c) => c instanceof HTMLDivElement
+          (c) => c instanceof HTMLDivElement && !c.hasAttribute('data-scroll-fade')
         ) as Element
         const observer = MockResizeObserver.observing(wrapper)
         expect(observer).toBeDefined()

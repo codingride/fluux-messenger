@@ -16,8 +16,12 @@ export function encryptionSendErrorKey(err: unknown): string | null {
   }
   if (isE2EEPluginError(err)) {
     switch (err.code) {
-      case 'pin-mismatch':
+      case 'peer-keys-awaiting-decision':
         return 'chat.encryption.sendBlockedKeyChanged'
+      case 'peer-keys-trust-pending':
+        return 'chat.encryption.sendBlockedTrustPending'
+      case 'peer-keys-distrusted':
+        return 'chat.encryption.sendBlockedKeysDistrusted'
       case 'key-locked':
         return 'chat.encryption.sendBlockedKeyLocked'
       case 'own-key-conflict':
@@ -27,4 +31,9 @@ export function encryptionSendErrorKey(err: unknown): string | null {
     }
   }
   return null
+}
+
+/** True when every key of the contact waits for the user's decision, so Review keys can unblock the send. */
+export function isKeysAwaitingDecision(err: unknown): boolean {
+  return isE2EEPluginError(err) && err.code === 'peer-keys-awaiting-decision'
 }

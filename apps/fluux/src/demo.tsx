@@ -1,3 +1,5 @@
+import { startSlowMomentLogs } from './utils/startSlowMomentLogs'
+import { enableSlowMomentSampling } from './components/conversation/slowMomentSwitch'
 import { startBadgeDiagnostics } from './utils/badgeDiagnostics'
 import { ShareInbox } from './components/ShareInbox'
 import { demoShareInbox } from './demo/shareInbox'
@@ -9,6 +11,8 @@ import { demoShareInbox } from './demo/shareInbox'
  *
  * URL parameters:
  *   ?tutorial=false  — disable tutorial tooltips (for video recording)
+ *   ?scene=showcase  — curated marketing data instead of the test fixture
+ *   ?strict=false    — use a non-replaying mount for release lifecycle checks
  */
 
 import React from 'react'
@@ -16,20 +20,23 @@ import ReactDOM from 'react-dom/client'
 import { HashRouter } from 'react-router'
 import { XMPPProvider, E2EEManager, InMemoryStorageBackend, subscribeDiagnostics } from '@fluux/sdk'
 import { DemoClient, setResidentWindowSize } from '@fluux/sdk/demo'
-import { adminStore, cacheMigrationStore, chatStore, connectionStore, ignoreStore, roomStore } from '@fluux/sdk/stores'
-import { DemoOpenPGPPlugin, DEMO_AVA_FINGERPRINT } from './demo/DemoOpenPGPPlugin'
+import { adminStore, cacheMigrationStore, chatStore, connectionStore, eventsStore, ignoreStore, roomStore, savedStore } from '@fluux/sdk/stores'
+import { DemoOpenPGPPlugin } from './demo/DemoOpenPGPPlugin'
 import { ThemeProvider } from './providers/ThemeProvider'
 import { useThemeStore } from './stores/themeStore'
 import { useSettingsStore } from './stores/settingsStore'
+import { useToastStore } from './stores/toastStore'
 import { useArrivalJumpStore } from './stores/arrivalJumpStore'
 import { useEncryptionSettingsStore } from './stores/encryptionSettingsStore'
-import { useVerifiedPeerKeysStore } from './stores/verifiedPeerKeysStore'
-import { setSessionPassphrase } from './e2ee/webPassphraseStore'
+import { setOpenPGPTrustView, type OpenPGPTrustView } from './e2ee/openpgpTrustView'
+import { setSessionPassphrase, clearSessionPassphrase } from '@fluux/openpgp-plugin'
 import { RenderLoopBoundary, RenderLoopWarningBanner } from './components/RenderLoopBoundary'
+import { StorageOutdatedBanner } from './components/StorageOutdatedBanner'
 import { WindowControls } from './components/WindowControls'
 import { ROUTER_USE_TRANSITIONS } from './config/routerTransitions'
 import { DemoTutorialProvider } from './demo/tutorial/DemoTutorialProvider'
 import { buildDemoData, buildDemoAnimation } from './demo/demoData'
+import { buildShowcaseData, seedShowcaseSaved, SHOWCASE_SELF_NAME } from './demo/showcase'
 import { getDiscoverableRooms } from './demo/rooms'
 import { parseStressParam, installPerfHarness } from './demo/perfHarness'
 import { startRecountDeferralTally } from './utils/recountDeferralTally'
@@ -37,13 +44,29 @@ import { installDemoLoadOlder, seedStressConversation } from './demo/demoLoadOld
 import App from './App'
 import i18n from './i18n'
 import './index.css'
+import { installNotificationSettingsFixture } from './demo/notificationSettingsFixture'
+import { setPlatformForTesting } from './platform'
+import { ShellSettledProbe } from './demo/shellSettledProbe'
 import { installMobileViewport } from './utils/mobileViewport'
+import { installEdgeTop } from './utils/edgeTop'
+import { installPaneMode } from './hooks/usePaneMode'
+import { installScrollbarReveal } from './utils/scrollbarReveal'
+import { installFocusRings } from './utils/focusRings'
+import { useAdvancedModeStore } from './stores/advancedModeStore'
+import { loadNativeMinimumLevels } from './utils/nativeMinimumLevels'
 
+installEdgeTop()
+installPaneMode()
 installMobileViewport()
+installScrollbarReveal()
+installFocusRings()
 
 // Parse URL parameters
 const params = new URLSearchParams(window.location.search)
-const tutorialEnabled = params.get('tutorial') !== 'false'
+// The showcase scene has no tutorial or scripted animation: both are written
+// against the default fixture's contacts and rooms.
+const showcaseScene = params.get('scene') === 'showcase'
+const tutorialEnabled = !showcaseScene && params.get('tutorial') !== 'false'
 
 // Query-param seam: ?window=N shrinks the sliding-window bound (default 5000) BEFORE any seeding,
 // so the scroll-invariants e2e can exercise the slide / load-newer / jump-to-latest paths with a
@@ -64,12 +87,20 @@ for (const key of Object.keys(localStorage)) {
 }
 startBadgeDiagnostics()
 
-// Query-param seam: ?virt=1 re-sets the virtualization flag AFTER the clear above.
-// The production default is ON, but demo.tsx clears all fluux:* keys on init, so the
-// Playwright harness passes ?virt=1 to explicitly re-enable it in the cleared environment.
-if (params.get('virt') === '1') {
-  localStorage.setItem('fluux:flags:enableMessageVirtualization', 'true')
+// Explicit values survive the demo's storage reset so browser journeys can
+// exercise both timeline paths even when the production default changes.
+const virtualizeParam = params.get('virt')
+if (virtualizeParam === '1' || virtualizeParam === '0') {
+  localStorage.setItem('fluux:flags:enableMessageVirtualization', String(virtualizeParam === '1'))
 }
+// Query-param seam: ?slowMoments=1 turns on the slow-moment log lines, which only desktop builds
+// write by default.
+// Held in memory, so it never carries over to an app load on the same origin.
+if (params.get('slowMoments') === '1') {
+  enableSlowMomentSampling()
+}
+startSlowMomentLogs()
+
 // Query-param seam: ?density=compact/comfortable drives the store via setDensityMode
 // so the avatar size (store-driven) and the CSS spacing (data-density attribute, set
 // by the useDensity hook) both reflect the requested density. setDensityMode also
@@ -92,11 +123,15 @@ indexedDB.deleteDatabase('fluux-message-cache')
 indexedDB.deleteDatabase('fluux-avatar-cache')
 
 // Create demo client and populate stores synchronously before first render
-const demoData = buildDemoData()
-const demoAnimation = buildDemoAnimation()
+const demoData = showcaseScene ? buildShowcaseData() : buildDemoData()
+const demoAnimation = showcaseScene ? [] : buildDemoAnimation()
 
 const demoClient = new DemoClient()
 demoClient.populateDemo(demoData)
+if (showcaseScene) {
+  connectionStore.getState().setOwnNickname(SHOWCASE_SELF_NAME)
+  seedShowcaseSaved(demoData)
+}
 demoClient.setDiscoverableRooms(getDiscoverableRooms())
 // Make MAM scroll-up ("load older") prepend synthetic older messages in demo mode, so the
 // prepend-anchor scroll restore can be exercised without a server.
@@ -168,6 +203,8 @@ const demoRegistration = (async () => {
   // restore (see XMPPClient.setupE2EEManagerCallbacks).
   demoClient.e2ee.onKeyUnlocked(() => demoClient.notifyE2EEKeyUnlocked())
   await demoClient.e2ee.register(demoOpenpgpPlugin)
+  // As registerE2EEPlugins does: the app reads trust decisions from the plugin.
+  setOpenPGPTrustView(demoOpenpgpPlugin as unknown as OpenPGPTrustView, demoClient.e2ee)
   useEncryptionSettingsStore.getState().setOpenpgpEnabled(true)
   useEncryptionSettingsStore.getState().notifyPluginRegistered()
   if (recoveryFixture) {
@@ -175,10 +212,10 @@ const demoRegistration = (async () => {
     if (demoOpenpgpPlugin.getOwnFingerprint()) await demoClient.retryPendingDecrypts()
   }
 })()
-useVerifiedPeerKeysStore.getState().setVerified('ava@fluux.chat', DEMO_AVA_FINGERPRINT)
 setSessionPassphrase('demo')
 
 // Expose demo client and stores for automation (screenshot scripts, testing)
+;(window as any).__clearSessionPassphrase = clearSessionPassphrase
 ;(window as any).__demoClient = demoClient
 // The SDK's diagnostic channel is module-scoped, so automation reaches it here
 // rather than through the client.
@@ -186,12 +223,19 @@ setSessionPassphrase('demo')
 ;(window as any).__adminStore = adminStore
 ;(window as any).__roomStore = roomStore
 ;(window as any).__chatStore = chatStore
+;(window as any).__savedStore = savedStore
 ;(window as any).__connectionStore = connectionStore
+;(window as any).__eventsStore = eventsStore
 ;(window as any).__arrivalJumpStore = useArrivalJumpStore
+;(window as any).__toastStore = useToastStore
 ;(window as unknown as { __cacheMigrationStore: typeof cacheMigrationStore }).__cacheMigrationStore = cacheMigrationStore
 ;(window as any).__themeStore = useThemeStore
 ;(window as any).__settingsStore = useSettingsStore
 ;(window as any).__i18n = i18n
+;(window as any).__installNotificationSettingsFixture = installNotificationSettingsFixture
+;(window as any).__setPlatformForTesting = setPlatformForTesting
+;(window as any).__advancedModeStore = useAdvancedModeStore
+;(window as any).__loadNativeMinimumLevels = loadNativeMinimumLevels
 
 // Seed admin store so the Admin panel is accessible in demo
 adminStore.getState().setIsAdmin(true)
@@ -307,12 +351,17 @@ const application = (
         <App />
         {params.get('share') === '1' && <ShareInbox api={demoShareInbox} />}
       </HashRouter>
+      <StorageOutdatedBanner />
     </DemoTutorialProvider>
   </ThemeProvider>
 )
 
+// Release lifecycle tests must not have StrictMode's development effect replay
+// repair a missed first-mount subscription. The interactive demo keeps its default.
+const DemoMount = params.get('strict') === 'false' ? React.Fragment : React.StrictMode
+
 const renderDemo = () => ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
+  <DemoMount>
     <RenderLoopBoundary>
       <XMPPProvider client={demoClient}>
         {AnomalyInstaller ? (
@@ -326,7 +375,9 @@ const renderDemo = () => ReactDOM.createRoot(document.getElementById('root')!).r
     {/* Mounted as in main.tsx so the frameless-window layout can be exercised
         here by stating the chrome (setCustomWindowChromeForTesting). */}
     <WindowControls />
-  </React.StrictMode>,
+    {/* Tells the e2e boot when the shell's startup navigation is done. */}
+    <ShellSettledProbe />
+  </DemoMount>,
 )
 
 // Animation is started inside DemoTutorialProvider's useEffect to avoid

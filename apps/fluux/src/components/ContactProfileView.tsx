@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import { type Contact, type ProfileDetails, useBlocking, useXMPPContext } from '@fluux/sdk'
+import { type Contact, type IdentityTrustDecision, type PeerIdentity, type ProfileDetails, useBlocking, useXMPPContext } from '@fluux/sdk'
 import { useBlockingStore, useConnectionStore, useLastActivity } from '@fluux/sdk/react'
 import { APP_OFFLINE_PRESENCE_COLOR, PRESENCE_COLORS } from '@/constants/ui'
 import { getTranslatedStatusText } from '@/utils/statusText'
 import { useWindowDrag } from '@/hooks'
 import { useConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
-import { useVerifiedPeerKeysStore } from '@/stores/verifiedPeerKeysStore'
+import { useToastStore } from '@/stores/toastStore'
+import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
 import { useConversationPlaintextOverrideStore } from '@/stores/conversationPlaintextOverrideStore'
 import { ConfirmDialog } from './ConfirmDialog'
 import { VerifyPeerDialog } from './VerifyPeerDialog'
@@ -55,6 +56,9 @@ export function ContactProfileView({
   const [error, setError] = useState<string | null>(null)
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null)
   const [showVerifyDialog, setShowVerifyDialog] = useState(false)
+  // The key a dialog opened for. A decision is sent for it, so if the contact's keys changed
+  // meanwhile the SDK refuses it and the person sees why, rather than the dialog doing nothing.
+  const [trustTarget, setTrustTarget] = useState<{ protocolId: string; identityId: string; fingerprint: string } | null>(null)
   const [pepNickname, setPepNickname] = useState<string | null>(null)
   const [details, setDetails] = useState<ProfileDetails | null>(null)
 
@@ -62,14 +66,45 @@ export function ContactProfileView({
   const isBlocked = useBlockingStore((s) => s.blockedJids.has(contact.jid))
   const { client } = useXMPPContext()
   const encryptionState = useConversationEncryptionState(contact.jid, 'chat')
-  const setVerified = useVerifiedPeerKeysStore((s) => s.setVerified)
-  const clearVerified = useVerifiedPeerKeysStore((s) => s.clearVerified)
   const setForcedPlaintext = useConversationPlaintextOverrideStore((s) => s.setForcedPlaintext)
-  const plugin = client.e2ee?.getPlugin('openpgp') as
-    | { getOwnFingerprint?: () => string | null }
-    | null
-    | undefined
-  const ownFingerprint = plugin?.getOwnFingerprint?.() ?? null
+  const addToast = useToastStore((s) => s.addToast)
+  const [ownFingerprint, setOwnFingerprint] = useState<string | null>(null)
+
+  /** Read the own fingerprint when Verify opens, so a replaced or recovered key never shows a stale code. */
+  const openVerify = async (target: { protocolId: string; identityId: string; fingerprint: string }) => {
+    setTrustTarget(target)
+    setOwnFingerprint((await client.e2ee?.getOwnFingerprint(target.protocolId)) ?? null)
+    setShowVerifyDialog(true)
+  }
+
+  /**
+   * Record a trust decision for one key; the SDK says whether the protocol accepts it.
+   * A failure is shown to the person, including a decision for a key the contact no longer has.
+   */
+  const decideTrust = async (
+    decision: IdentityTrustDecision,
+    target: { protocolId: string; identityId: string } | null = trustTarget,
+  ) => {
+    if (!target) return
+    try {
+      await client.e2ee?.setIdentityTrust(target.protocolId, contact.jid, target.identityId, decision)
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  /** A button on a key's row in the Security tab. Verifying and removing a verification ask first. */
+  const handleDecide = (protocolId: string, identity: PeerIdentity, decision: IdentityTrustDecision) => {
+    const target = { protocolId, identityId: identity.id, fingerprint: identity.fingerprint }
+    if (decision === 'verified') {
+      void openVerify(target)
+    } else if (decision === 'tofu' && identity.trust === 'verified') {
+      setTrustTarget(target)
+      setPendingConfirm('revokeVerify')
+    } else {
+      void decideTrust(decision, target)
+    }
+  }
 
   // Lazily query last activity for offline roster contacts
   useLastActivity(
@@ -87,9 +122,19 @@ export function ContactProfileView({
     setError(null)
     setPendingConfirm(null)
     setShowVerifyDialog(false)
+    setTrustTarget(null)
     setPepNickname(null)
     setDetails(null)
   }, [contact.jid, contact.name])
+
+  // A held-keys notice or the Forward dialog asked to review this contact's keys.
+  const securityRequested = useContactSecurityRequestStore((s) => s.jid === contact.jid)
+  const clearSecurityRequest = useContactSecurityRequestStore((s) => s.clearContactSecurityRequest)
+  useEffect(() => {
+    if (!securityRequested) return
+    setSecurityOpen(true)
+    clearSecurityRequest()
+  }, [securityRequested, clearSecurityRequest])
 
   // PEP nickname fetch
   useEffect(() => {
@@ -165,13 +210,13 @@ export function ContactProfileView({
     client.e2ee?.invalidateCapability(contact.jid)
   }
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (pendingConfirm === 'remove') {
       onRemoveContact()
     } else if (pendingConfirm === 'block') {
       void blockJid(contact.jid)
     } else if (pendingConfirm === 'revokeVerify') {
-      clearVerified(contact.jid)
+      await decideTrust('tofu')
     }
     setPendingConfirm(null)
   }
@@ -201,20 +246,20 @@ export function ContactProfileView({
       <div className="h-full flex flex-col bg-fluux-chat">
         {/* Header */}
         <div
-          className="h-14 px-4 flex items-center gap-2 border-b border-fluux-bg shadow-sm"
+          className="pane-header px-4 flex items-center gap-2 border-b border-fluux-bg shadow-sm"
           {...dragRegionProps}
         >
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="p-1 -ms-1 rounded hover:bg-fluux-hover md:hidden tap-target"
+              className="p-1 -ms-1 rounded hover:bg-fluux-hover multi-pane:hidden tap-target"
               aria-label={t('common.back')}
             >
               <ArrowLeft className="size-5 text-fluux-muted rtl-mirror" />
             </button>
           )}
-          <h2 className="font-semibold text-fluux-text">{t('contacts.contact')}</h2>
+          <h2 className="type-view-title text-fluux-text">{t('contacts.contact')}</h2>
         </div>
 
         <div className="flex-1 overflow-y-auto">
@@ -263,8 +308,7 @@ export function ContactProfileView({
         {securityOpen && (
           <ContactSecurityDetail
             state={encryptionState}
-            onVerify={() => setShowVerifyDialog(true)}
-            onRequestRevoke={() => setPendingConfirm('revokeVerify')}
+            onDecide={handleDecide}
             onDisableEncryption={handleDisableEncryption}
             onEnableEncryption={handleEnableEncryption}
             onClose={() => setSecurityOpen(false)}
@@ -277,22 +321,21 @@ export function ContactProfileView({
           title={confirmConfig.title}
           message={confirmConfig.message}
           confirmLabel={confirmConfig.confirmLabel}
-          onConfirm={handleConfirm}
+          onConfirm={() => void handleConfirm()}
           onCancel={() => setPendingConfirm(null)}
           variant="danger"
         />
       )}
 
-      {showVerifyDialog && encryptionState.kind === 'encrypted' && ownJid && (
+      {showVerifyDialog && trustTarget?.fingerprint && ownJid && (
         <VerifyPeerDialog
           peerName={contact.name}
           peerJid={contact.jid}
-          peerFingerprint={encryptionState.fingerprint}
+          peerFingerprint={trustTarget.fingerprint}
           ownJid={ownJid}
           ownFingerprint={ownFingerprint}
-          onConfirm={(fingerprint) => {
-            setVerified(contact.jid, fingerprint)
-            setShowVerifyDialog(false)
+          onConfirm={() => {
+            void decideTrust('verified').then(() => setShowVerifyDialog(false))
           }}
           onCancel={() => setShowVerifyDialog(false)}
         />

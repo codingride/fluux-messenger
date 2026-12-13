@@ -77,7 +77,10 @@ export function IosNotificationsCard({
     setExportFailed(false)
     try {
       const { invoke } = await import('@tauri-apps/api/core')
-      await invoke('plugin:push|export_notification_diagnostic', { publisher: unreadWidgetDiagnosticContext() })
+      await invoke('plugin:push|export_notification_diagnostic', {
+        account: connectionStore.getState().jid?.split('/')[0] ?? null,
+        publisher: unreadWidgetDiagnosticContext(),
+      })
     } catch { setExportFailed(true) }
     finally { setExporting(false) }
   }
@@ -106,7 +109,7 @@ export function IosNotificationsCard({
   const closedAppText = closedAppDescription(permission, isConnected, pushStatus, pushEnabled)
 
   return (
-    <div className="rounded-lg border-2 border-fluux-border bg-fluux-bg divide-y-2 divide-fluux-border">
+    <div className="fluux-card divide-y divide-[color:var(--fluux-surface-divider)]">
       <div className="flex items-center justify-between gap-3 p-4">
         <div className="flex items-center gap-3 min-w-0">
           {allowed
@@ -123,7 +126,7 @@ export function IosNotificationsCard({
           <button
             type="button"
             onClick={onRequestPermission}
-            className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-sm text-fluux-brand hover:text-fluux-text
+            className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-sm text-fluux-brand-on-tint hover:text-fluux-text
                        bg-fluux-brand/10 hover:bg-fluux-brand/20 rounded-md transition-colors"
           >
             {t('settings.requestPermission')}

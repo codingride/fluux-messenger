@@ -2,12 +2,11 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 import { ModalOverlay } from '../ModalOverlay'
-import { SecurityTab } from './tabs/SecurityTab'
+import { SecurityTab, type SecurityTabProps } from './tabs/SecurityTab'
 
 interface ContactSecurityDetailProps {
   state: ConversationEncryptionState
-  onVerify: () => void
-  onRequestRevoke: () => void
+  onDecide: SecurityTabProps['onDecide']
   onDisableEncryption: () => void
   onEnableEncryption: () => void
   onClose: () => void
@@ -15,8 +14,7 @@ interface ContactSecurityDetailProps {
 
 export function ContactSecurityDetail({
   state,
-  onVerify,
-  onRequestRevoke,
+  onDecide,
   onDisableEncryption,
   onEnableEncryption,
   onClose,
@@ -29,7 +27,7 @@ export function ContactSecurityDetail({
       width="max-w-md"
       panelClassName="flex flex-col overflow-hidden md:max-h-[calc(100vh-2rem)] max-md:mx-0 max-md:max-w-none max-md:h-[100dvh] max-md:rounded-none"
     >
-      <div className="h-14 px-4 flex items-center gap-2 border-b border-fluux-bg flex-shrink-0">
+      <div className="pane-header px-4 flex items-center gap-2 border-b border-fluux-bg flex-shrink-0">
         <button
           type="button"
           onClick={onClose}
@@ -38,13 +36,12 @@ export function ContactSecurityDetail({
         >
           <ArrowLeft className="size-5 text-fluux-muted rtl-mirror" />
         </button>
-        <h2 className="font-semibold text-fluux-text">{t('contacts.securityDetailsTitle')}</h2>
+        <h2 className="type-view-title text-fluux-text">{t('contacts.securityDetailsTitle')}</h2>
       </div>
       <div className="flex-1 overflow-y-auto min-h-0">
         <SecurityTab
           state={state}
-          onVerify={onVerify}
-          onRequestRevoke={onRequestRevoke}
+          onDecide={onDecide}
           onDisableEncryption={onDisableEncryption}
           onEnableEncryption={onEnableEncryption}
         />

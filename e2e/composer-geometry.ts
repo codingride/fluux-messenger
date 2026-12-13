@@ -35,7 +35,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { bootDemo } from './harness/demoBoot'
 import { syncEngineGeometry } from './harness/compositorSync'
-import { wheelAwayFromBottom } from './harness/scrollHarness'
+import { activateChat, wheelAwayFromBottom } from './harness/scrollHarness'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -107,10 +107,22 @@ async function setDraft(input: Locator, value: string): Promise<void> {
   await input.focus()
   await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.press('Backspace')
+  const readValue = () => input.evaluate(el => (el as unknown as { value: string }).value)
+  await expect.poll(readValue).toBe('')
   const lines = value.split('\n')
+  let typed = ''
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i]) await page.keyboard.insertText(lines[i])
-    if (i < lines.length - 1) await page.keyboard.press('Shift+Enter')
+    if (lines[i]) {
+      await page.keyboard.insertText(lines[i])
+      typed += lines[i]
+      // Observe each draft transition before issuing the next setup key.
+      await expect.poll(readValue).toBe(typed)
+    }
+    if (i < lines.length - 1) {
+      await page.keyboard.press('Shift+Enter')
+      typed += '\n'
+      await expect.poll(readValue).toBe(typed)
+    }
   }
   // React commits the new text asynchronously. Two frames put us past the commit
   // and the autosize that follows it, so the measurements below compare settled
@@ -246,6 +258,74 @@ async function waitForMessageLayoutSettled(scroller: Locator): Promise<void> {
 // ── Invariants ───────────────────────────────────────────────────────────────
 
 test.describe('composer geometry', () => {
+  test('accepts the first room insertion after select-all and Backspace', async ({ page, browserName }) => {
+    // Exercise Lexical's macOS Chromium text-replacement path on Linux CI too.
+    if (browserName === 'chromium' && process.platform !== 'darwin') {
+      await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }))
+    }
+    const editor = await openStableComposer(page, 'room')
+    await editor.click()
+    await expect(editor).toBeFocused()
+    await expect(editor).toHaveJSProperty('value', '')
+
+    // Keep the zero-delay fallback from running between keyup and insertion. Real
+    // key events and beforeinput still run; only the page's timer is controlled.
+    const now = Date.now()
+    await page.clock.install({ time: now })
+    await page.clock.pauseAt(now + 5_000)
+    try {
+      await page.keyboard.press(browserName === 'chromium' ? 'Meta+a' : 'ControlOrMeta+A')
+      await page.keyboard.press('Backspace')
+      expect(await editor.evaluate(el => (el as HTMLTextAreaElement).value)).toBe('')
+      await page.keyboard.insertText('First line')
+      await expect(editor).toHaveJSProperty('value', 'First line')
+    } finally {
+      await page.clock.resume()
+    }
+  })
+
+  test('keeps the replacement guard within the room editing command', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Only Chromium on macOS has this guard')
+    if (process.platform !== 'darwin') {
+      await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }))
+    }
+    const editor = await openStableComposer(page, 'room')
+    await editor.click()
+
+    const now = Date.now()
+    await page.clock.install({ time: now })
+    await page.clock.pauseAt(now + 5_000)
+    const readDraft = () => editor.evaluate(el => (el as HTMLTextAreaElement).value)
+    try {
+      // Model Chromium delivering the unwanted replacement inside a handled
+      // key press. Backspace must not edit existing text here: a real edit emits
+      // an input event, which clears Lexical's guard independently of keyup.
+      await page.keyboard.down('Backspace')
+      await page.keyboard.insertText('Unwanted replacement')
+      expect(await readDraft()).toBe('')
+      await page.keyboard.up('Backspace')
+      await page.keyboard.insertText('Old draft')
+      expect(await readDraft()).toBe('Old draft')
+
+      await page.keyboard.down('Meta')
+      await page.keyboard.down('a')
+      expect(await editor.evaluate(() => window.getSelection()?.toString())).toBe('Old draft')
+      await page.keyboard.insertText('Unwanted replacement')
+      expect(await readDraft()).toBe('Old draft')
+      await page.keyboard.up('a')
+      await page.keyboard.up('Meta')
+
+      await page.keyboard.down('Meta')
+      await page.keyboard.down('a')
+      // macOS may omit the letter's keyup while Command is held.
+      await page.keyboard.up('Meta')
+      await page.keyboard.insertText('Replace selection')
+      expect(await readDraft()).toBe('Replace selection')
+    } finally {
+      await page.clock.resume()
+    }
+  })
+
   // Inline predictions are native text the engine lays out next to the caret. A
   // mirrored composer cannot paint it, so rooms used to opt out of it; the single
   // layer draws it like any other glyph, so neither composer may opt out any more.
@@ -556,6 +636,325 @@ test.describe('composer geometry', () => {
         ).toBeLessThanOrEqual(2)
       }
     }
+  })
+
+  // A completed mention must not become a fresh query when Left returns to its
+  // trailing edge. Otherwise the picker consumes Up/Down instead of changing lines.
+  test('vertical arrows leave a completed mention on the middle line', async ({ page }) => {
+    const editor = await openRoomComposer(page)
+    const picker = page.locator('[role="listbox"][id$="-mention-autocomplete"]')
+    const above = 'Upper line with plenty of plain letters for the caret'
+    const below = 'Lower line with plenty of plain letters for the caret'
+    const caret = () => editor.evaluate(el => (el as unknown as { selectionStart: number }).selectionStart)
+    for (const [prefix, suffix] of [['', 'tail text'], ['prefix ', 'tail text'], ['prefix ', '']]) {
+      await editor.click()
+      await setDraft(editor, `${above}\n${prefix}@Em`)
+      await expect(picker).toBeVisible()
+      await page.keyboard.press('Enter')
+      const mention = editor.locator('[data-mention]')
+      await expect(mention).toHaveText('@Emma')
+      const end = above.length + 1 + prefix.length + (await mention.textContent())!.length
+      await expect.poll(caret).toBe(end + 1)
+      await page.keyboard.insertText(suffix)
+      await page.keyboard.press('Shift+Enter')
+      await page.keyboard.insertText(below)
+      const draft = await editor.evaluate(el => (el as unknown as { value: string }).value)
+      for (const [key, destination] of [['ArrowUp', 1], ['ArrowDown', 3]] as const) {
+        // Set up just outside the token; the move onto it and the vertical move
+        // are native keys, as in the reported reproduction.
+        await editor.evaluate((el, offset) => {
+          (el as unknown as { setSelectionRange: (start: number, end: number) => void }).setSelectionRange(offset, offset)
+        }, end + 1)
+        await expect.poll(caret).toBe(end + 1)
+        await page.keyboard.press('ArrowLeft')
+        await expect.poll(caret).toBe(end)
+        await page.keyboard.press(key)
+        await expect.poll(async () => draft.slice(0, await caret()).split('\n').length,
+          `${key} at ${JSON.stringify(prefix)}@Emma${suffix}`).toBe(destination)
+        await expect(picker).not.toBeVisible()
+        expect(await editor.evaluate(el => (el as unknown as { value: string }).value)).toBe(draft)
+      }
+    }
+  })
+
+  // FLM-1441: entering an edit always starts at the end, even from the message menu.
+  for (const view of ['room', 'direct'] as const) {
+    for (const entry of ['keyboard', 'menu'] as const) {
+      test(`${view} edit via ${entry} focuses the end of the message`, async ({ page }, testInfo) => {
+        const body = 'Can we review the agenda before tomorrow’s meeting?'
+        let editor: Locator
+        if (view === 'room') {
+          editor = await openRoomComposer(page)
+        } else {
+          await bootDemo(page, DEMO_URL)
+          await page.locator('[data-nav="messages"]').click()
+          await page.getByRole('complementary').getByText('Emma Wilson', { exact: true }).click()
+          editor = page.getByPlaceholder('Message Emma Wilson', { exact: true })
+        }
+        await page.evaluate(() => (window as unknown as { __demoClient: { stopAnimation(): void } }).__demoClient.stopAnimation())
+        await setDraft(editor, body)
+        const readInput = () => editor.evaluate(el => {
+          const focused = document.activeElement === el
+          if (el instanceof HTMLTextAreaElement) {
+            return { value: el.value, start: el.selectionStart, end: el.selectionEnd, focused }
+          }
+          const selection = window.getSelection()
+          let caret: number | null = null
+          if (selection?.isCollapsed && selection.anchorNode && el.contains(selection.anchorNode)) {
+            const beforeCaret = document.createRange()
+            beforeCaret.selectNodeContents(el)
+            beforeCaret.setEnd(selection.anchorNode, selection.anchorOffset)
+            caret = beforeCaret.toString().length
+          }
+          return { value: (el as HTMLElement & { value: string }).value, start: caret, end: caret, focused }
+        })
+        await page.keyboard.press('Enter')
+        await expect.poll(async () => (await readInput()).value).toBe('')
+        const row = page.locator('[data-message-body]').filter({ hasText: body })
+        await expect(row).toBeVisible()
+        if (entry === 'keyboard') {
+          await page.keyboard.press('ArrowUp')
+        } else {
+          const outsideComposer = page.locator('[data-nav="messages"]')
+          await outsideComposer.focus()
+          await expect(outsideComposer).toBeFocused()
+          await row.scrollIntoViewIfNeeded()
+          await row.click({ button: 'right' })
+          await page.getByRole('menu', { name: 'More options' }).getByRole('button', { name: 'Edit message', exact: true }).click({ timeout: 5000 })
+        }
+        await expect(page.getByText('Editing message', { exact: true })).toBeVisible()
+        await expect.poll(readInput).toEqual({ value: body, start: body.length, end: body.length, focused: true })
+        if (process.env.FLUUX_E2E_EDIT_CARET_EVIDENCE && testInfo.repeatEachIndex === 0) {
+          await editor.screenshot({ caret: 'initial', path: testInfo.outputPath('edit-entry.png') })
+        }
+      })
+    }
+  }
+
+  test('edited message mention text keeps vertical arrows available', async ({ page }, testInfo) => {
+    const editor = await openRoomComposer(page)
+    await editor.click()
+    const above = 'Text above the mention'
+    const middle = 'prefix @Emma tail text'
+    const below = 'Text below the mention'
+    const body = `${above}\n${middle}\n${below}`
+    const value = () => editor.evaluate(el => (el as unknown as { value: string }).value)
+    await setDraft(editor, body)
+    await expect.poll(value).toBe(body)
+    await page.keyboard.press('Enter') // disposable local demo message
+    await expect.poll(value).toBe('')
+    // FLM-1441: hold the old deferred focus-and-selection write, leaving other
+    // timers alone so the actual editor processes the keyboard input normally.
+    const releasePlacement = await page.evaluateHandle(() => {
+      const browser: Window = window
+      const schedule = browser.setTimeout
+      const held: Array<() => void> = []
+      browser.setTimeout = (callback, delay, ...args) => {
+        if (delay === 0 && typeof callback === 'function' &&
+          /\.focus\(/.test(callback.toString()) && /\.setSelectionRange\(/.test(callback.toString())) {
+          held.push(() => callback(...args))
+          return 0
+        }
+        return schedule.call(browser, callback, delay, ...args)
+      }
+      return () => {
+        browser.setTimeout = schedule
+        for (const run of held.splice(0)) run()
+      }
+    })
+    await page.keyboard.press('ArrowUp')
+    await expect(page.getByText('Editing message', { exact: true })).toBeVisible()
+    await expect.poll(value).toBe(body)
+    await expect(editor.locator('[data-mention]')).toHaveCount(0)
+    const picker = page.locator('[role="listbox"][id$="-mention-autocomplete"]')
+    const end = above.length + 1 + middle.indexOf(' tail text')
+    const caret = () => editor.evaluate(el => (el as unknown as { selectionStart: number }).selectionStart)
+    for (const [key, line] of [['ArrowUp', 1], ['ArrowDown', 3]] as const) {
+      await editor.evaluate((el, offset) => {
+        (el as unknown as { setSelectionRange: (start: number, end: number) => void }).setSelectionRange(offset, offset)
+      }, end + 1)
+      await expect.poll(caret).toBe(end + 1)
+      await page.keyboard.press('ArrowLeft')
+      await expect.poll(caret).toBe(end)
+      if (key === 'ArrowUp') {
+        await releasePlacement.evaluate(release => release())
+        const afterRelease = await caret()
+        if (process.env.FLUUX_E2E_EDIT_CARET_EVIDENCE && testInfo.repeatEachIndex === 0) {
+          await editor.screenshot({ caret: 'initial', path: testInfo.outputPath('after-release.png') })
+          console.log(`Edit caret: ArrowLeft ${end + 1} → ${end}; after release ${afterRelease}; end of body ${body.length}`)
+        }
+        expect(afterRelease).toBe(end)
+      }
+      await page.keyboard.press(key)
+      await expect.poll(async () => body.slice(0, await caret()).split('\n').length).toBe(line)
+      await expect(picker).not.toBeVisible()
+      expect(await value()).toBe(body)
+    }
+  })
+
+  test('plain mention text never reopens the picker on caret movement', async ({ page }) => {
+    const editor = await openRoomComposer(page)
+    await editor.click()
+    const above = 'Text above the mention'
+    const middle = 'prefix @Emma tail text'
+    const below = 'Text below the mention'
+    const draft = `${above}\n${middle}\n${below}`
+    await setDraft(editor, draft)
+    const value = () => editor.evaluate(el => (el as unknown as { value: string }).value)
+    await expect.poll(value).toBe(draft)
+    await expect(editor.locator('[data-mention]')).toHaveCount(0)
+    // Re-enter through the draft owner, not a fresh typing event. This is also
+    // the case where plain @names have no completed-reference metadata.
+    await page.getByText('Design Review', { exact: true }).first().click()
+    await expect(page).toHaveURL(/rooms\/design%40/)
+    await page.getByText(ROOM_NAME, { exact: true }).first().click()
+    await expect.poll(value).toBe(draft)
+    await expect(editor.locator('[data-mention]')).toHaveCount(0)
+    await editor.focus()
+    const picker = page.locator('[role="listbox"][id$="-mention-autocomplete"]')
+    await expect(picker).not.toBeVisible()
+    const end = above.length + 1 + middle.indexOf(' tail text')
+    const caret = () => editor.evaluate(el => (el as unknown as { selectionStart: number }).selectionStart)
+    for (const [key, line] of [['ArrowUp', 1], ['ArrowDown', 3]] as const) {
+      await editor.evaluate((el, offset) => {
+        (el as unknown as { setSelectionRange: (start: number, end: number) => void }).setSelectionRange(offset, offset)
+      }, end + 1)
+      await expect.poll(caret).toBe(end + 1)
+      await page.keyboard.press('ArrowLeft')
+      await expect.poll(caret).toBe(end)
+      await page.keyboard.press(key)
+      await expect.poll(async () => draft.slice(0, await caret()).split('\n').length).toBe(line)
+      await expect(picker).not.toBeVisible()
+      expect(await value()).toBe(draft)
+    }
+  })
+
+  test('deleting a completed mention separator never opens suggestions', async ({ page }) => {
+    const editor = await openRoomComposer(page)
+    const picker = page.locator('[role="listbox"][id$="-mention-autocomplete"]')
+    const above = 'Text above the mention'
+    const prefix = 'prefix '
+    const below = 'Text below the mention'
+    const value = () => editor.evaluate(el => (el as unknown as { value: string }).value)
+    const caret = () => editor.evaluate(el => (el as unknown as { selectionStart: number }).selectionStart)
+    for (const deletion of ['Backspace', 'Delete']) {
+      await editor.click()
+      await setDraft(editor, `${above}\n${prefix}@Em`)
+      await expect.poll(value).toBe(`${above}\n${prefix}@Em`)
+      await expect(picker).toBeVisible()
+      await page.keyboard.press('Enter')
+      const mention = editor.locator('[data-mention]')
+      await expect(mention).toHaveText('@Emma')
+      const end = above.length + 1 + prefix.length + (await mention.textContent())!.length
+      await expect.poll(caret).toBe(end + 1)
+      await page.keyboard.insertText('tail text')
+      await page.keyboard.press('Shift+Enter')
+      await page.keyboard.insertText(below)
+      const draft = `${above}\n${prefix}@Emma tail text\n${below}`
+      await expect.poll(value).toBe(draft)
+      await editor.evaluate((el, offset) => {
+        (el as unknown as { setSelectionRange: (start: number, end: number) => void }).setSelectionRange(offset, offset)
+      }, deletion === 'Backspace' ? end + 1 : end)
+      await page.keyboard.press(deletion)
+      const after = `${draft.slice(0, end)}${draft.slice(end + 1)}`
+      await expect.poll(value).toBe(after)
+      await expect.poll(caret).toBe(end)
+      await expect(mention).toHaveText('@Emma')
+      await expect(picker).not.toBeVisible()
+      for (const [key, line] of [['ArrowUp', 1], ['ArrowDown', 3]] as const) {
+        await editor.evaluate((el, offset) => {
+          (el as unknown as { setSelectionRange: (start: number, end: number) => void }).setSelectionRange(offset, offset)
+        }, end)
+        await page.keyboard.press(key)
+        await expect.poll(async () => after.slice(0, await caret()).split('\n').length).toBe(line)
+        await expect(picker).not.toBeVisible()
+        expect(await value()).toBe(after)
+      }
+    }
+  })
+
+  test('caret return stays closed until an unfinished query is typed again', async ({ page }) => {
+    const editor = await openRoomComposer(page)
+    await editor.click()
+    await setDraft(editor, 'prefix @Em')
+    const picker = page.locator('[role="listbox"][id$="-mention-autocomplete"]')
+    await expect(picker).toBeVisible()
+    await page.keyboard.press('ArrowLeft')
+    await expect(picker).not.toBeVisible()
+    await page.keyboard.press('ArrowRight')
+    await expect(picker).not.toBeVisible()
+    await page.keyboard.insertText('m')
+    await expect(picker).toBeVisible()
+    await expect(picker.getByRole('option').filter({ hasText: '@Emma' })).toBeVisible()
+  })
+
+  test('Escape dismisses only the current mention query', async ({ page }) => {
+    const editor = await openRoomComposer(page)
+    await editor.click()
+    await setDraft(editor, 'Ask @Em')
+    const picker = page.locator('[role="listbox"][id$="-mention-autocomplete"]')
+    const value = () => editor.evaluate(el => (el as unknown as { value: string }).value)
+    const caret = () => editor.evaluate(el => (el as unknown as { selectionStart: number }).selectionStart)
+
+    await expect(picker.getByRole('option').filter({ hasText: '@Emma' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(picker).not.toBeVisible()
+    expect(await value()).toBe('Ask @Em')
+
+    await page.keyboard.insertText('m')
+    await expect.poll(value).toBe('Ask @Emm')
+    await expect(picker).not.toBeVisible()
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(caret).toBe('Ask @Em'.length)
+    await expect(picker).not.toBeVisible()
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(caret).toBe('Ask @Emm'.length)
+    await expect(picker).not.toBeVisible()
+    await page.keyboard.insertText('a')
+    await expect.poll(value).toBe('Ask @Emma')
+    await expect(picker).not.toBeVisible()
+
+    await page.keyboard.press('Space')
+    await expect.poll(value).toBe('Ask @Emma ')
+    await page.keyboard.insertText('@')
+    await expect.poll(value).toBe('Ask @Emma @')
+    await expect(picker).toBeVisible()
+    await page.keyboard.insertText('Em')
+    await expect(picker.getByRole('option').filter({ hasText: '@Emma' })).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(editor.locator('[data-mention]')).toHaveText('@Emma')
+    await expect.poll(value).toBe('Ask @Emma @Emma ')
+    await expect(picker).not.toBeVisible()
+  })
+
+  test('unfinished mention queries keep picker arrow navigation', async ({ page }) => {
+    const editor = await openRoomComposer(page)
+    await setDraft(editor, '')
+    await editor.click()
+    await page.keyboard.insertText('@')
+    await expect.poll(() => editor.evaluate(el => (el as unknown as { value: string }).value)).toBe('@')
+    const picker = page.locator('[role="listbox"][id$="-mention-autocomplete"]')
+    const options = picker.getByRole('option')
+    await expect(picker).toBeVisible()
+    expect(await options.count()).toBeGreaterThan(1)
+    const selected = () => picker.locator('[aria-selected="true"]')
+    const first = await options.nth(0).getAttribute('id')
+    const second = await options.nth(1).getAttribute('id')
+    const caret = () => editor.evaluate(el => (el as unknown as { selectionStart: number }).selectionStart)
+    const start = await caret()
+    await expect(selected()).toHaveAttribute('id', first!)
+    await page.keyboard.press('ArrowDown')
+    await expect(selected()).toHaveAttribute('id', second!)
+    expect(await caret()).toBe(start)
+    await page.keyboard.press('ArrowUp')
+    await expect(selected()).toHaveAttribute('id', first!)
+    expect(await caret()).toBe(start)
+    await page.keyboard.press('ArrowDown')
+    await expect(selected()).toHaveAttribute('id', second!)
+    const picked = (await selected().innerText()).match(/@\S+/)![0]
+    await page.keyboard.press('Enter')
+    await expect(editor.locator('[data-mention]')).toHaveText(picked!)
+    await expect(picker).not.toBeVisible()
   })
 
   /**
@@ -872,4 +1271,222 @@ test.describe('room placeholder at phone width', () => {
     expect(g.phRight).toBeLessThanOrEqual(g.sendLeft + EPSILON)
     expect(g.scrollWidth).toBeGreaterThan(g.clientWidth)
   })
+})
+
+test.describe('native docked-keyboard composer spacing', () => {
+  test.use({ hasTouch: true })
+
+  for (const view of ['chat', 'room'] as const) {
+    test(`preserves the ${view} editor and controls while reclaiming keyboard spacing`, async ({ page }) => {
+      const editor = await openStableComposer(page, view)
+      if (view === 'chat') {
+        await page.evaluate(() => { location.hash = '#/messages/ava%40fluux.chat' })
+        await expect(editor).toHaveAttribute('placeholder', /Ava Martinez/)
+      }
+      await setDraft(editor, 'Short draft')
+      const card = page.locator('.composer-card')
+      const form = page.locator('[data-conversation-tail] .composer-form')
+      // Browser engines expose no device safe area here. Reuse the iPhone's recorded 34px
+      // inset for both classes: the emulator's zero inset cannot exercise padding removal.
+      // Native keyboard delivery is checked in the installed demos.
+      const insetStyle = await page.addStyleTag({ content: '.composer-form {}' })
+      await page.evaluate(() => {
+        const outside = document.createElement('form')
+        outside.id = 'outside-conversation-composer'
+        document.body.append(outside)
+      })
+
+      const read = () => card.evaluate((element) => {
+        const form = element.closest('form')!
+        const editor = form.querySelector<HTMLElement>('.message-input')!
+        const send = form.querySelector<HTMLElement>('.composer-send')!
+        const border = element.getBoundingClientRect()
+        const button = send.querySelector('button')!.getBoundingClientRect()
+        return {
+          height: border.height,
+          editorHeight: editor.getBoundingClientRect().height,
+          margin: parseFloat(getComputedStyle(send).marginBottom),
+          padding: parseFloat(getComputedStyle(form).paddingBottom),
+          topClearance: button.top - border.top,
+          sideClearance: border.right - button.right,
+          controls: [...form.querySelectorAll('.composer-actions button, .composer-actions [data-encryption-lock]')].map(control => {
+            const rect = control.getBoundingClientRect()
+            return [rect.width, rect.height]
+          }),
+          outsidePadding: getComputedStyle(document.getElementById('outside-conversation-composer')!).paddingBottom,
+        }
+      })
+
+      for (const width of [390, 960]) {
+        await page.setViewportSize({ width, height: 800 })
+        for (const fontSize of [16, 19]) {
+          await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, fontSize)
+          for (const safeClass of ['pb-safe', 'pb-safe-2']) {
+            const inset = 34
+            const baseRem = (safeClass === 'pb-safe-2' ? 0.5 : 1) / (width < 420 ? 2 : 1)
+            const baseGap = baseRem * fontSize
+            await form.evaluate((element, safeClass) => {
+              element.classList.remove('pb-safe', 'pb-safe-2')
+              element.classList.add(safeClass)
+              document.getElementById('outside-conversation-composer')!.className = `composer-form ${safeClass}`
+            }, safeClass)
+            await insetStyle.evaluate((element, { safeClass, baseRem, inset }) => {
+              element.textContent = `.composer-form.${safeClass} { padding-bottom: calc(${baseRem}rem + ${inset}px); }`
+            }, { safeClass, baseRem, inset })
+            await editor.focus()
+            await expect(editor).toBeFocused()
+            await card.locator('.composer-drawer-item').first().evaluate(async item => {
+              await Promise.all(item.getAnimations().map(animation => animation.finished))
+            })
+            await syncEngineGeometry(page)
+            const before = await read()
+            expect(before.padding).toBeCloseTo(baseGap + inset, 2)
+            expect(before.margin).toBeCloseTo(fontSize / 4, 2)
+
+            await page.evaluate(() => { document.documentElement.dataset.keyboardDocked = 'true' })
+            await expect.poll(async () => (await read()).margin).toBeCloseTo(width < 420 ? 0 : fontSize / 4, 2)
+            await syncEngineGeometry(page)
+            const docked = await read()
+            expect(docked.padding).toBeCloseTo(baseGap, 2)
+            expect(docked.height).toBeCloseTo(before.height - (width < 420 ? fontSize / 4 : 0), 2)
+            expect(docked.editorHeight).toBe(before.editorHeight)
+            expect(docked.controls).toEqual(before.controls)
+            if (view === 'chat') await expect(card.locator('[data-encryption-lock]')).toBeVisible()
+            expect(docked.topClearance).toBeCloseTo(before.topClearance, 2)
+            expect(docked.sideClearance).toBeCloseTo(before.sideClearance, 2)
+            expect(docked.outsidePadding).toBe(before.outsidePadding)
+            await expect(editor).toBeFocused()
+            expect(await editor.evaluate(el => el instanceof HTMLTextAreaElement ? el.value : el.textContent)).toBe('Short draft')
+
+            await page.evaluate(() => { delete document.documentElement.dataset.keyboardDocked })
+            await expect.poll(async () => (await read()).padding).toBeCloseTo(before.padding, 2)
+            expect((await read()).height).toBeCloseTo(before.height, 2)
+            await expect(editor).toBeFocused()
+
+            await page.evaluate(() => {
+              document.documentElement.dataset.keyboardDocked = 'true'
+              ;(document.activeElement as HTMLElement).blur()
+            })
+            expect(await card.evaluate(element => element.matches(':focus-within'))).toBe(false)
+            expect((await read()).margin).toBeCloseTo(before.margin, 2)
+            await page.evaluate(() => { delete document.documentElement.dataset.keyboardDocked })
+          }
+        }
+      }
+    })
+  }
+})
+
+// The web view behind the iOS keyboard's rounded corners is native, so only the color Fluux
+// sends can be read here. The demo boots as a web page; the iOS host is stubbed afterwards, and
+// a viewport resize stands in for WebKit panning the page. This proves which row Fluux samples
+// and what it sends, not that the native view shows it.
+test.describe('iOS keyboard backdrop color', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 700 } })
+
+  // The demo's host stand-in is switched to iOS after boot; only the outgoing appearance
+  // arguments are recorded.
+  async function bootAsIosHost(page: Page) {
+    await bootDemo(page, DEMO_URL)
+    await page.evaluate(() => {
+      const w = window as any
+      w.__installNotificationSettingsFixture('granted', 'disabled', { shell: 'mobile', os: 'ios' })
+      w.__appearanceCalls = []
+      const invoke = w.__TAURI_INTERNALS__.invoke
+      w.__TAURI_INTERNALS__.invoke = (command: string, args: unknown, ...rest: unknown[]) => {
+        if (command === 'plugin:ios-feedback|set_appearance') w.__appearanceCalls.push(args)
+        return invoke(command, args, ...rest)
+      }
+      w.__demoClient.stopAnimation()
+    })
+  }
+  // Colors sent since the last mark. Sends made before an action cannot satisfy its assertion.
+  const mark = (page: Page) => page.evaluate(() => { (window as any).__appearanceCalls.length = 0 })
+  const lastBackground = (page: Page) => page.evaluate(() => {
+    const calls = (window as any).__appearanceCalls as { background?: string }[]
+    return calls.map(call => call.background).filter(Boolean).at(-1) ?? null
+  })
+
+  // The user's ask: the area by the keyboard matches the theme. A surface that animates to its new
+  // color on a theme switch reads as neither theme's color until the animation ends.
+  test('sends the new theme color when the surface above the keyboard animates to it', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await bootAsIosHost(page)
+    // A band on the bottom rows that only this test styles, so no screen's layout is assumed. Its
+    // transition is far longer than the test, so only the test's own finish() ends it.
+    await page.addStyleTag({ content: `
+      #backdrop-band { position: fixed; left: 0; right: 0; bottom: 0; height: 60px; z-index: 2147483647;
+        background: rgb(12, 40, 60); transition: background-color 600s }
+      :root[data-theme='nord'] #backdrop-band { background: rgb(10, 60, 40) }` })
+    // Reading the computed color resolves the starting style; without it the engine may fold the
+    // insertion and the theme switch into one style change, which starts no transition.
+    const starting = await page.evaluate(() => {
+      const band = document.createElement('div')
+      band.id = 'backdrop-band'
+      document.body.appendChild(band)
+      return getComputedStyle(band).backgroundColor
+    })
+    expect(starting).toBe('rgb(12, 40, 60)')
+    await mark(page)
+    await page.evaluate(() => { (window as any).__themeStore.getState().setActiveTheme('nord') })
+    // The sample taken while the band still shows its starting color.
+    await expect.poll(() => lastBackground(page)).toBe('#0c283c')
+    const finished = await page.evaluate(() => {
+      const animations = document.getElementById('backdrop-band')!.getAnimations()
+      animations.forEach(animation => animation.finish())
+      return animations.length
+    })
+    expect(finished).toBe(1)
+    await expect.poll(() => lastBackground(page)).toBe('#0a3c28')
+  })
+
+  // The keyboard corners should match the active conversation, then follow the visible row as WebKit pans.
+  for (const scheme of ['dark', 'light'] as const) {
+    test(`sends the screen color above the keyboard in ${scheme} mode`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme === 'dark' ? 'light' : 'dark' })
+      await bootAsIosHost(page)
+      await activateChat(page, 'ava@fluux.chat')
+      const composer = page.getByPlaceholder(/Ava Martinez/)
+      await expect(composer).toBeVisible()
+      const pane = page.getByRole('main').filter({ has: composer })
+
+      // The appearance change schedules a sample, but opening a conversation does not. Switch
+      // only after Ava's pane covers the shell, or the bridge can retain the shell's color.
+      await mark(page)
+      await page.emulateMedia({ colorScheme: scheme })
+      const root = expect(page.locator('html'))
+      await (scheme === 'light' ? root : root.not).toHaveClass(/\blight\b/)
+
+      // The pane's opaque fill extends behind the composer. Read it directly so neither the
+      // composer's shadow nor the available gutter width changes the expected color.
+      const { color, alpha } = await pane.evaluate(element => {
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 1
+        const context = canvas.getContext('2d')!
+        context.fillStyle = getComputedStyle(element).backgroundColor
+        context.fillRect(0, 0, 1, 1)
+        const [r, g, b, alpha] = context.getImageData(0, 0, 1, 1).data
+        return { color: `#${[r, g, b].map(channel => channel.toString(16).padStart(2, '0')).join('')}`, alpha }
+      })
+      expect(alpha, 'the active conversation pane provides the opaque backdrop').toBe(255)
+      await expect.poll(() => lastBackground(page), { message: 'active conversation color' }).toBe(color)
+
+      const paintBand = (top: number, height: number, color: string) => page.evaluate(([bandTop, bandHeight, value]) => {
+        const band = document.createElement('div')
+        band.style.cssText = `position:fixed;left:0;right:0;top:${bandTop}px;height:${bandHeight}px;background:${value};z-index:2147483647`
+        document.body.appendChild(band)
+      }, [top, height, color] as const)
+      await paintBand(640, 60, 'rgb(12, 40, 60)')
+      await paintBand(580, 60, 'rgb(10, 60, 40)')
+
+      await mark(page)
+      await page.evaluate(() => { document.documentElement.dataset.keyboardDocked = 'true' })
+      await expect.poll(() => lastBackground(page), { message: 'docked at 700px' }).toBe('#0c283c')
+
+      // Keep docking unchanged so this send must come from the viewport moving, not the dock flag.
+      await mark(page)
+      await page.setViewportSize({ width: 390, height: 640 })
+      await expect.poll(() => lastBackground(page), { message: 'still docked after resizing to 640px' }).toBe('#0a3c28')
+    })
+  }
 })

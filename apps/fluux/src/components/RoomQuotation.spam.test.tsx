@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { IDBIndex } from 'fake-indexeddb'
-import { clearAllMessages, saveRoomMessage } from '@fluux/sdk/cache'
+import { clearAllMessages, saveMessage } from '@fluux/sdk/cache'
 import { roomStore } from '@fluux/sdk/stores'
 import type { Room, RoomMessage } from '@fluux/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +13,7 @@ vi.mock('@/utils/featureFlags', () => ({ isFeatureEnabled: () => false }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
 vi.mock('./conversation', async importOriginal => ({
   ...await importOriginal<typeof import('./conversation')>(),
-  MessageList: ({ messages, renderMessage }: { messages: RoomMessage[]; renderMessage: (message: RoomMessage, index: number, group: RoomMessage[], marker: boolean, onMediaLoad: () => void) => React.ReactNode }) =>
+  MessageList: ({ timeline: { messages }, renderMessage }: { timeline: { messages: RoomMessage[] }; renderMessage: (message: RoomMessage, index: number, group: RoomMessage[], marker: boolean, onMediaLoad: () => void) => React.ReactNode }) =>
     <div>{messages.map((message, index) => <article key={message.id}>{renderMessage(message, index, messages, false, () => {})}</article>)}</div>,
 }))
 
@@ -32,11 +32,11 @@ const room: Room = {
 }
 
 function Quotation({ view }: { view: 'timeline' | 'search' }) {
-  const shared = { messages: [reply], scrollerRef: { current: null }, isAtBottomRef: { current: true }, contactsByJid: new Map() }
+  const shared = { messages: [reply], listHandleRef: { current: null }, contactsByJid: new Map() }
   return view === 'search'
     ? <SearchContextMessageList {...shared} conversationId="preview" messageConversationId={roomJid} isRoom highlightedMessage={reply} onHighlightedClick={vi.fn()} />
     : <RoomMessageList {...shared} room={room} onLiveEdgeMeasured={vi.fn()} sendReaction={vi.fn()} votePoll={vi.fn()} closePoll={vi.fn()}
-        onReply={vi.fn()} onEdit={vi.fn()} lastOutgoingMessageId={null} lastMessageId={reply.id} typingUsers={[]}
+        onReply={vi.fn()} onEdit={vi.fn()} lastOutgoingMessageId={null} typingUsers={[]}
         activeReactionPickerMessageId={null} onReactionPickerChange={vi.fn()} retractMessage={vi.fn()} moderateMessage={vi.fn()}
         selectedMessageId={null} hasKeyboardSelection={false} showToolbarForSelection={false} clearFirstNewMessageId={vi.fn()}
         membershipPhase="joined" isHistoryComplete setAffiliation={vi.fn()} />
@@ -62,7 +62,7 @@ describe.each(['timeline', 'search'] as const)('%s quotation parent', view => {
   })
 
   it.each(['spam', 'ordinary', 'missing'])('performs one cache resolution and preserves eligible fallback (%s)', async mode => {
-    if (mode !== 'missing') await saveRoomMessage({ ...original, body: '', isRetracted: true, isModerated: true,
+    if (mode !== 'missing') await saveMessage('room', { ...original, body: '', isRetracted: true, isModerated: true,
       moderationReason: mode === 'spam' ? 'Spam' : 'Off topic' })
     let completed = 0
     const getAll = IDBIndex.prototype.getAll

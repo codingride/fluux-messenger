@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo, useId, Suspense, lazy, type ReactNode, type RefObject, type Ref, useImperativeHandle } from 'react'
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useId, Suspense, lazy, type ReactNode, type RefObject, type Ref, useImperativeHandle } from 'react'
 import { useTranslation } from 'react-i18next'
 import { detectRenderLoop, notifyUserInput } from '@/utils/renderLoopDetector'
-import { Send, Smile, Paperclip, Reply, X, Pencil, Loader2, Image, FileText, Trash2, BarChart3, Plus, Lock, Shield, ShieldCheck, ShieldAlert, Terminal } from 'lucide-react'
+import { Send, Smile, Paperclip, Reply, X, Pencil, Image, FileText, Trash2, BarChart3, Plus, Lock, Shield, ShieldCheck, ShieldAlert, Terminal } from 'lucide-react'
 import { useClickOutside, useEmojiAutocomplete } from '@/hooks'
 import { useFloatingLayerBounds } from '@/hooks/useFloatingLayerBounds'
 import { EmojiAutocompleteMenu } from './composer/EmojiAutocompleteMenu'
@@ -20,6 +20,7 @@ import { mergeFailedDraft } from '@/utils/mergeFailedDraft'
 import { encryptionSendErrorKey } from '@/e2ee/encryptionSendError'
 import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 import { trustVisual } from '@/e2ee/trustVisual'
+import { encryptionLabel } from '@/e2ee/encryptionLabel'
 import { useToastStore } from '@/stores/toastStore'
 import { platform } from '@/platform'
 import { photoBlocksSend, type PendingAttachment } from '@/hooks/usePendingAttachment'
@@ -67,7 +68,7 @@ function restoreTextareaCursor(
 }
 
 // Base textarea classes - exported for custom renderInput implementations to reuse.
-// `no-focus-ring` opts the textarea out of the global `.user-interacted *:focus`
+// `no-focus-ring` opts the textarea out of the global `.user-interacted :focus-visible`
 // outline (index.css): the composer card's own `:focus-within` accent edge is the
 // focus affordance now, so the textarea's inner outline would be a doubled ring.
 // The action buttons keep their outlines for keyboard navigation.
@@ -110,10 +111,18 @@ export interface ReplyInfo {
   senderColor?: string
 }
 
+/** A forward's edited comment followed by its unchanged quote and link, as it is sent. */
+function withForwardQuote(comment: string, quote?: string): string {
+  return quote ? (comment ? `${comment}\n${quote}` : quote) : comment
+}
+
 export interface EditInfo {
   id: string
   rowId?: string
+  /** The text the editor holds; for a forward, only its comment. */
   body: string
+  /** A forward's generated quote and link: kept as sent, never shown or edited here. */
+  forwardQuote?: string
   attachment?: FileAttachment
 }
 
@@ -135,6 +144,9 @@ interface UploadState {
   progress: number
   error: string | null
   clearError: () => void
+  /** The file being uploaded. */
+  file?: File
+  cancel?: () => void
 }
 
 export type { ComposerAutocompleteAriaProps }
@@ -143,6 +155,7 @@ export type { ComposerChangeEvent, ComposerInputElement, ComposerSelectEvent }
 export type { PendingAttachment }
 
 interface MessageComposerProps {
+  onExplicitTextEdit?: (text: string) => void
   /** Ref for the textarea element (for focus zones) */
   textareaRef?: React.RefObject<ComposerInputElement | null>
   /** Placeholder text for the input */
@@ -169,8 +182,6 @@ interface MessageComposerProps {
   onSend: (text: string) => Promise<boolean>
   /** Consume the persisted draft at submission; return a rollback for a failed send. */
   onConsumeDraft?: () => () => void
-  /** Send easter egg animation */
-  onSendEasterEgg?: (animation: string) => void
   /** Callback to open poll creator — when set, shows a poll button in the toolbar */
   onCreatePoll?: () => void
   /** Send typing notification */
@@ -209,6 +220,8 @@ interface MessageComposerProps {
   attachmentDisabledReason?: string
   /** Pending attachment staged for sending */
   pendingAttachment?: PendingAttachment | null
+  /** Private room drafts cannot be reopened as ordinary drafts. */
+  privateDraft?: boolean
   /** Callback to remove pending attachment */
   onRemovePendingAttachment?: () => void
   /** Choose between a large photo's reduced copy and its original */
@@ -274,12 +287,14 @@ export function MessageComposer({
   hasExternalOverlay = false,
   value: controlledValue,
   onValueChange,
+  onExplicitTextEdit,
   onSelectionChange,
   onFileSelect,
   uploadState,
   attachmentDisabledReason,
   isUploadSupported = false,
   pendingAttachment,
+  privateDraft,
   onRemovePendingAttachment,
   onChoosePhoto,
   disabled = false,
@@ -308,30 +323,50 @@ export function MessageComposer({
   // Internal state for uncontrolled mode
   const [internalText, setInternalText] = useState('')
   const text = controlledValue !== undefined ? controlledValue : internalText
+  const editBufferVersion = useRef(0)
+  const editedRowId = editingMessage?.rowId ?? editingMessage?.id
+  useLayoutEffect(() => { editBufferVersion.current += 1 }, [editedRowId])
   const textRef = useRef(text)
-  textRef.current = text
+  useLayoutEffect(() => {
+    if (textRef.current !== text) editBufferVersion.current += 1
+    textRef.current = text
+  }, [text])
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
-  const setTextRef = useRef((_t: string) => {})
-  setTextRef.current = (t: string) => {
+  const controlled = controlledValue !== undefined
+  const textSetterRef = useRef({ controlled, onValueChange })
+  useLayoutEffect(() => { textSetterRef.current = { controlled, onValueChange } }, [controlled, onValueChange])
+  const setText = useCallback((t: string) => {
+    // An explicit restore replaces the buffer even when its text happens to match.
+    editBufferVersion.current += 1
     textRef.current = t
-    if (controlledValue !== undefined) {
-      onValueChange?.(t)
+    const setter = textSetterRef.current
+    if (setter.controlled) {
+      setter.onValueChange?.(t)
     } else {
       setInternalText(t)
     }
-  }
-  const setText = useCallback((t: string) => {
-    setTextRef.current(t)
   }, [])
 
   const [sending, setSending] = useState(false)
   const submitting = useRef(false)
   // A large photo still being prepared, failed, or too large for the server cannot be sent yet.
   const photoBlocked = !editingMessage && photoBlocksSend(pendingAttachment, encryptionState?.kind === 'encrypted')
+  // The staged file can differ from the uploading one: switching conversation drops
+  // the preview while the upload runs on, and another file can be staged after it.
+  const uploadingPreview = !!uploadState?.isUploading && !editingMessage && !!pendingAttachment && pendingAttachment.file === uploadState.file
+  const cancelUploadButton = uploadState?.isUploading && uploadState.cancel ? (
+    <button
+      type="button"
+      onClick={uploadState.cancel}
+      className="px-2 py-1 rounded text-xs font-medium text-fluux-muted hover:text-fluux-error hover:bg-fluux-hover transition-colors flex-shrink-0"
+    >
+      {t('upload.cancelUpload')}
+    </button>
+  ) : null
   const sendDisabled = sendGated || photoBlocked
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [editAttachmentRemoved, setEditAttachmentRemoved] = useState(false)
@@ -346,7 +381,7 @@ export function MessageComposer({
   // position, so anything that moves the caret — typing included, not just
   // selection events — has to go through here or their menus never open.
   const onSelectionChangeRef = useRef(onSelectionChange)
-  onSelectionChangeRef.current = onSelectionChange
+  useLayoutEffect(() => { onSelectionChangeRef.current = onSelectionChange })
   const updateCaret = useCallback((nextText: string, position: number) => {
     // Keeping the previous object when nothing moved lets React bail out, the way
     // it did when this was a plain number: a selection event that lands on the
@@ -390,7 +425,7 @@ export function MessageComposer({
     (inputRef as React.MutableRefObject<ComposerInputElement | null>).current = node
     // Assign to external ref if provided
     if (textareaRef) {
-      (textareaRef as React.MutableRefObject<ComposerInputElement | null>).current = node
+      textareaRef.current = node
     }
   }
 
@@ -399,7 +434,7 @@ export function MessageComposer({
     if (!editingMessage) return false
     const hasText = text.trim().length > 0
     const hasAttachment = editingMessage.attachment && !editAttachmentRemoved
-    return !hasText && !hasAttachment
+    return !hasText && !hasAttachment && !editingMessage.forwardQuote
   })()
   // Brief "press + glow pulse" gesture fired on a successful send; cleared when
   // the CSS `send-press` animation ends. Keeps the aurora glow mounted for the
@@ -417,8 +452,8 @@ export function MessageComposer({
   const pausedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const composingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Track which message we've already populated for editing
-  const lastEditedRowIdRef = useRef<string | null>(null)
+  const lastEditedRowIdRef = useRef<string | undefined>(undefined)
+  const pendingEditPlacement = useRef<string | undefined>(undefined)
 
   // Expose imperative handle
   useImperativeHandle(ref, () => ({
@@ -473,26 +508,37 @@ export function MessageComposer({
     }
   }, [])
 
-  // Populate input when editing starts (only when a NEW message is being edited)
-  useEffect(() => {
-    if (editingMessage && (editingMessage.rowId ?? editingMessage.id) !== lastEditedRowIdRef.current) {
-      lastEditedRowIdRef.current = editingMessage.rowId ?? editingMessage.id
-      setText(editingMessage.body)
-      setEditAttachmentRemoved(false) // Reset attachment removal state
-      // Focus and move cursor to end
-      restoreTextareaCursor(inputRef, editingMessage.body, editingMessage.body.length)
-    } else if (!editingMessage) {
-      // Reset when editing is cancelled
-      lastEditedRowIdRef.current = null
+  const editBody = editingMessage?.body
+  useLayoutEffect(() => {
+    let placement = pendingEditPlacement.current
+    pendingEditPlacement.current = undefined
+    if (editedRowId !== lastEditedRowIdRef.current) {
+      lastEditedRowIdRef.current = editedRowId
       setEditAttachmentRemoved(false)
+      placement = editBody
+      if (placement !== undefined) {
+        setText(placement)
+        if (placement !== text) {
+          pendingEditPlacement.current = placement
+          return
+        }
+      }
     }
-  }, [editingMessage, setText])
+
+    // The room editor applies the new value in its child layout effect. Place
+    // the caret in that commit, using the editor's possibly normalized value.
+    const input = inputRef.current
+    if (placement === undefined || text !== placement || !input) return
+    const end = input.value.length
+    input.focus()
+    input.setSelectionRange(end, end)
+  }, [editedRowId, editBody, setText, text])
 
   // Auto-resize textarea based on content (1-8 lines).
   // Kept identity-stable (refs for the callback prop) so the width observer
   // below doesn't re-subscribe on parent re-renders.
   const onInputResizeRef = useRef(onInputResize)
-  onInputResizeRef.current = onInputResize
+  useLayoutEffect(() => { onInputResizeRef.current = onInputResize })
   // Appends can be measured at the current height. Deletions need an intrinsic
   // measurement, with the input frame holding its space until the final height
   // is known so the browser cannot clamp the adjacent message list's scrollTop.
@@ -505,12 +551,9 @@ export function MessageComposer({
   // a width change re-reads it, which is also the only moment a responsive
   // padding utility could have changed it.
   const paddingBlockRef = useRef(-1)
-  const countLines = (s: string) => {
-    let n = 1
-    for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) === 10) n++
-    return n
-  }
-  const resizeToContent = useCallback((forceRemeasure = false) => {
+  // This imperative DOM operation closes only over refs. Keep its identity
+  // mount-scoped for the resize observer, independently of compiler inference.
+  const [resizeToContent] = useState(() => (forceRemeasure = false) => {
     const textarea = inputRef.current
     // A contenteditable input sizes itself in CSS (1 to 8 lines); only a textarea
     // needs its height written.
@@ -589,7 +632,7 @@ export function MessageComposer({
     }
 
     if (heightChanged) onInputResizeRef.current?.()
-  }, [])
+  })
 
   useEffect(() => {
     resizeToContent()
@@ -642,6 +685,7 @@ export function MessageComposer({
       ? null
       : emojiAutocomplete.completeClosedShortcode(e.target.value, e.target.selectionStart)
     if (closedShortcode) {
+      onExplicitTextEdit?.(closedShortcode.newText)
       setText(closedShortcode.newText)
       updateCaret(closedShortcode.newText, closedShortcode.newCursorPosition)
       restoreTextareaCursor(inputRef, closedShortcode.newText, closedShortcode.newCursorPosition)
@@ -702,11 +746,12 @@ export function MessageComposer({
 
     // Check if we're editing and the result would be empty (no text, no attachment)
     const attachmentToKeep = editAttachmentRemoved ? undefined : editingMessage?.attachment
-    const isEmptyEdit = editingMessage && !trimmed && !attachmentToKeep
+    const isEmptyEdit = editingMessage && !trimmed && !attachmentToKeep && !editingMessage.forwardQuote
     const hasAttachmentOnly = editingMessage && !trimmed && attachmentToKeep
 
     // For normal messages, require text OR pending attachment. For edits, allow empty to trigger retraction or attachment-only.
-    if (!trimmed && !isEmptyEdit && !hasAttachmentOnly && !pendingAttachment) return
+    const keepsForward = !!editingMessage?.forwardQuote
+    if (!trimmed && !isEmptyEdit && !hasAttachmentOnly && !pendingAttachment && !keepsForward) return
     if (submitting.current || photoBlocked) return
 
     // Transfer ownership out of the draft before any asynchronous work. Otherwise
@@ -714,6 +759,8 @@ export function MessageComposer({
     submitting.current = true
     setSending(true)
     const submittedText = text
+    const submittedEditVersion = editBufferVersion.current
+    const ownsSubmittedEdit = () => mounted.current && editBufferVersion.current === submittedEditVersion
     const rollbackDraft = !editingMessage ? onConsumeDraft?.() : undefined
     if (!editingMessage) setText('')
     const restore = () => {
@@ -722,7 +769,7 @@ export function MessageComposer({
     }
 
     let failureKey = 'chat.failedToSendMessage'
-    try {
+    await runComposerAction(async () => {
       let outgoingText = trimmed
       if (commandsEnabled !== false && !replyingTo && !editingMessage && trimmed && resolveInput) {
         const outcome = await resolveInput(trimmed)
@@ -743,14 +790,15 @@ export function MessageComposer({
         // Edit resulted in empty message - retract it instead
         failureKey = 'chat.failedToDeleteMessage'
         await onRetractMessage(editingMessage.id)
+        if (!ownsSubmittedEdit()) return
         setText('')
         onCancelEdit?.()
         inputRef.current?.focus()
       } else if (editingMessage && onSendCorrection) {
         // Pass the kept attachment, or undefined to remove it.
         failureKey = 'chat.failedToEditMessage'
-        const handled = await onSendCorrection(editingMessage.id, trimmed, attachmentToKeep)
-        if (handled) {
+        const handled = await onSendCorrection(editingMessage.id, withForwardQuote(trimmed, editingMessage.forwardQuote), attachmentToKeep)
+        if (handled && ownsSubmittedEdit()) {
           setText('')
           setLaunching(true)
           onCancelEdit?.()
@@ -767,26 +815,37 @@ export function MessageComposer({
           restore()
         }
       }
-    } catch (err) {
+    }, (err) => {
       if (!editingMessage) restore()
       const toastKey = encryptionSendErrorKey(err)
       addToast('error', t(toastKey ?? failureKey))
       if (!toastKey) console.error('Failed to send message:', err)
-    } finally {
+    }, () => {
       submitting.current = false
       setSending(false)
-    }
+    })
   }
 
   const selectEmoji = (index: number) => {
     const { newText, newCursorPosition } = emojiAutocomplete.selectMatch(index)
+    onExplicitTextEdit?.(newText)
     setText(newText)
     updateCaret(newText, newCursorPosition)
     emojiAutocomplete.dismiss()
     restoreTextareaCursor(inputRef, newText, newCursorPosition)
   }
 
+  // A modal's focus trap listens on its panel and sees Tab before React's bubble handlers.
+  // Accepting the suggestion in the capture phase marks the key as used before the trap runs.
+  const handleKeyDownCapture = (e: React.KeyboardEvent<ComposerInputElement>) => {
+    if (e.key !== 'Tab' || !isEmojiAutocompleteActive) return
+    e.preventDefault()
+    selectEmoji(emojiAutocomplete.state.selectedIndex)
+  }
+
   const handleKeyDown = (e: React.KeyboardEvent<ComposerInputElement>) => {
+    // The capture handler above already accepted the suggestion for this key.
+    if (e.key === 'Tab' && e.defaultPrevented) return
     const enterSends = e.key === 'Enter' && !e.shiftKey && !usesMobileEnterKey()
     if (isEmojiAutocompleteActive) {
       if (e.key === 'ArrowUp') {
@@ -840,10 +899,10 @@ export function MessageComposer({
     updateCaret(e.currentTarget.value, e.currentTarget.selectionStart)
   }
 
-  const attachmentPolicy = useRef({ attachmentDisabledReason, onFileSelect })
-  attachmentPolicy.current = { attachmentDisabledReason, onFileSelect }
+  const attachmentPolicyRef = useRef({ attachmentDisabledReason, onFileSelect })
+  useLayoutEffect(() => { attachmentPolicyRef.current = { attachmentDisabledReason, onFileSelect } })
   const selectFile = (file: File) => {
-    const policy = attachmentPolicy.current
+    const policy = attachmentPolicyRef.current
     if (policy.attachmentDisabledReason) {
       useToastStore.getState().addToast('info', policy.attachmentDisabledReason)
       return
@@ -861,8 +920,8 @@ export function MessageComposer({
     const clipboardData = e.clipboardData
     if (!clipboardData) return
 
-    // First check clipboardData.files (populated by Safari "Copy Image" and some apps)
-    // This takes priority because it contains the actual file with proper metadata
+    // Prefer the original file (Finder copy, Safari "Copy Image") over image
+    // representations: the native clipboard may offer a document icon as well.
     const files = clipboardData.files
     if (attachmentDisabledReason && (files?.length || Array.from(clipboardData.items || []).some(item => item.kind === 'file'))) {
       e.preventDefault()
@@ -870,12 +929,9 @@ export function MessageComposer({
       return
     }
     if (files && files.length > 0) {
-      const file = files[0]
-      if (file.type.startsWith('image/') || file.type.startsWith('video/')) {
-        e.preventDefault()
-        selectFile(file)
-        return
-      }
+      e.preventDefault()
+      selectFile(files[0])
+      return
     }
 
     // Fallback: check clipboardData.items for image data (screenshots, Chrome "Copy Image")
@@ -899,11 +955,7 @@ export function MessageComposer({
     const hasTextContent = types.includes('text/plain') || types.includes('text/html')
     if (!hasTextContent) {
       e.preventDefault()
-      void import('@/utils/nativeClipboard').then(({ readClipboardImage }) =>
-        readClipboardImage().then((file) => {
-          if (file) selectFile(file)
-        })
-      )
+      void pasteNativeImage(selectFile)
     }
   }
 
@@ -927,6 +979,7 @@ export function MessageComposer({
 
     const cursorPos = inputRef.current.selectionStart ?? text.length
     const newText = text.slice(0, cursorPos) + emoji + text.slice(cursorPos)
+    onExplicitTextEdit?.(newText)
     setText(newText)
     setShowEmojiPicker(false)
 
@@ -942,6 +995,7 @@ export function MessageComposer({
       ref={mergedInputRef}
       value={text}
       onChange={handleTextChange}
+      onKeyDownCapture={handleKeyDownCapture}
       onKeyDown={handleKeyDown}
       onSelect={handleSelect}
       onPaste={handlePaste}
@@ -970,11 +1024,11 @@ export function MessageComposer({
   const lockInfo: { Icon: typeof Shield; colorClass: string; label: string } | null =
     enc?.kind === 'encrypted'
       ? enc.trust === 'verified'
-        ? { Icon: ShieldCheck, colorClass: trustVisual('verified').colorClass, label: t('chat.encryption.verifiedTooltip') }
+        ? { Icon: ShieldCheck, colorClass: trustVisual('verified').colorClass, label: encryptionLabel(t, enc) }
         : {
             Icon: Shield,
             colorClass: trustVisual('trusted').colorClass,
-            label: t(enc.unverifiedKeyset ? 'chat.encryption.unverifiedKeysetTooltip' : 'chat.encryption.openpgpTooltip'),
+            label: encryptionLabel(t, enc),
           }
       : enc?.kind === 'blocked'
         ? { Icon: ShieldAlert, colorClass: trustVisual('keyChanged').colorClass, label: t('chat.encryption.blockedTooltip') }
@@ -982,7 +1036,11 @@ export function MessageComposer({
   const keyChanged = enc?.kind === 'blocked'
 
   return (
-    <form onSubmit={handleSubmit} className={`composer-form px-4 pt-2 ${platform().os === 'ios' ? 'pb-safe-2' : 'pb-safe'} relative`}>
+    <form
+      onSubmit={handleSubmit}
+      data-block-conversation-close={!!(editingMessage || privateDraft || pendingAttachment || uploadState?.isUploading || showAttachMenu || showEmojiPicker || isEmojiAutocompleteActive || hasExternalOverlay) || undefined}
+      className={`composer-form px-4 ${platform().os === 'ios' ? 'pb-safe-2' : 'pb-safe'} relative`}
+    >
       {/* Custom content above input (e.g., mention autocomplete) */}
       {aboveInput}
 
@@ -992,6 +1050,7 @@ export function MessageComposer({
           id={emojiAutocompleteListboxId}
           matches={emojiAutocomplete.state.matches}
           selectedIndex={emojiAutocomplete.state.selectedIndex}
+          navSerial={emojiAutocomplete.state.navSerial}
           onSelect={selectEmoji}
           onDismiss={emojiAutocomplete.dismiss}
         />
@@ -1128,16 +1187,27 @@ export function MessageComposer({
               </p>
             )}
           </div>
-          <Tooltip content={t('chat.removeAttachment')} position="top">
-            <button
-              type="button"
-              onClick={onRemovePendingAttachment}
-              className="p-1 text-fluux-muted hover:text-fluux-error transition-colors flex-shrink-0"
-              aria-label={t('chat.removeAttachment')}
-            >
-              <X className="size-4" />
-            </button>
-          </Tooltip>
+          {uploadingPreview ? cancelUploadButton : (
+            <Tooltip content={t('chat.removeAttachment')} position="top">
+              <button
+                type="button"
+                onClick={onRemovePendingAttachment}
+                className="p-1 text-fluux-muted hover:text-fluux-error transition-colors flex-shrink-0"
+                aria-label={t('chat.removeAttachment')}
+              >
+                <X className="size-4" />
+              </button>
+            </Tooltip>
+          )}
+        </div>
+      )}
+
+      {!uploadingPreview && cancelUploadButton && (
+        <div className="px-3 py-1 flex items-center gap-2 border-b border-fluux-border">
+          <p className="text-xs text-fluux-muted flex-1 min-w-0 truncate">
+            {t('upload.uploadingFile', { name: uploadState?.file?.name ?? '' })}
+          </p>
+          {cancelUploadButton}
         </div>
       )}
 
@@ -1187,10 +1257,19 @@ export function MessageComposer({
         {/* Attach menu — combines attachment + poll into a single "+" button */}
         <div className="relative [grid-area:add] composer-drawer-item" ref={attachMenuRef} onMouseDown={keepDrawerOpenOnPress}>
           {uploadState?.isUploading ? (
-            /* During upload, show spinner directly instead of the menu toggle */
             <button type="button" disabled className="p-3 text-fluux-brand">
               <div className="relative size-5 flex items-center justify-center">
-                <Loader2 className="size-5 animate-spin" />
+                {/* No animation: an animated icon costs processor time for the whole upload (#2195). */}
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" data-testid="upload-ring">
+                  <circle cx="12" cy="12" r="10" opacity="0.25" />
+                  {uploadState.progress > 0 && (
+                    <circle
+                      cx="12" cy="12" r="10" pathLength="100" transform="rotate(-90 12 12)" data-testid="upload-ring-fill"
+                      // A 100-long dash leaves a hairline seam at the top, so a full ring is undashed.
+                      strokeDasharray={uploadState.progress < 100 ? `${uploadState.progress} 100` : undefined}
+                    />
+                  )}
+                </svg>
                 <span className="absolute text-[8px] font-bold">
                   {uploadState.progress}
                 </span>
@@ -1357,4 +1436,32 @@ export function MessageComposer({
       </div>
     </form>
   )
+}
+
+// Keep the clipboard fallback lazy; the compiler cannot lower dynamic imports.
+async function pasteNativeImage(selectFile: (file: File) => void) {
+  const { readClipboardImage } = await import('@/utils/nativeClipboard')
+  const file = await readClipboardImage()
+  if (file) selectFile(file)
+}
+
+function countLines(s: string): number {
+  let n = 1
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) === 10) n++
+  return n
+}
+
+/** Keep cleanup unconditional, including when the action returns early. */
+async function runComposerAction(
+  action: () => Promise<void>,
+  onError: (error: unknown) => void,
+  cleanup: () => void,
+): Promise<void> {
+  try {
+    await action()
+  } catch (error) {
+    onError(error)
+  } finally {
+    cleanup()
+  }
 }

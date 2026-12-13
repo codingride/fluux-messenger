@@ -1,3 +1,4 @@
+import type { ConnectionErrorKind } from '../modules/transportErrors'
 import type { ChatMessageTarget } from './chat'
 import type { DiscoveryFailure } from './connection'
 import type { MessageActor } from '../../utils/messageIdentity'
@@ -12,12 +13,14 @@ import type { MessageActor } from '../../utils/messageIdentity'
  */
 
 import type { Element } from '@xmpp/client'
+import type { NotifyLevel } from '../notifyLevel'
 import type { Message, Conversation } from './chat'
 import type { StoredMessage, StoredRoomMessage } from './message-internal'
 import type { Contact, PresenceShow, ProfileDetails } from './roster'
 import type { Room, RoomOccupant, RoomMember, RoomMessage, RoomAffiliation, RoomRole } from './room'
 import type { RoomJoinReason } from '../errors'
 import type { ServerInfo } from './discovery'
+import type { SavedMessage } from './saved'
 import type { HttpUploadService } from './upload'
 import type { WebPushService, WebPushStatus } from './webpush'
 import type { PushStatus } from './push'
@@ -36,6 +39,7 @@ export interface ConnectionEvents {
   'connection:status': {
     status: 'connecting' | 'online' | 'offline' | 'error' | 'reconnecting'
     error?: string
+    errorKind?: ConnectionErrorKind
     discoveryFailure?: DiscoveryFailure | null
   }
 
@@ -123,6 +127,12 @@ export interface ChatEvents {
   'chat:message': {
     message: Message
     isLiveArrival: boolean
+    /**
+     * The delayed message arrived during a resumed stream's replay and only the
+     * account's own server stamped its delay, as servers do when they resend
+     * unacknowledged messages, so the client may already hold a copy of it.
+     */
+    resentAfterResume?: boolean
   }
 
   /** New conversation created */
@@ -211,11 +221,38 @@ export interface ChatEvents {
     conversations: Array<{ jid: string; archived: boolean }>
   }
 
+  /**
+   * Fluux private PEP: another device of the same account saved, rewrote or
+   * removed saved messages. Carries only what the notification named.
+   */
+  'saved:synced': {
+    upserts: SavedMessage[]
+    removedIds: string[]
+  }
+
+  /**
+   * Fluux private PEP: another device of the same account published its
+   * pinned conversations. Carries the whole ordered list.
+   */
+  'pinned:synced': {
+    pins: Array<{ jid: string; kind: 'chat' | 'room' }>
+  }
+
   /** Message delivery error received from server */
   'chat:message-error': {
     conversationId: string
     messageId: string
     error: XMPPStanzaError
+  }
+
+  /**
+   * A sent message the server can no longer confirm. The handler records it as
+   * not delivered and calls `onSettled`: with false, it is reported again later.
+   */
+  'chat:message-unconfirmed': {
+    conversationId: string
+    messageId: string
+    onSettled: (settled: boolean) => void
   }
 
   /** Animation triggered (easter egg) */
@@ -406,6 +443,13 @@ export interface RoomEvents {
     isLiveArrival: boolean
     incrementUnread?: boolean
     incrementMentions?: boolean
+    /**
+     * The message is delayed but is a live message this client missed, not the
+     * room's join-time history, so it counts unread. Set when it arrived during
+     * a resumed stream's replay and only the account's own server stamped its
+     * delay, as servers do when they resend unacknowledged messages.
+     */
+    treatDelayedAsNew?: boolean
   }
 
   /**
@@ -471,10 +515,15 @@ export interface RoomEvents {
     roomJid: string
     bookmark: {
       name: string
+      /** The nickname to join with: the bookmark's, or the account's default nickname when it has none. */
       nick: string
+      /** The `<nick>` the bookmark stores, `undefined` when it has none; see {@link Room.bookmarkNick} */
+      bookmarkNick: string | undefined
       autojoin?: boolean
       password?: string
-      notifyAll?: boolean
+      notifyLevel?: NotifyLevel
+      /** Serialized `<extensions>` children Fluux does not own; see {@link Room.bookmarkExtensions} */
+      extensions?: string[]
     }
   }
 
@@ -537,6 +586,8 @@ export interface RoomEvents {
 
   /** Room MAM messages loaded */
   'room:history-messages': {
+    /** The whole positive-sized, unbounded fetch-latest was empty before filtering. */
+    emptyRoomArchive?: boolean
     roomJid: string
     messages: RoomMessage[]
     page: PageInfo
@@ -818,6 +869,25 @@ export interface ConsoleEvents {
 }
 
 // ============================================================================
+// Storage Events
+// ============================================================================
+
+export interface StorageEvents {
+  /**
+   * A newer version of the client, typically open in another tab, upgraded a
+   * local cache database. This client released its connection so the upgrade
+   * could run, and keeps working without that cache until it reloads.
+   *
+   * Emitted once per database. Deleting a database (clearing local data) does
+   * not emit it.
+   */
+  'storage:outdated': {
+    /** The IndexedDB database the newer client upgraded. */
+    database: string
+  }
+}
+
+// ============================================================================
 // Raw Stanza Events (for advanced usage)
 // ============================================================================
 
@@ -870,6 +940,7 @@ export interface SDKEvents
     BlockingEvents,
     AdminEvents,
     ConsoleEvents,
+    StorageEvents,
     StanzaEvents,
     DemoEvents {}
 

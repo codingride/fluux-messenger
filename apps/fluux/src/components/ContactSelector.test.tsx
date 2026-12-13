@@ -1,7 +1,11 @@
+import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { ContactSelector } from './ContactSelector'
+import { ModalOverlay } from './ModalOverlay'
+import { ModalShell } from './ModalShell'
 import type { Contact, PresenceStatus } from '@fluux/sdk'
+import en from '@/i18n/locales/en.json'
 
 // Mock contacts data
 const mockContacts: Contact[] = [
@@ -19,7 +23,8 @@ const mockConversations = [
 ]
 
 // Mock SDK hooks
-vi.mock('@fluux/sdk', () => ({
+vi.mock('@fluux/sdk', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@fluux/sdk')>(),
   useRoster: () => ({
     contacts: mockContacts,
   }),
@@ -28,13 +33,6 @@ vi.mock('@fluux/sdk', () => ({
     getState: () => ({
       conversations: new Map(mockConversations.map((c) => [c.id, c])),
     }),
-  },
-  // JID utilities moved from app to SDK
-  matchNameOrJid: (name: string, jid: string, query: string) => {
-    const lowerQuery = query.toLowerCase()
-    const nameMatch = name.toLowerCase().includes(lowerQuery)
-    const usernameMatch = jid.split('@')[0].toLowerCase().includes(lowerQuery)
-    return nameMatch || usernameMatch
   },
 }))
 
@@ -49,7 +47,10 @@ vi.mock('@fluux/sdk/react', () => ({
 // Mock react-i18next
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => {
+    t: (key: string, options?: { name?: string }) => {
+      if (key === 'contacts.removeFromSelection') {
+        return en.contacts.removeFromSelection.replace('{{name}}', options?.name ?? '')
+      }
       const translations: Record<string, string> = {
         'contacts.searchContacts': 'Search contacts...',
         'contacts.addMoreContacts': 'Add more contacts...',
@@ -65,6 +66,197 @@ describe('ContactSelector', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  describe('remove buttons on chosen contacts', () => {
+    it('names each button after its contact and removes only that contact', () => {
+      const typedAddress = 'someone@elsewhere.example'
+      const removeName = (name: string) => en.contacts.removeFromSelection.replace('{{name}}', name)
+      render(
+        <ContactSelector
+          selectedContacts={['alice@example.com', typedAddress]}
+          onSelectionChange={mockOnSelectionChange}
+        />
+      )
+
+      expect(screen.getByRole('button', { name: removeName(typedAddress) })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: removeName('Alice Smith') }))
+
+      expect(mockOnSelectionChange).toHaveBeenCalledExactlyOnceWith([typedAddress])
+    })
+
+    describe('focus after a removal', () => {
+      const removeButton = (name: string) =>
+        screen.getByRole('button', { name: en.contacts.removeFromSelection.replace('{{name}}', name) })
+
+      function ChosenContacts({ initial }: { initial: string[] }) {
+        const [selected, setSelected] = useState(initial)
+        return <ContactSelector selectedContacts={selected} onSelectionChange={setSelected} addMorePlaceholder="Add more" placeholder="Add more" />
+      }
+
+      it('moves a keyboard user to the next button, the previous one, then the field', () => {
+        render(<ChosenContacts initial={['alice@example.com', 'bob@example.com', 'charlie@example.com']} />)
+
+        removeButton('Bob Jones').focus()
+        fireEvent.click(removeButton('Bob Jones'))
+        expect(removeButton('Charlie Brown')).toHaveFocus()
+
+        fireEvent.click(removeButton('Charlie Brown'))
+        expect(removeButton('Alice Smith')).toHaveFocus()
+
+        fireEvent.click(removeButton('Alice Smith'))
+        expect(screen.getByPlaceholderText('Add more')).toHaveFocus()
+      })
+
+      it('hands focus to the window, with the list closed, after a pointer press', () => {
+        render(
+          <ModalOverlay onClose={vi.fn()} panelProps={{ role: 'dialog' }}>
+            <ChosenContacts initial={['alice@example.com']} />
+          </ModalOverlay>,
+        )
+
+        // Chromium focuses a clicked button, so removing it would otherwise leave focus on the page.
+        removeButton('Alice Smith').focus()
+        fireEvent.click(removeButton('Alice Smith'), { detail: 1 })
+
+        const field = screen.getByPlaceholderText('Add more')
+        expect(screen.getByRole('dialog')).toHaveFocus()
+        expect(field).not.toHaveFocus()
+        expect(screen.queryByTestId('contact-suggestions')).not.toBeInTheDocument()
+
+        fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+        expect(field).toHaveFocus()
+      })
+
+      it('ignores the repeats of a held key until a new press', () => {
+        render(<ChosenContacts initial={['alice@example.com', 'bob@example.com']} />)
+
+        removeButton('Alice Smith').focus()
+        fireEvent.click(removeButton('Alice Smith'))
+        // A prevented key-down is what stops the browser from pressing the focused button.
+        expect(fireEvent.keyDown(removeButton('Bob Jones'), { key: 'Enter', repeat: true })).toBe(false)
+        // Other keys, such as Shift released after Shift+Enter, say nothing about Enter.
+        fireEvent.keyUp(removeButton('Bob Jones'), { key: 'Shift' })
+        fireEvent.keyDown(removeButton('Bob Jones'), { key: 'a' })
+        expect(fireEvent.keyDown(removeButton('Bob Jones'), { key: 'Enter', repeat: true })).toBe(false)
+        fireEvent.keyUp(removeButton('Bob Jones'), { key: 'Enter' })
+        expect(fireEvent.keyDown(removeButton('Bob Jones'), { key: 'Enter' })).toBe(true)
+
+        fireEvent.click(removeButton('Bob Jones'))
+        const field = screen.getByPlaceholderText('Add more')
+        expect(field).toHaveFocus()
+        fireEvent.keyDown(field, { key: 'Enter', repeat: true })
+        expect(screen.queryByRole('button', { name: /from selection/ })).not.toBeInTheDocument()
+
+        fireEvent.keyUp(field, { key: 'Enter' })
+        fireEvent.keyDown(field, { key: 'Enter' })
+        expect(screen.getAllByRole('button', { name: /from selection/ })).toHaveLength(1)
+      })
+    })
+  })
+
+  describe('contacts who cannot be chosen', () => {
+    const NOTE = 'Already in the room'
+    const noteFor = (jid: string) => (jid.split('/')[0] === 'alice@example.com' ? NOTE : undefined)
+
+    function openSelector(query = '') {
+      render(
+        <ContactSelector
+          selectedContacts={[]}
+          onSelectionChange={mockOnSelectionChange}
+          getUnavailableNote={noteFor}
+        />
+      )
+      const input = screen.getByPlaceholderText('Search contacts...')
+      fireEvent.focus(input)
+      if (query) fireEvent.change(input, { target: { value: query } })
+      return input
+    }
+
+    const rows = () => within(screen.getByTestId('contact-suggestions')).getAllByRole('button')
+
+    it('lists them after everyone else with the note and a disabled state', () => {
+      openSelector()
+
+      const listed = rows()
+      expect(listed).toHaveLength(4)
+      expect(listed[3]).toHaveTextContent('Alice Smith')
+      expect(listed[3]).toHaveTextContent(NOTE)
+      expect(listed[3]).toHaveAttribute('aria-disabled', 'true')
+      expect(listed[0]).not.toHaveAttribute('aria-disabled')
+    })
+
+    it('keeps them in search results', () => {
+      openSelector('ali')
+
+      expect(rows()).toHaveLength(1)
+      expect(rows()[0]).toHaveTextContent(NOTE)
+    })
+
+    it('does not choose them by click or Enter, and keeps the list open', () => {
+      const input = openSelector('ali')
+
+      fireEvent.click(rows()[0])
+      fireEvent.keyDown(input, { key: 'Enter' })
+
+      expect(mockOnSelectionChange).not.toHaveBeenCalled()
+      expect(rows()[0]).toHaveTextContent('Alice Smith')
+    })
+
+    it('reaches them by keyboard, says why, and can move on to choose someone else', () => {
+      const input = openSelector()
+      const status = screen.getByRole('status')
+      const first = rows()[0].textContent
+
+      fireEvent.keyDown(input, { key: 'ArrowUp' })
+      expect(status).toHaveTextContent(`Alice Smith: ${NOTE}`)
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(mockOnSelectionChange).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(input, { key: 'Tab' })
+      expect(status).toBeEmptyDOMElement()
+      fireEvent.keyDown(input, { key: 'Enter' })
+
+      expect(mockOnSelectionChange).toHaveBeenCalledTimes(1)
+      const chosen = mockOnSelectionChange.mock.calls[0][0][0] as string
+      expect(first).toContain(chosen)
+    })
+
+    it('keeps the note for a typed address when another contact also matches the search', () => {
+      render(
+        <ContactSelector
+          selectedContacts={[]}
+          onSelectionChange={mockOnSelectionChange}
+          getUnavailableNote={noteFor}
+          extraSuggestions={[{ jid: 'fan@example.org', name: 'alice@example.com fan club' }]}
+        />
+      )
+      const input = screen.getByPlaceholderText('Search contacts...')
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: 'alice@example.com' } })
+
+      const listed = rows()
+      expect(listed).toHaveLength(2)
+      expect(listed[0]).toHaveTextContent('alice@example.com fan club')
+      expect(listed[0]).not.toHaveTextContent(NOTE)
+      expect(listed[1]).toHaveTextContent(NOTE)
+
+      fireEvent.keyDown(input, { key: 'ArrowDown' })
+      expect(screen.getByRole('status')).toHaveTextContent(`alice@example.com: ${NOTE}`)
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(mockOnSelectionChange).not.toHaveBeenCalled()
+    })
+
+    it('shows the note instead of offering a typed address', () => {
+      const input = openSelector('alice@example.com/tablet')
+
+      expect(screen.getByText(NOTE)).toBeInTheDocument()
+      expect(screen.queryByText('contacts.pressEnterToAdd')).not.toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent(`alice@example.com/tablet: ${NOTE}`)
+
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(mockOnSelectionChange).not.toHaveBeenCalled()
+    })
   })
 
   describe('rendering', () => {
@@ -371,6 +563,102 @@ describe('ContactSelector', () => {
       expect(mockOnSelectionChange).toHaveBeenCalledWith(['alice@example.com'])
     })
 
+    // Real key events reach the picker before React has run the effects of the previous
+    // keystroke, so these events are dispatched outside act(), which would flush them.
+    const outsideAct = async (dispatch: () => void) => {
+      const scope = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      const actEnvironment = scope.IS_REACT_ACT_ENVIRONMENT
+      scope.IS_REACT_ACT_ENVIRONMENT = false
+      try {
+        dispatch()
+        // Let the scheduler finish what those events queued, still outside act().
+        for (let turn = 0; turn < 3; turn++) await new Promise(resolve => setImmediate(resolve))
+      } finally {
+        scope.IS_REACT_ACT_ENVIRONMENT = actEnvironment
+      }
+    }
+    const typeValue = (input: HTMLInputElement, value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+
+    it.each([
+      { situation: 'with the highlight untouched', moves: 0, query: 'bob', picked: 'bob@example.com' },
+      { situation: 'after moving the highlight to an entry that still matches', moves: 1, query: 'li', picked: 'charlie@example.com' },
+    ])('picks the first narrowed entry when Enter follows the keystroke at once, $situation', async ({ moves, query, picked }) => {
+      render(
+        <ContactSelector
+          selectedContacts={[]}
+          onSelectionChange={mockOnSelectionChange}
+        />
+      )
+      const input = screen.getByPlaceholderText('Search contacts...') as HTMLInputElement
+      fireEvent.focus(input)
+      for (let move = 0; move < moves; move++) fireEvent.keyDown(input, { key: 'ArrowDown' })
+
+      await outsideAct(() => {
+        typeValue(input, query)
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+
+      expect(mockOnSelectionChange).toHaveBeenCalledExactlyOnceWith([picked])
+    })
+
+    it('keeps the first entry highlighted by address when two keys arrive before it is pinned', async () => {
+      const room = { jid: 'team@conference.example.com', name: 'Team Chat' }
+      const selector = (extraSuggestions: Array<{ jid: string; name: string }>) => (
+        <ContactSelector
+          selectedContacts={[]}
+          onSelectionChange={mockOnSelectionChange}
+          extraSuggestions={extraSuggestions}
+        />
+      )
+      const { rerender } = render(selector([room]))
+      const input = screen.getByPlaceholderText('Search contacts...') as HTMLInputElement
+      fireEvent.focus(input)
+
+      await outsideAct(() => {
+        typeValue(input, 'te')
+        typeValue(input, 'tea')
+      })
+      // A new chat sorts ahead of the entry the person is looking at.
+      rerender(selector([{ jid: 'a-team@example.org', name: 'Tea assembly' }, room]))
+      fireEvent.keyDown(input, { key: 'Enter' })
+
+      expect(mockOnSelectionChange).toHaveBeenCalledExactlyOnceWith([room.jid])
+    })
+
+    it.each([
+      {
+        situation: 'deleting the letter that matched nothing',
+        query: 'a',
+        leave: (input: HTMLElement) => fireEvent.change(input, { target: { value: 'a' } }),
+      },
+      {
+        situation: 'clearing the search with Escape',
+        query: '',
+        leave: (input: HTMLElement) => fireEvent.keyDown(input, { key: 'Escape' }),
+      },
+    ])('starts over at the first entry after a search with no matches, by $situation', ({ query, leave }) => {
+      render(
+        <ContactSelector
+          selectedContacts={[]}
+          onSelectionChange={mockOnSelectionChange}
+        />
+      )
+      const input = screen.getByPlaceholderText('Search contacts...')
+      fireEvent.focus(input)
+      if (query) fireEvent.change(input, { target: { value: query } })
+      fireEvent.keyDown(input, { key: 'ArrowDown' })
+
+      fireEvent.change(input, { target: { value: `${query}z` } })
+      expect(screen.getByText('contacts.noContactsFound')).toBeInTheDocument()
+      leave(input)
+      fireEvent.keyDown(input, { key: 'Enter' })
+
+      expect(mockOnSelectionChange).toHaveBeenCalledExactlyOnceWith([query ? 'alice@example.com' : 'charlie@example.com'])
+    })
+
     it('should navigate down with ArrowDown', () => {
       render(
         <ContactSelector
@@ -383,12 +671,12 @@ describe('ContactSelector', () => {
       fireEvent.focus(input)
       fireEvent.change(input, { target: { value: 'a' } }) // Matches Alice, Charlie, Diana (names contain 'a')
 
-      // First item is highlighted by default (Charlie - most recent)
+      // First item is Alice (prefix match), ahead of the recent substring match Charlie
       // Press down to highlight next item
       fireEvent.keyDown(input, { key: 'ArrowDown' })
       fireEvent.keyDown(input, { key: 'Enter' })
 
-      expect(mockOnSelectionChange).toHaveBeenCalledWith(['alice@example.com'])
+      expect(mockOnSelectionChange).toHaveBeenCalledWith(['charlie@example.com'])
     })
 
     it('should navigate up with ArrowUp', () => {
@@ -425,7 +713,7 @@ describe('ContactSelector', () => {
       fireEvent.keyDown(input, { key: 'Tab' })
       fireEvent.keyDown(input, { key: 'Enter' })
 
-      expect(mockOnSelectionChange).toHaveBeenCalledWith(['alice@example.com'])
+      expect(mockOnSelectionChange).toHaveBeenCalledWith(['charlie@example.com'])
     })
 
     it('should cycle backward with Shift+Tab', () => {
@@ -446,6 +734,142 @@ describe('ContactSelector', () => {
       expect(mockOnSelectionChange).toHaveBeenCalledWith(['diana@example.com'])
     })
 
+    describe('inside a modal', () => {
+      const mockOnClose = vi.fn()
+      const suggestions = () => screen.queryByTestId('contact-suggestions')
+
+      beforeEach(() => mockOnClose.mockClear())
+
+      function openInModal() {
+        render(
+          <ModalShell title="Invite" onClose={mockOnClose}>
+            <ContactSelector selectedContacts={[]} onSelectionChange={mockOnSelectionChange} />
+            <button type="button">Cancel</button>
+          </ModalShell>
+        )
+        const input = screen.getByPlaceholderText('Search contacts...')
+        expect(input).toHaveFocus()
+        return input
+      }
+
+      it('Shift+Tab moves the highlight back, keeps focus, and Enter picks that contact', () => {
+        const input = openInModal()
+
+        fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
+        expect(input).toHaveFocus()
+        fireEvent.keyDown(input, { key: 'Enter' })
+
+        expect(mockOnSelectionChange).toHaveBeenCalledWith(['diana@example.com'])
+      })
+
+      it('lets Shift+Tab leave the picker when no contact matches', () => {
+        const input = openInModal()
+        fireEvent.change(input, { target: { value: 'nobody-matches-this' } })
+
+        fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
+
+        expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+      })
+
+      it('Escape closes only the list, and the next Escape closes the window', async () => {
+        const input = openInModal()
+        expect(suggestions()).toBeInTheDocument()
+
+        fireEvent.keyDown(input, { key: 'Escape' })
+        expect(suggestions()).not.toBeInTheDocument()
+        expect(input).toHaveFocus()
+        expect(mockOnClose).not.toHaveBeenCalled()
+
+        fireEvent.keyDown(input, { key: 'Escape' })
+        // The window closes after its exit animation.
+        await waitFor(() => expect(mockOnClose).toHaveBeenCalledTimes(1))
+      })
+
+      it('Escape clears typed text first, then closes the list, then the window', async () => {
+        const input = openInModal()
+        fireEvent.change(input, { target: { value: 'ali' } })
+
+        fireEvent.keyDown(input, { key: 'Escape' })
+        expect(input).toHaveValue('')
+        expect(suggestions()).toBeInTheDocument()
+
+        fireEvent.keyDown(input, { key: 'Escape' })
+        expect(suggestions()).not.toBeInTheDocument()
+        expect(mockOnClose).not.toHaveBeenCalled()
+
+        fireEvent.keyDown(input, { key: 'Escape' })
+        // The window closes after its exit animation.
+        await waitFor(() => expect(mockOnClose).toHaveBeenCalledTimes(1))
+      })
+
+      it('leaves Tab and Shift+Tab to the window once Escape closed the list', () => {
+        const input = openInModal()
+        fireEvent.keyDown(input, { key: 'Escape' })
+
+        fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
+
+        expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+      })
+
+      it('does not move the highlight of a closed list with Tab', () => {
+        const input = openInModal()
+        fireEvent.keyDown(input, { key: 'Escape' })
+
+        fireEvent.keyDown(input, { key: 'Tab' })
+        act(() => input.focus())
+        fireEvent.keyDown(input, { key: 'ArrowDown' })
+        fireEvent.keyDown(input, { key: 'Enter' })
+
+        expect(mockOnSelectionChange).toHaveBeenCalledExactlyOnceWith(['charlie@example.com'])
+      })
+
+      it('picks nobody with Enter while the list is closed', () => {
+        const input = openInModal()
+        fireEvent.keyDown(input, { key: 'Escape' })
+
+        fireEvent.keyDown(input, { key: 'Enter' })
+
+        expect(mockOnSelectionChange).not.toHaveBeenCalled()
+        expect(mockOnClose).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        { way: 'ArrowDown', reopen: (input: HTMLElement) => fireEvent.keyDown(input, { key: 'ArrowDown' }) },
+        { way: 'ArrowUp', reopen: (input: HTMLElement) => fireEvent.keyDown(input, { key: 'ArrowUp' }) },
+        { way: 'typing', reopen: (input: HTMLElement) => fireEvent.change(input, { target: { value: 'c' } }) },
+        { way: 'a click', reopen: (input: HTMLElement) => fireEvent.click(input) },
+      ])('shows a closed list again with $way, at its first entry', ({ reopen }) => {
+        const input = openInModal()
+        fireEvent.keyDown(input, { key: 'ArrowDown' })
+        fireEvent.keyDown(input, { key: 'Escape' })
+
+        reopen(input)
+        expect(suggestions()).toBeInTheDocument()
+        fireEvent.keyDown(input, { key: 'Enter' })
+
+        expect(mockOnSelectionChange).toHaveBeenCalledExactlyOnceWith(['charlie@example.com'])
+      })
+
+      it('keeps a closed list closed when focus comes back, so Tab can pass through', () => {
+        vi.useFakeTimers()
+        try {
+          const input = openInModal()
+          fireEvent.keyDown(input, { key: 'Escape' })
+
+          act(() => screen.getByRole('button', { name: 'Cancel' }).focus())
+          act(() => { vi.advanceTimersByTime(200) })
+          act(() => input.focus())
+
+          expect(input).toHaveFocus()
+          expect(suggestions()).not.toBeInTheDocument()
+          fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
+          expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+        } finally {
+          vi.useRealTimers()
+        }
+      })
+    })
+
     it('should wrap around when navigating past end', () => {
       render(
         <ContactSelector
@@ -456,7 +880,7 @@ describe('ContactSelector', () => {
 
       const input = screen.getByPlaceholderText('Search contacts...')
       fireEvent.focus(input)
-      fireEvent.change(input, { target: { value: 'a' } }) // 3 matches: Charlie, Alice, Diana (sorted by activity)
+      fireEvent.change(input, { target: { value: 'a' } }) // 3 matches: Alice (prefix), Charlie (recent substring), Diana
 
       // Navigate past the end (3 times down should wrap to first)
       fireEvent.keyDown(input, { key: 'ArrowDown' })
@@ -464,7 +888,7 @@ describe('ContactSelector', () => {
       fireEvent.keyDown(input, { key: 'ArrowDown' })
       fireEvent.keyDown(input, { key: 'Enter' })
 
-      expect(mockOnSelectionChange).toHaveBeenCalledWith(['charlie@example.com'])
+      expect(mockOnSelectionChange).toHaveBeenCalledWith(['alice@example.com'])
     })
 
     it('should clear search with Escape', () => {

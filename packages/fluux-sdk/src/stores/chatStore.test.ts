@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { chatStore, _resetChatArchiveSavesForTesting } from './chatStore'
+import { captureReconnectArchiveConfirmation, chatStore, _resetChatArchiveSavesForTesting } from './chatStore'
 import type { Message, Conversation, ConversationMetadata } from '../core/types'
 import { getLocalPart } from '../core/jid'
 import { _resetStorageScopeForTesting, setStorageScopeJid, getStorageScopeJid } from '../utils/storageScope'
@@ -13,7 +13,7 @@ import {
   _clearAllViewportEvidenceForTesting,
   type EvidenceKey,
 } from './shared/viewportEvidence'
-import { _resetForTesting, flush as flushThrottledStorage } from './shared/throttledStorage'
+import { _resetForTesting, flushKey, flush as flushThrottledStorage } from './shared/throttledStorage'
 
 // Mock localStorage
 const localStorageMock = (() => {
@@ -43,21 +43,27 @@ Object.defineProperty(globalThis, 'localStorage', {
 // Mock messageCache to verify IndexedDB operations
 vi.mock('../utils/messageCache', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/messageCache')>()
+  const getMessages = vi.fn().mockResolvedValue([])
   return {
     ...actual,
     deleteConversationMessages: vi.fn().mockResolvedValue(undefined),
     saveMessage: vi.fn().mockResolvedValue(undefined),
     saveMessageWithResult: vi.fn().mockResolvedValue(true),
     saveMessages: vi.fn().mockResolvedValue(true),
-    getMessages: vi.fn().mockResolvedValue([]),
+    getMessages,
+    // The typed read serves what getMessages is mocked to return, as a readable cache.
+    readMessages: vi.fn((...args: Parameters<typeof actual.readMessages>) =>
+      getMessages(...args).then((value: Message[]) => ({ status: 'ok' as const, value }))),
     getMessagesAround: vi.fn().mockResolvedValue([]),
     updateMessage: vi.fn().mockResolvedValue(undefined),
+    updateMessageWithResult: vi.fn().mockResolvedValue('updated'),
     updateMessageReactions: vi.fn().mockResolvedValue(true),
   }
 })
 
 // Import the mocked module for assertions
 import * as messageCache from '../utils/messageCache'
+import * as searchIndex from '../utils/searchIndex'
 import { exactPosition } from './shared/readState'
 
 /**
@@ -335,6 +341,39 @@ describe('chatStore', () => {
       chatStore.getState().mergeMAMMessages(cid, [], {}, true, 'forward', { extras: { walkOriginTs: 1000 } })
 
       expect(chatStore.getState().conversationGaps.has(cid)).toBe(false)
+    })
+
+    it.each(['recovered', 'still failing'] as const)('flushes a newly formed gap during a queued retry when storage is %s', storage => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const account = 'alice@example.com'
+        const key = `xmpp-chat-storage:${account}`
+        const conversation = 'bob@example.com'
+        const gap = { start: 1700000000000, end: 1700000120000, startId: 'last-message-before-gap' }
+        const disk = () => JSON.parse(localStorage.getItem(key)!).state
+        setStorageScopeJid(account)
+        chatStore.getState().addConversation(createConversation(conversation))
+        flushKey(key)
+        localStorageMock.setItem.mockImplementationOnce(() => { throw new Error('Storage unavailable') })
+        chatStore.getState().setDraft(conversation, 'Meet at the station')
+        vi.advanceTimersByTime(250)
+        if (storage === 'still failing') {
+          localStorageMock.setItem.mockImplementationOnce(() => { throw new Error('Storage still unavailable') })
+        }
+        chatStore.setState({ conversationGaps: new Map([[conversation, [gap]]]) })
+        if (storage === 'still failing') {
+          flushKey(key)
+          expect(new Map(disk().conversationGaps).has(conversation)).toBe(false)
+          vi.advanceTimersByTime(749)
+          expect(new Map(disk().conversationGaps).has(conversation)).toBe(false)
+          vi.advanceTimersByTime(1)
+        }
+        expect(new Map(disk().conversationGaps).get(conversation)).toEqual([gap])
+        expect(new Map(disk().drafts).get(conversation)).toBe('Meet at the station')
+      } finally {
+        _resetForTesting()
+        vi.useRealTimers()
+      }
     })
 
     it('persists conversationGaps to the account-scoped chat storage (survives reload, no cross-account leak)', async () => {
@@ -959,7 +998,16 @@ describe('chatStore', () => {
 
       chatStore.getState().deleteConversation('alice@example.com')
 
-      expect(messageCache.deleteConversationMessages).toHaveBeenCalledWith('alice@example.com')
+      expect(messageCache.deleteConversationMessages).toHaveBeenCalledWith('chat', 'alice@example.com')
+    })
+
+    it('purges the deleted conversation from the search index', () => {
+      const purge = vi.spyOn(searchIndex, 'removeConversation').mockResolvedValue()
+      try {
+        chatStore.getState().addConversation(createConversation('alice@example.com'))
+        chatStore.getState().deleteConversation('alice@example.com')
+        expect(purge).toHaveBeenCalledWith('chat', 'alice@example.com')
+      } finally { purge.mockRestore() }
     })
   })
 
@@ -1137,7 +1185,7 @@ describe('chatStore', () => {
       chatStore.getState().addConversation(createConversation('bob@example.com'))
 
       let resolveAlice: (value: Message[]) => void = () => {}
-      vi.mocked(messageCache.getMessages).mockImplementation((conversationId) =>
+      vi.mocked(messageCache.getMessages).mockImplementation((_kind, conversationId, _options?) =>
         conversationId === 'alice@example.com'
           ? new Promise((resolve) => { resolveAlice = resolve })
           : Promise.resolve([])
@@ -1176,6 +1224,21 @@ describe('chatStore', () => {
       // Once the active id lands the flag clears, atomically with activation
       expect(chatStore.getState().activationPending).toBe(false)
       expect(chatStore.getState().activeConversationId).toBe('alice@example.com')
+    })
+
+    it('records the requested conversation as soon as an activation starts, before it opens', async () => {
+      chatStore.getState().addConversation(createConversation('alice@example.com'))
+      let resolveRead: (value: Message[]) => void = () => {}
+      vi.mocked(messageCache.getMessages).mockReturnValue(new Promise((resolve) => { resolveRead = resolve }))
+
+      const activation = chatStore.getState().activateConversation('alice@example.com')
+
+      expect(chatStore.getState().activationTarget).toBe('alice@example.com')
+      expect(chatStore.getState().activeConversationId).toBeNull()
+      resolveRead([])
+      await activation
+      void chatStore.getState().activateConversation(null)
+      expect(chatStore.getState().activationTarget).toBeNull()
     })
 
     it('does not flag activationPending when deactivating with null', async () => {
@@ -1247,7 +1310,7 @@ describe('chatStore', () => {
 
       await chatStore.getState().activateConversation(A)
 
-      expect(messageCache.getMessagesAround).toHaveBeenCalledWith(A, { id: 'msg-150' }, expect.any(Object))
+      expect(messageCache.getMessagesAround).toHaveBeenCalledWith('chat', A, { id: 'msg-150' }, expect.any(Object))
       const resident = chatStore.getState().messages.get(A)
       expect(resident?.some((m) => m.id === 'msg-150')).toBe(true)
       expect(chatStore.getState().firstNewMessageMarkers.get(A)).toEqual({ id:'msg-151' })
@@ -1279,7 +1342,7 @@ describe('chatStore', () => {
       const latest = msgAt(A, 'newer-5', 5)
       chatStore.setState({ activeConversationId: A, messages: new Map([[A, [latest]]]) })
       let finish!: (rows: Message[]) => void
-      vi.mocked(messageCache.getMessagesAround).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      vi.mocked(messageCache.getMessagesAround).mockImplementationOnce(() => new Promise<Message[]>(resolve => { finish = resolve }))
       const request = new AbortController()
       const pending = chatStore.getState().loadMessagesAroundFromCache(A, { id: 'anchor' }, undefined, request.signal)
       await vi.waitFor(() => expect(messageCache.getMessagesAround).toHaveBeenCalledTimes(1))
@@ -1304,7 +1367,7 @@ describe('chatStore', () => {
 
       const returned = await chatStore.getState().loadMessagesAroundFromCache(A, { id: 'anchor' })
 
-      expect(messageCache.getMessagesAround).toHaveBeenCalledWith(A, { id: 'anchor' }, expect.any(Object))
+      expect(messageCache.getMessagesAround).toHaveBeenCalledWith('chat', A, { id: 'anchor' }, expect.any(Object))
       const resident = chatStore.getState().messages.get(A)
       expect(resident?.map((m) => m.id)).toEqual(['old-3', 'anchor', 'newer-5', 'newer-6'])
       expect(returned.map((m) => m.id)).toEqual(['old-3', 'anchor', 'newer-5', 'newer-6'])
@@ -1347,6 +1410,27 @@ describe('chatStore', () => {
       }
 
       expect(chatStore.getState().messages.get(A)?.map((m) => m.id)).toEqual(['old-3', 'anchor', 'newer-5'])
+      expect(chatStore.getState().windowAtLiveEdge.get(A)).toBe(false)
+    })
+
+    // Opening a conversation at its read pointer used to read every newer cached row,
+    // though the resident window cannot hold more than its bound.
+    it('bounds the newer rows it reads to one resident window and leaves the live edge when it hits the bound', async () => {
+      const A = 'alice@example.com'
+      chatStore.getState().addConversation(createConversation(A))
+      chatStore.setState({ activeConversationId: A, messages: new Map([[A, [msgAt(A, 'newer-9', 9)]]]) })
+      vi.mocked(messageCache.getMessagesAround).mockResolvedValue([
+        msgAt(A, 'anchor', 4), msgAt(A, 'newer-5', 5), msgAt(A, 'newer-6', 6), msgAt(A, 'newer-7', 7),
+      ])
+      setResidentWindowSize(3)
+      try {
+        await chatStore.getState().loadMessagesAroundFromCache(A, { id: 'anchor' })
+      } finally {
+        setResidentWindowSize(5000)
+      }
+
+      expect(messageCache.getMessagesAround).toHaveBeenCalledWith('chat', A, { id: 'anchor' }, { after: 3 })
+      expect(chatStore.getState().messages.get(A)?.map((m) => m.id)).toEqual(['anchor', 'newer-5', 'newer-6'])
       expect(chatStore.getState().windowAtLiveEdge.get(A)).toBe(false)
     })
   })
@@ -1691,7 +1775,7 @@ describe('chatStore', () => {
 
       chatStore.getState().addMessage(msg)
 
-      expect(messageCache.saveMessageWithResult).toHaveBeenCalledWith(msg)
+      expect(messageCache.saveMessageWithResult).toHaveBeenCalledWith('chat', msg)
     })
 
     it('should not save message to IndexedDB when noLocalStore is true (XEP-0334)', () => {
@@ -1887,7 +1971,7 @@ describe('chatStore', () => {
       if (history === 'parked') chatStore.setState({ windowAtLiveEdge: new Map([[id, false]]) })
       chatStore.getState().updateLastMessagePreview(id, signal)
       const resident = chatStore.getState().messages.get(id)?.filter(m => m.id !== signal.id)
-      vi.mocked(messageCache.getMessages).mockImplementationOnce(async (_id, options) => {
+      vi.mocked(messageCache.getMessages).mockImplementationOnce(async (_kind, _id, options?: { latest?: boolean; limit?: number; filter?: (message: Message) => boolean }) => {
         expect(options?.latest).toBe(true)
         expect(options?.limit).toBe(1)
         return [signal, { ...signal, id: 'bodiless', body: '' }, cached]
@@ -2046,6 +2130,7 @@ describe('chatStore', () => {
 
       expect(chatStore.getState().getMessage('alice@example.com', msg.id)?.stanzaId).toBeUndefined()
       expect(messageCache.updateMessage).toHaveBeenCalledWith(
+        'chat',
         'alice@example.com',
         msg.id,
         { stanzaId: undefined },
@@ -2435,6 +2520,152 @@ describe('chatStore', () => {
   })
 
   describe('switchAccount', () => {
+    it('restores a newer queued draft during a rapid account round trip before the retry writes', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const first = 'alice@example.com'
+        const second = 'carol@example.com'
+        const conversation = 'bob@example.com'
+        const key = `xmpp-chat-storage:${first}`
+        const draftOnDisk = () => new Map(JSON.parse(localStorage.getItem(key)!).state.drafts).get(conversation)
+        setStorageScopeJid(first)
+        chatStore.getState().switchAccount(first)
+        chatStore.getState().setDraft(conversation, 'Meet at the station')
+        flushKey(key)
+        localStorageMock.setItem.mockImplementationOnce(() => { throw new Error('Storage unavailable') })
+        chatStore.getState().setDraft(conversation, 'Meet at the front entrance')
+
+        setStorageScopeJid(second)
+        chatStore.getState().switchAccount(second)
+        expect(chatStore.getState().getDraft(conversation)).toBe('')
+        chatStore.getState().setDraft(conversation, 'Bring the printed tickets')
+        setStorageScopeJid(first)
+        chatStore.getState().switchAccount(first)
+        expect(draftOnDisk()).toBe('Meet at the station')
+        expect(chatStore.getState().getDraft(conversation)).toBe('Meet at the front entrance')
+        vi.advanceTimersByTime(1000)
+        expect(draftOnDisk()).toBe('Meet at the front entrance')
+      } finally {
+        _resetForTesting()
+        vi.useRealTimers()
+      }
+    })
+
+    it.each(['account round trip', 'persist rehydrate'] as const)('restores saved drafts and unread when a queued snapshot cannot serialize during %s', async reload => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const account = 'alice@example.com'
+        const other = 'carol@example.com'
+        const conversation = 'bob@example.com'
+        const key = `xmpp-chat-storage:${account}`
+        const savedDraft = 'Meet at the station'
+        const savedUnread = 2
+        setStorageScopeJid(account)
+        chatStore.getState().switchAccount(account)
+        chatStore.getState().addConversation({ ...createConversation(conversation), unreadCount: savedUnread })
+        chatStore.getState().setDraft(conversation, savedDraft)
+        flushKey(key)
+        const saved = localStorage.getItem(key)
+        expect(saved).not.toBeNull()
+
+        const lastMessage = {
+          ...createMessage(conversation, 'Use the front entrance'),
+          toJSON() { throw new Error('Cannot serialize the latest preview') },
+        }
+        chatStore.getState().addConversation({ ...createConversation(conversation), unreadCount: 3, lastMessage })
+        expect(localStorage.getItem(key)).toBe(saved)
+
+        if (reload === 'account round trip') {
+          setStorageScopeJid(other)
+          chatStore.getState().switchAccount(other)
+          setStorageScopeJid(account)
+          chatStore.getState().switchAccount(account)
+        } else {
+          await chatStore.persist.rehydrate()
+        }
+
+        expect(chatStore.getState().getDraft(conversation)).toBe(savedDraft)
+        expect(chatStore.getState().conversations.get(conversation)?.unreadCount).toBe(savedUnread)
+        expect(localStorage.getItem(key)).toBe(saved)
+        expect(localStorageMock.removeItem).not.toHaveBeenCalledWith(key)
+      } finally {
+        _resetForTesting()
+        vi.useRealTimers()
+      }
+    })
+
+    it.each(['writable', 'rejecting writes'] as const)('leaves the destination snapshot untouched after a rejected read while storage is %s', async storage => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const getItem = localStorageMock.getItem.getMockImplementation()!
+      const setItem = localStorageMock.setItem.getMockImplementation()!
+      try {
+        const source = 'alice@example.com'
+        const destination = 'carol@example.com'
+        const conversation = 'bob@example.com'
+        const cleared = 'beatrice@example.com'
+        const added = 'benvolio@example.com'
+        const key = `xmpp-chat-storage:${destination}`
+        const draft = 'Bring the printed tickets'
+        setStorageScopeJid(destination)
+        chatStore.getState().switchAccount(destination)
+        chatStore.getState().addConversation({ ...createConversation(conversation), unreadCount: 2 })
+        chatStore.getState().setDraft(conversation, draft)
+        chatStore.getState().setDraft(cleared, 'Leave the tickets at the desk')
+        flushKey(key)
+        const saved = getItem(key)
+        expect(saved).not.toBeNull()
+        setStorageScopeJid(source)
+        chatStore.getState().switchAccount(source)
+        chatStore.getState().setDraft(conversation, 'Meet at the station')
+
+        let rejectedReads = 0
+        localStorageMock.getItem.mockImplementation(item => {
+          if (item === key) {
+            rejectedReads++
+            throw new Error('Destination snapshot unavailable')
+          }
+          return getItem(item)
+        })
+        let writeUnavailable = storage === 'rejecting writes'
+        localStorageMock.setItem.mockImplementation((item, value) => {
+          if (item === key && writeUnavailable) throw new Error('Destination write unavailable')
+          setItem(item, value)
+        })
+        setStorageScopeJid(destination)
+        chatStore.getState().switchAccount(destination)
+        expect(chatStore.getState().getDraft(conversation)).toBe('')
+        expect(chatStore.getState().conversations.has(conversation)).toBe(false)
+        expect(getItem(key)).toBe(saved)
+        expect(rejectedReads).toBe(1)
+
+        writeUnavailable = false
+        vi.advanceTimersByTime(1000)
+        expect(getItem(key)).toBe(saved)
+        expect(rejectedReads).toBe(2)
+        chatStore.getState().setDraft(added, 'Bring a map')
+        if (storage === 'writable') chatStore.getState().clearDraft(cleared)
+        else chatStore.getState().setDraft(cleared, ' ')
+        vi.advanceTimersByTime(1000)
+        expect(getItem(key)).toBe(saved)
+        expect(rejectedReads).toBe(2)
+
+        localStorageMock.getItem.mockImplementation(getItem)
+        if (storage === 'writable') await chatStore.persist.rehydrate()
+        else chatStore.getState().switchAccount(destination)
+        expect(chatStore.getState().getDraft(conversation)).toBe(draft)
+        expect(chatStore.getState().getDraft(added)).toBe('Bring a map')
+        expect(chatStore.getState().getDraft(cleared)).toBe('')
+        expect(chatStore.getState().conversations.get(conversation)?.unreadCount).toBe(2)
+        flushKey(key)
+        expect(new Map(JSON.parse(getItem(key)!).state.drafts)).toEqual(new Map([[conversation, draft], [added, 'Bring a map']]))
+      } finally {
+        localStorageMock.getItem.mockImplementation(getItem)
+        localStorageMock.setItem.mockImplementation(setItem)
+        _resetForTesting()
+        vi.useRealTimers()
+      }
+    })
+
     it('should load account-scoped conversations and drafts', () => {
       const aliceState = JSON.stringify({
         state: {
@@ -2690,11 +2921,27 @@ describe('chatStore', () => {
       expect(chatStore.getState().conversationMeta.get('alice@example.com')?.unreadCount).toBe(5)
     })
 
-    it('should handle corrupted localStorage gracefully', () => {
-      localStorageMock.getItem.mockReturnValueOnce('invalid json {{{')
+    it('removes a corrupt snapshot read from localStorage on rehydrate', async () => {
+      const key = 'xmpp-chat-storage'
+      localStorageMock._store[key] = '{"state":{"conversationMeta":'
 
-      // Should not throw when accessing store with corrupted data
-      expect(() => chatStore.getState()).not.toThrow()
+      await chatStore.persist.rehydrate()
+
+      expect(localStorage.getItem(key)).toBeNull()
+    })
+
+    it('leaves the saved snapshot in place when localStorage cannot read it', async () => {
+      const key = 'xmpp-chat-storage'
+      const conversation = 'bob@example.com'
+      chatStore.getState().setDraft(conversation, 'Meet at the station')
+      const saved = localStorage.getItem(key)
+      expect(saved).not.toBeNull()
+      localStorageMock.getItem.mockImplementationOnce(() => { throw new Error('Storage unavailable') })
+
+      await chatStore.persist.rehydrate()
+
+      expect(localStorage.getItem(key)).toBe(saved)
+      expect(localStorageMock.removeItem).not.toHaveBeenCalledWith(key)
     })
 
     it('should handle missing localStorage data', () => {
@@ -2919,7 +3166,7 @@ describe('chatStore', () => {
 
       // Conversation-scoped: the chat cache resolves the reference through the
       // shared ladder, which repeats across conversations without that scope.
-      expect(messageCache.updateMessageReactions).toHaveBeenCalledWith('alice@example.com', msg.id, 'bob@example.com', ['👍'], undefined, expect.any(Number))
+      expect(messageCache.updateMessageReactions).toHaveBeenCalledWith('chat', 'alice@example.com', msg.id, 'bob@example.com', ['👍'], undefined, expect.any(Number))
       // No resident array to update — the reaction lands in the cache only,
       // to be picked up next time the conversation is activated.
       expect(chatStore.getState().messages.get('alice@example.com')).toBeUndefined()
@@ -3250,6 +3497,58 @@ describe('chatStore', () => {
       expect(chatStore.getState().archivedConversations.has('alice@example.com')).toBe(false)
     })
 
+    it('discards pending archive choices and the capture when clearing chat data', () => {
+      const id = 'alice@example.com'
+      const conversation = createConversation(id)
+      chatStore.getState().mergeServerConversations([{ ...conversation, archived: true }])
+      chatStore.getState().beginReconnectArchiveCapture()
+      chatStore.getState().unarchiveConversation(id)
+
+      chatStore.getState().reset()
+
+      chatStore.getState().addConversation(conversation)
+      chatStore.getState().mergeServerConversations([{ ...conversation, archived: true }])
+      expect(chatStore.getState().archivedConversationSidebarIds()).toEqual([id])
+      chatStore.getState().archiveConversation(id)
+      chatStore.getState().mergeServerConversations([{ ...conversation, archived: false }])
+      expect(chatStore.getState().conversationSidebarIds()).toEqual([id])
+    })
+
+    it('protects an explicit Archive until the server confirms the choice', () => {
+      const id = 'alice@example.com'
+      const conversation = createConversation(id)
+      chatStore.getState().mergeServerConversations([{ ...conversation, archived: true }])
+      const capture = chatStore.getState().beginReconnectArchiveCapture()
+      chatStore.getState().archiveConversation(id)
+      capture.finish()
+
+      chatStore.getState().mergeServerConversations([{ ...conversation, archived: false }])
+      expect(chatStore.getState().archivedConversationSidebarIds()).toEqual([id])
+      chatStore.getState().mergeServerConversations([{ ...conversation, archived: true }])
+      chatStore.getState().mergeServerConversations([{ ...conversation, archived: false }])
+      expect(chatStore.getState().archivedConversationSidebarIds()).toEqual([id])
+      captureReconnectArchiveConfirmation([{ jid: id, archived: true }])()
+      chatStore.getState().mergeServerConversations([{ ...conversation, archived: false }])
+      expect(chatStore.getState().conversationSidebarIds()).toEqual([id])
+    })
+
+    it('does not settle a newer choice with a successful publish of an older identical flag', () => {
+      const id = 'alice@example.com'
+      const conversation = createConversation(id)
+      chatStore.getState().mergeServerConversations([{ ...conversation, archived: true }])
+      const capture = chatStore.getState().beginReconnectArchiveCapture()
+      chatStore.getState().unarchiveConversation(id)
+      const confirmOlderPublish = captureReconnectArchiveConfirmation([{ jid: id, archived: false }])
+      capture.finish()
+      chatStore.getState().archiveConversation(id)
+      chatStore.getState().unarchiveConversation(id)
+
+      confirmOlderPublish()
+      chatStore.getState().mergeServerConversations([{ ...conversation, archived: true }])
+
+      expect(chatStore.getState().conversationSidebarIds()).toEqual([id])
+    })
+
     it('should return false for non-archived conversation', () => {
       chatStore.getState().addConversation(createConversation('alice@example.com'))
 
@@ -3447,6 +3746,7 @@ describe('chatStore', () => {
         // fire-and-forget update: a coverage bottom may name this row, so its
         // write has to be the one the gap/coverage commit gates on.
         expect(messageCache.saveMessages).toHaveBeenCalledWith(
+          'chat',
           expect.arrayContaining([
             expect.objectContaining({ id: 'uuid-sent', stanzaId: 'archive-99' }),
           ])
@@ -3486,6 +3786,7 @@ describe('chatStore', () => {
         expect(messages?.length).toBe(1)
         expect(messages?.[0].stanzaId).toBe('archive-carbon')
         expect(messageCache.updateMessage).toHaveBeenCalledWith(
+          'chat',
           'alice@example.com',
           'uuid-2',
           expect.objectContaining({ stanzaId: 'archive-carbon' }),
@@ -4862,6 +5163,42 @@ describe('chatStore', () => {
       expect(chatStore.getState().windowAtLiveEdge.has(conversationId)).toBe(false)
     })
 
+    it('keeps the window parked when load-newer cannot read the cache', async () => {
+      seedSlidWindow()
+      await chatStore.getState().loadOlderMessagesFromCache(conversationId, 50)
+      vi.mocked(messageCache.readMessages).mockResolvedValueOnce({ status: 'unavailable' })
+
+      expect(await chatStore.getState().loadNewerMessagesFromCache(conversationId)).toEqual([])
+      expect(chatStore.getState().windowAtLiveEdge.get(conversationId)).toBe(false)
+    })
+
+    it('claims the tail when load-newer reads an empty cache', async () => {
+      seedSlidWindow()
+      await chatStore.getState().loadOlderMessagesFromCache(conversationId, 50)
+      vi.mocked(messageCache.getMessages).mockResolvedValue([])
+
+      await chatStore.getState().loadNewerMessagesFromCache(conversationId)
+      expect(chatStore.getState().windowAtLiveEdge.has(conversationId)).toBe(false)
+    })
+
+    it('reports an unreadable cache from jump-to-latest and still releases the window', async () => {
+      seedSlidWindow()
+      await chatStore.getState().loadOlderMessagesFromCache(conversationId, 50)
+      vi.mocked(messageCache.readMessages).mockResolvedValueOnce({ status: 'unavailable' })
+
+      expect(await chatStore.getState().recenterToLatest(conversationId)).toBe(false)
+      // Released so the caller's fetch-latest from the archive lands in the window.
+      expect(chatStore.getState().windowAtLiveEdge.has(conversationId)).toBe(false)
+    })
+
+    it('reports a readable cache from jump-to-latest', async () => {
+      seedSlidWindow()
+      await chatStore.getState().loadOlderMessagesFromCache(conversationId, 50)
+      vi.mocked(messageCache.getMessages).mockResolvedValue([chatMsgAt('latest-1', 99999)])
+
+      expect(await chatStore.getState().recenterToLatest(conversationId)).toBe(true)
+    })
+
     it('leaves the resident window referentially stable when a live arrival is gated', async () => {
       seedSlidWindow()
       await chatStore.getState().loadOlderMessagesFromCache(conversationId, 50)
@@ -4889,7 +5226,7 @@ describe('chatStore', () => {
       expect(messages.length).toBe(before.length)
       expect(messages[messages.length - 1].id).toBe(before[before.length - 1].id)
       // ...but the message is still persisted to IndexedDB...
-      expect(messageCache.saveMessageWithResult).toHaveBeenCalledWith(expect.objectContaining({ id: 'live-1' }))
+      expect(messageCache.saveMessageWithResult).toHaveBeenCalledWith('chat', expect.objectContaining({ id: 'live-1' }))
       // ...and meta (sidebar preview + unread badge) still update.
       expect(chatStore.getState().conversationMeta.get(conversationId)?.lastMessage?.id).toBe('live-1')
       expect(chatStore.getState().conversationMeta.get(conversationId)?.unreadCount).toBe(1)
@@ -4955,8 +5292,8 @@ describe('chatStore', () => {
       // Attaching either page would splice it after resident-4999 and hide every cached message between.
       expect(chatStore.getState().messages.get(conversationId)).toBe(parked)
       expect(chatStore.getState().windowAtLiveEdge.get(conversationId)).toBe(false)
-      expect(messageCache.saveMessages).toHaveBeenCalledWith([expect.objectContaining({ id: 'caught-up-1' })])
-      expect(messageCache.saveMessages).toHaveBeenCalledWith([expect.objectContaining({ id: 'fetch-latest-1' })])
+      expect(messageCache.saveMessages).toHaveBeenCalledWith('chat', [expect.objectContaining({ id: 'caught-up-1' })])
+      expect(messageCache.saveMessages).toHaveBeenCalledWith('chat', [expect.objectContaining({ id: 'fetch-latest-1' })])
       expect(chatStore.getState().conversationMeta.get(conversationId)?.lastMessage?.id).toBe('fetch-latest-1')
     })
   })
@@ -5027,7 +5364,7 @@ describe('chatStore', () => {
       await chatStore.getState().loadNewerMessagesFromCache(conversationId, 50)
 
       const newestInMemory = chatMsgAt(`resident-${RESIDENT_WINDOW_SIZE - 1}`, RESIDENT_WINDOW_SIZE - 1)
-      expect(messageCache.getMessages).toHaveBeenCalledWith(conversationId, {
+      expect(messageCache.getMessages).toHaveBeenCalledWith('chat', conversationId, {
         after: newestInMemory.timestamp,
         limit: 50,
       })
@@ -5270,7 +5607,20 @@ describe('chatStore', () => {
         id: 'msg-1',
         isRetracted: true,
       })
-      expect(chatStore.getState().pendingRetractions.get(convId) ?? []).toHaveLength(0)
+      expect(chatStore.getState().pendingRetractions.get(convId)).toMatchObject([{ targetId: 'msg-1' }])
+    })
+
+    // Review: a forwarded copy holds the forwarded text, so a deletion removes it from the resident row on every path.
+    it('removes a forwarded copy from the resident row on a live retraction and on a replayed one', () => {
+      const copy = { author: 'Bob', text: 'Ship it' }
+      chatStore.setState({ activeConversationId: convId })
+      chatStore.getState().addMessage({ ...incoming('live'), forwarded: copy })
+      chatStore.getState().updateMessage(convId, 'live', { isRetracted: true, retractedAt: new Date() })
+      expect(chatStore.getState().messages.get(convId)?.find(m => m.id === 'live')).toMatchObject({ isRetracted: true, forwarded: undefined })
+
+      chatStore.getState().recordPendingRetraction(convId, 'late', convId)
+      chatStore.getState().addMessage({ ...incoming('late'), forwarded: copy })
+      expect(chatStore.getState().messages.get(convId)?.find(m => m.id === 'late')).toMatchObject({ isRetracted: true, forwarded: undefined })
     })
 
     it('applies to a resident target without recording anything', async () => {
@@ -5285,6 +5635,7 @@ describe('chatStore', () => {
       // microtasks after the synchronous store update.
       await flushRetractionStorage()
       expect(messageCache.updateMessage).toHaveBeenCalledWith(
+        'chat',
         convId,
         'msg-1',
         expect.objectContaining({ isRetracted: true }),
@@ -5312,10 +5663,11 @@ describe('chatStore', () => {
       await chatStore.getState().loadMessagesFromCache(convId)
 
       expect(chatStore.getState().messages.get(convId)?.[0]).toMatchObject({ isRetracted: true })
-      expect(chatStore.getState().pendingRetractions.get(convId) ?? []).toHaveLength(0)
-      // Written through, so the tombstone survives a reload without the record.
+      expect(chatStore.getState().pendingRetractions.get(convId)).toMatchObject([{ targetId: 'msg-1' }])
+      // Hydration requests a durable row update before the pending record can be retired.
       await flushRetractionStorage()
-      expect(messageCache.updateMessage).toHaveBeenCalledWith(
+      expect(messageCache.updateMessageWithResult).toHaveBeenCalledWith(
+        'chat',
         convId,
         'msg-1',
         expect.objectContaining({ isRetracted: true }),
@@ -5337,9 +5689,9 @@ describe('chatStore', () => {
         id: 'msg-1',
         isRetracted: true,
       })
-      expect(chatStore.getState().pendingRetractions.get(convId) ?? []).toHaveLength(0)
+      expect(chatStore.getState().pendingRetractions.get(convId)).toMatchObject([{ targetId: 'msg-1' }])
       // The tombstone rides the archive write instead of racing it.
-      expect(messageCache.saveMessages).toHaveBeenCalledWith([
+      expect(messageCache.saveMessages).toHaveBeenCalledWith('chat', [
         expect.objectContaining({ id: 'msg-1', isRetracted: true }),
       ])
     })
@@ -5352,8 +5704,8 @@ describe('chatStore', () => {
   })
 })
 
-// Regression tests for chat/room parity drifts: each of these behaviors already
-// exists in roomStore and had silently diverged in chatStore (or vice versa).
+// Chat-only regressions that were filed with the chat/room parity drifts. The scenarios both
+// stores share live in timeline.shared.test.ts.
 describe('chatStore parity drift regressions', () => {
   const convId = 'peer@example.com'
 
@@ -5380,80 +5732,6 @@ describe('chatStore parity drift regressions', () => {
     setResidentWindowSize(5000)
   })
 
-  function messageAt(id: string, body: string, iso: string): Message {
-    return {
-      type: 'chat',
-      id,
-      stanzaId: undefined, originId: undefined,
-      conversationId: convId,
-      from: convId,
-      body,
-      timestamp: new Date(iso),
-      isOutgoing: false,
-    }
-  }
-
-  describe('addMessage sliding-window trim (parity with roomStore)', () => {
-    it('trims the resident array to the window bound on live append', () => {
-      setResidentWindowSize(3)
-      for (let i = 1; i <= 4; i++) {
-        chatStore.getState().addMessage(messageAt(`m-${i}`, `m${i}`, `2024-01-15T10:0${i}:00Z`))
-      }
-      const resident = chatStore.getState().messages.get(convId) || []
-      expect(resident.map((m) => m.id)).toEqual(['m-2', 'm-3', 'm-4'])
-    })
-  })
-
-  describe('updateReactions cache fallback (parity with roomStore)', () => {
-    it('updates the durable cache when the conversation is resident but the message is not', () => {
-      chatStore.getState().addMessage(messageAt('resident-1', 'still here', '2024-01-15T10:00:00Z'))
-      vi.mocked(messageCache.updateMessageReactions).mockClear()
-      const residentBefore = chatStore.getState().messages.get(convId)
-
-      chatStore.getState().updateReactions(convId, 'evicted-1', 'bob@example.com', ['👍'])
-
-      expect(messageCache.updateMessageReactions).toHaveBeenCalledWith(convId, 'evicted-1', 'bob@example.com', ['👍'], undefined, expect.any(Number))
-      // The resident array is untouched — only the durable copy is patched.
-      expect(chatStore.getState().messages.get(convId)).toBe(residentBefore)
-    })
-  })
-
-  describe('cache pagination dedupe (parity with roomStore)', () => {
-    it('loadOlderMessagesFromCache dedupes and sorts an overlapping, out-of-order batch', async () => {
-      const current = messageAt('cur-1', 'current', '2024-01-15T11:00:00Z')
-      chatStore.setState((state) => ({ messages: new Map(state.messages).set(convId, [current]) }))
-
-      // Batch overlaps the resident window (cur-1 again) and arrives out of order.
-      vi.mocked(messageCache.getMessages).mockReset()
-      vi.mocked(messageCache.getMessages).mockResolvedValue([
-        { ...current },
-        messageAt('old-2', 'older 2', '2024-01-15T10:30:00Z'),
-        messageAt('old-1', 'older 1', '2024-01-15T10:00:00Z'),
-      ])
-
-      await chatStore.getState().loadOlderMessagesFromCache(convId)
-
-      const resident = chatStore.getState().messages.get(convId) || []
-      expect(resident.map((m) => m.id)).toEqual(['old-1', 'old-2', 'cur-1'])
-    })
-
-    it('loadNewerMessagesFromCache dedupes and sorts an overlapping, out-of-order batch', async () => {
-      const current = messageAt('cur-1', 'current', '2024-01-15T11:00:00Z')
-      chatStore.setState((state) => ({ messages: new Map(state.messages).set(convId, [current]) }))
-
-      vi.mocked(messageCache.getMessages).mockReset()
-      vi.mocked(messageCache.getMessages).mockResolvedValue([
-        messageAt('new-2', 'newer 2', '2024-01-15T13:00:00Z'),
-        { ...current },
-        messageAt('new-1', 'newer 1', '2024-01-15T12:00:00Z'),
-      ])
-
-      await chatStore.getState().loadNewerMessagesFromCache(convId)
-
-      const resident = chatStore.getState().messages.get(convId) || []
-      expect(resident.map((m) => m.id)).toEqual(['cur-1', 'new-1', 'new-2'])
-    })
-  })
   // ---------------------------------------------------------------------------
   // historyFloor: when a conversation entered our world (#1081). NOT a read
   // position — the floor unread derivation counts from when there is no pointer
@@ -5585,7 +5863,7 @@ describe('chatStore delayed live arrivals (#1176)', () => {
     // ...yet it WAS written to IndexedDB, so it is durable-only: invisible in
     // the timeline until a cache slice pages it back in.
     expect(messageCache.saveMessageWithResult).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(messageCache.saveMessageWithResult).mock.calls[0][0]).toMatchObject({ id: 'offline-replay' })
+    expect(vi.mocked(messageCache.saveMessageWithResult).mock.calls[0][1]).toMatchObject({ id: 'offline-replay' })
   })
 
   it('positions a delayed arrival inside the resident window in timestamp order', () => {

@@ -1,5 +1,5 @@
 import { isSpamModerated } from '@/utils/spamModeration'
-import React, { useState, useRef, memo } from 'react'
+import React, { useState, useRef, useLayoutEffect, useMemo, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { useContextMenu, useListKeyboardNav, useRouteSync } from '@/hooks'
@@ -7,9 +7,10 @@ import { detectRenderLoop, trackSelectorChange } from '@/utils/renderLoopDetecto
 import {
   useRoomActions,
   roomStore,
+  pinnedStore,
   roomActivityTone,
 } from '@fluux/sdk'
-import { useChatStore, useRoomStore, useIgnoreStore } from '@fluux/sdk/react'
+import { useChatStore, useRoomStore, useIgnoreStore, usePinnedStore } from '@fluux/sdk/react'
 import { formatLocalizedPreview } from '@/utils/messagePreviewText'
 import { shouldReplaceOnSelect } from '@/utils/navigationHistory'
 import { visibleRoomTypingNicks } from '@/utils/roomTyping'
@@ -18,7 +19,7 @@ import { formatUnreadCount } from '@/utils/formatUnreadCount'
 import { AvatarUnreadBadge } from './AvatarUnreadBadge'
 import { RoomAvatar } from '../RoomAvatar'
 import { EditBookmarkModal } from '../EditBookmarkModal'
-import { Tooltip } from '../Tooltip'
+import { SidebarTooltip as Tooltip } from './SidebarTooltip'
 import { TypingIndicator } from '../conversation/TypingIndicator'
 import { useSidebarZone } from './types'
 import { RoomInvitationsBanner } from './RoomInvitationsBanner'
@@ -40,21 +41,19 @@ import {
   Zap,
   Loader2,
   Plus,
+  Pin,
+  PinOff,
 } from 'lucide-react'
+import { usePinAction } from '@/hooks/usePinnedConversations'
 import { ListEmpty } from '../ui/ListEmpty'
-import { SidebarMenuPortal } from './SidebarMenuPortal'
+import { SidebarMenuPortal, getKeyboardMenuPosition } from './SidebarMenuPortal'
+import { useIosSidebarTouchRelease } from './useIosSidebarTouchRelease'
+import { SidebarPinMarker } from './SidebarPinMarker'
+import { roomSidebarOrder } from '@/utils/sidebarPinOrder'
 
 // Stable empty reference for the ignore selector — avoids a new array identity
 // per render (which would defeat the per-row memo / trip a render loop).
 const EMPTY_IGNORED_ARRAY: import('@fluux/sdk/stores').IgnoredUser[] = []
-
-type SidebarSection = 'quick' | 'joined' | 'bookmarked'
-
-/** Decode a "<section> <jid>" entry from roomSidebarJids(). */
-function decodeSidebarEntry(entry: string): { section: SidebarSection; jid: string } {
-  const sep = entry.indexOf(' ')
-  return { section: entry.slice(0, sep) as SidebarSection, jid: entry.slice(sep + 1) }
-}
 
 export function RoomsList() {
   detectRenderLoop('RoomsList')
@@ -66,6 +65,8 @@ export function RoomsList() {
   // multi-room join produces). Each RoomItem subscribes to its own room by JID, so
   // a message to one room re-renders just that row. drafts/typing are likewise per-row.
   const sidebarEntries = useRoomStore(useShallow((s) => s.roomSidebarJids()))
+  const pins = usePinnedStore(useShallow((s) => s.pins.filter((pin) => pin.kind === 'room')))
+  const { ids: flatJids, pinned, quick, joined, bookmarked } = useMemo(() => roomSidebarOrder(sidebarEntries, pins), [sidebarEntries, pins])
   const activeRoomJid = useRoomStore((s) => s.activeRoomJid)
   const { leaveRoom, setBookmark, removeBookmark, setActiveRoom } = useRoomActions()
   const { joinRoomWithPassword, passwordDialog } = useRoomPasswordPrompt()
@@ -81,104 +82,88 @@ export function RoomsList() {
   trackSelectorChange('RoomsList', 'sidebarEntries', sidebarEntries)
   trackSelectorChange('RoomsList', 'activeRoomJid', activeRoomJid)
 
-  // Decode into sections (display order is already correct in sidebarEntries).
-  const quickChatJids: string[] = []
-  const joinedJids: string[] = []
-  const bookmarkedJids: string[] = []
-  const flatJids: string[] = []
-  for (const entry of sidebarEntries) {
-    const { section, jid } = decodeSidebarEntry(entry)
-    flatJids.push(jid)
-    if (section === 'quick') quickChatJids.push(jid)
-    else if (section === 'joined') joinedJids.push(jid)
-    else bookmarkedJids.push(jid)
-  }
   const jidToIndex = new Map(flatJids.map((jid, i) => [jid, i]))
 
-  // Stable per-row callbacks (taking a JID) so the memoized RoomItem rows keep
-  // identity-stable props and only re-render when their own room changes.
-  //
-  // NOTE: useCallback is intentionally NOT used here. With the React Compiler
-  // enabled, callbacks that are only consumed by JSX (not by a hook dependency)
-  // are left as fresh closures each render; the parent's JSX memoization is
-  // supposed to cover them, but it is invalidated whenever activeRoomJid /
-  // selectedIndex change — which re-creates the closures and breaks RoomItem's
-  // React.memo, re-rendering every row. Building the handlers once in a ref and
-  // routing through a "latest" ref keeps their identity stable for the lifetime
-  // of the list while always invoking the current actions.
+  // Mount-scoped handlers keep row props stable. Publish the latest actions
+  // after commit, so an abandoned render cannot change a visible row's actions.
   const latestRef = useRef({ setActiveConversation, setActiveRoom, joinRoomWithPassword, leaveRoom, removeBookmark, setBookmark, navigateToRooms, setEditingRoomJid, addToast, t })
-  latestRef.current = { setActiveConversation, setActiveRoom, joinRoomWithPassword, leaveRoom, removeBookmark, setBookmark, navigateToRooms, setEditingRoomJid, addToast, t }
+  useLayoutEffect(() => { latestRef.current = { setActiveConversation, setActiveRoom, joinRoomWithPassword, leaveRoom, removeBookmark, setBookmark, navigateToRooms, setEditingRoomJid, addToast, t } }, [setActiveConversation, setActiveRoom, joinRoomWithPassword, leaveRoom, removeBookmark, setBookmark, navigateToRooms, setEditingRoomJid, addToast, t])
 
-  const handlersRef = useRef<{
-    onSelect: (roomJid: string) => void
-    onActivate: (roomJid: string) => void
-    onJoin: (roomJid: string) => void
-    onLeave: (roomJid: string) => void
-    onEditBookmark: (roomJid: string) => void
-    onRemoveBookmark: (roomJid: string) => void
-    onToggleAutojoin: (roomJid: string) => void
-  } | null>(null)
-  if (!handlersRef.current) {
-    handlersRef.current = {
-      onSelect: (roomJid) => {
-        const L = latestRef.current
-        // Standard back stack: switching rooms pushes; re-selecting dedups.
-        const current = roomStore.getState().activeRoomJid
+  const [handlers] = useState(() => ({
+    onSelect: (roomJid: string) => {
+      const L = latestRef.current
+      // Standard back stack: switching rooms pushes; re-selecting dedups.
+      const current = roomStore.getState().activeRoomJid
+      void L.setActiveConversation(null)
+      void roomStore.getState().activateRoom(roomJid)
+      L.navigateToRooms(roomJid, { replace: shouldReplaceOnSelect(roomJid, current) })
+    },
+    onActivate: async (roomJid: string) => {
+      const L = latestRef.current
+      const room = roomStore.getState().getRoom(roomJid)
+      const current = roomStore.getState().activeRoomJid
+      if (room?.joined) {
         void L.setActiveConversation(null)
         void roomStore.getState().activateRoom(roomJid)
-        L.navigateToRooms(roomJid, { replace: shouldReplaceOnSelect(roomJid, current) })
-      },
-      onActivate: async (roomJid) => {
-        const L = latestRef.current
-        const room = roomStore.getState().getRoom(roomJid)
-        const current = roomStore.getState().activeRoomJid
-        if (room?.joined) {
-          void L.setActiveConversation(null)
-          void roomStore.getState().activateRoom(roomJid)
-        } else {
-          try {
-            // Prompts for the room password when the server asks for one.
-            if (!(await L.joinRoomWithPassword(roomJid, room?.nickname ?? ''))) return
-          } catch (err) {
-            // Do not activate/navigate into a room we failed to join.
-            L.addToast('error', getRoomJoinErrorMessage(L.t, err))
-            return
-          }
-          void L.setActiveConversation(null)
-          void roomStore.getState().activateRoom(roomJid)
+      } else {
+        const nickname = room?.nickname ?? ''
+        try {
+          // Prompts for the room password when the server asks for one.
+          const joined = await L.joinRoomWithPassword(roomJid, nickname)
+          if (!joined) return
+        } catch (err) {
+          // Do not activate/navigate into a room we failed to join.
+          L.addToast('error', getRoomJoinErrorMessage(L.t, err))
+          return
         }
-        L.navigateToRooms(roomJid, { replace: shouldReplaceOnSelect(roomJid, current) })
-      },
-      onJoin: (roomJid) => {
+        void L.setActiveConversation(null)
+        void roomStore.getState().activateRoom(roomJid)
+      }
+      L.navigateToRooms(roomJid, { replace: shouldReplaceOnSelect(roomJid, current) })
+    },
+    onJoin: (roomJid: string) => {
+      const L = latestRef.current
+      const room = roomStore.getState().getRoom(roomJid)
+      const nickname = room?.nickname ?? ''
+      void (async () => {
+        try {
+          await L.joinRoomWithPassword(roomJid, nickname)
+        } catch (err) {
+          L.addToast('error', getRoomJoinErrorMessage(L.t, err))
+        }
+      })()
+    },
+    onLeave: (roomJid: string) => {
+      const L = latestRef.current
+      if (roomStore.getState().activeRoomJid === roomJid) void L.setActiveRoom(null)
+      void L.leaveRoom(roomJid)
+    },
+    onEditBookmark: (roomJid: string) => latestRef.current.setEditingRoomJid(roomJid),
+    // The menu closes on click, so a failed bookmark write is reported in a toast;
+    // the room keeps showing its unchanged bookmark state.
+    onRemoveBookmark: (roomJid: string) => {
+      latestRef.current.removeBookmark(roomJid).then(
+        // A pin leaves with the bookmark; a refused removal keeps both.
+        () => pinnedStore.getState().unpin(roomJid),
+        () => {
+          const L = latestRef.current
+          L.addToast('error', L.t('rooms.failedToRemoveBookmark'))
+        },
+      )
+    },
+    onToggleAutojoin: (roomJid: string) => {
+      const room = roomStore.getState().getRoom(roomJid)
+      if (!room) return
+      latestRef.current.setBookmark(roomJid, {
+        name: room.name,
+        nick: room.nickname,
+        autojoin: !room.autojoin,
+      }).catch(() => {
         const L = latestRef.current
-        const room = roomStore.getState().getRoom(roomJid)
-        void (async () => {
-          try {
-            await L.joinRoomWithPassword(roomJid, room?.nickname ?? '')
-          } catch (err) {
-            L.addToast('error', getRoomJoinErrorMessage(L.t, err))
-          }
-        })()
-      },
-      onLeave: (roomJid) => {
-        const L = latestRef.current
-        if (roomStore.getState().activeRoomJid === roomJid) void L.setActiveRoom(null)
-        void L.leaveRoom(roomJid)
-      },
-      onEditBookmark: (roomJid) => latestRef.current.setEditingRoomJid(roomJid),
-      onRemoveBookmark: (roomJid) => { void latestRef.current.removeBookmark(roomJid) },
-      onToggleAutojoin: (roomJid) => {
-        const room = roomStore.getState().getRoom(roomJid)
-        if (!room) return
-        void latestRef.current.setBookmark(roomJid, {
-          name: room.name,
-          nick: room.nickname,
-          autojoin: !room.autojoin,
-        })
-      },
-    }
-  }
-  const handlers = handlersRef.current
+        L.addToast('error', L.t('rooms.failedToSaveBookmark'))
+      })
+    },
+  }))
 
   // Keyboard navigation over the flat JID list. Enter selects the highlighted room.
   const { selectedIndex, isKeyboardNav, getItemProps, getItemAttribute, getContainerProps } = useListKeyboardNav({
@@ -190,6 +175,7 @@ export function RoomsList() {
     zoneRef,
     enableBounce: true,
     activeItemId: activeRoomJid,
+    focusRows: true,
   })
 
   if (sidebarEntries.length === 0) {
@@ -237,42 +223,31 @@ export function RoomsList() {
   return (
     <div ref={listRef} className="px-2 py-2" {...getContainerProps()}>
       <RoomInvitationsBanner />
-      {/* Quick Chats - only show if any exist */}
-      {quickChatJids.length > 0 && (
-        <div className="mb-4">
-          <h3 className="text-xs font-semibold text-fluux-muted uppercase px-2 mb-2 flex items-center gap-1">
-            <Zap className="size-3 text-amber-500" />
-            {t('rooms.quickChatSection')} — {quickChatJids.length}
-          </h3>
-          <div className="space-y-0.5">
-            {quickChatJids.map((jid) => renderRoom(jid, true))}
-          </div>
-        </div>
-      )}
-
-      {/* Joined rooms */}
-      {joinedJids.length > 0 && (
-        <>
-          <h3 className="text-xs font-semibold text-fluux-muted uppercase px-2 mb-2">
-              {t('rooms.joined')} — {joinedJids.length}
-          </h3>
-          <div className="space-y-0.5">
-            {joinedJids.map((jid) => renderRoom(jid, false))}
-          </div>
-        </>
-      )}
-
-      {/* Bookmarked but not joined */}
-      {bookmarkedJids.length > 0 && (
-        <>
-          <h3 className="text-xs font-semibold text-fluux-muted uppercase px-2 mb-2 mt-4">
-            {t('rooms.bookmarked')} — {bookmarkedJids.length}
-          </h3>
-          <div className="space-y-0.5">
-            {bookmarkedJids.map((jid) => renderRoom(jid, false))}
-          </div>
-        </>
-      )}
+      <div className="flex flex-col gap-0.5">
+        {/* One key scope keeps the row and its interactions intact when it moves across headings. */}
+        {[
+          ...pinned.map(({ jid, section }) => renderRoom(jid, section === 'quick')),
+          quick.length > 0 && (
+            <h3 key="quick" className={`text-xs font-semibold text-fluux-muted uppercase px-2 mb-1.5 flex items-center gap-1 ${pinned.length > 0 ? 'mt-2' : ''}`}>
+              <Zap className="size-3 text-amber-500" />
+              {t('rooms.quickChatSection')} — {quick.length}
+            </h3>
+          ),
+          ...quick.map((jid) => renderRoom(jid, true)),
+          joined.length > 0 && (
+            <h3 key="joined" className={`text-xs font-semibold text-fluux-muted uppercase px-2 mb-1.5 ${quick.length > 0 ? 'mt-3.5' : pinned.length > 0 ? 'mt-2' : ''}`}>
+              {t('rooms.joined')} — {joined.length}
+            </h3>
+          ),
+          ...joined.map((jid) => renderRoom(jid, false)),
+          bookmarked.length > 0 && (
+            <h3 key="bookmarked" className="text-xs font-semibold text-fluux-muted uppercase px-2 mb-1.5 mt-3.5">
+              {t('rooms.bookmarked')} — {bookmarked.length}
+            </h3>
+          ),
+          ...bookmarked.map((jid) => renderRoom(jid, false)),
+        ]}
+      </div>
 
       {/* Edit Bookmark Modal */}
       {editingRoom && (
@@ -340,6 +315,7 @@ export const RoomItem = memo(function RoomItem({
   // else would re-evaluate it after midnight.
   useDayChange()
   const menu = useContextMenu()
+  const guardTouchRelease = useIosSidebarTouchRelease()
   const currentLang = i18n.language.split('-')[0]
   const timeFormat = useSettingsStore((s) => s.timeFormat)
   const densityMode = useSettingsStore((s) => s.densityMode)
@@ -349,6 +325,7 @@ export const RoomItem = memo(function RoomItem({
   const room = useRoomStore((s) => s.getRoom(roomJid))
   const draft = useRoomStore((s) => s.drafts.get(roomJid))
   const ignoredForRoom = useIgnoreStore((s) => s.ignoredUsers[roomJid] ?? EMPTY_IGNORED_ARRAY)
+  const pin = usePinAction(roomJid, 'room')
 
   if (!room) return null
 
@@ -383,6 +360,11 @@ export const RoomItem = memo(function RoomItem({
     onActivate(roomJid)
   }
 
+  const finishHold = (event: React.TouchEvent) => {
+    guardTouchRelease(event)
+    menu.handleTouchEnd(event)
+  }
+
   const tooltipContent = roomTooltip(room, t)
 
   return (
@@ -392,18 +374,26 @@ export const RoomItem = memo(function RoomItem({
           {...rest}
           onClick={handleClick}
           onDoubleClick={handleDoubleClick}
+          tabIndex={-1}
           onContextMenu={menu.handleContextMenu}
-          onTouchStart={menu.handleTouchStart}
-          onTouchEnd={menu.handleTouchEnd}
-          onTouchMove={menu.handleTouchEnd}
-          onTouchCancel={menu.handleTouchEnd}
+          onKeyDown={(event) => {
+            const position = getKeyboardMenuPosition(event)
+            if (position) menu.openAt(position, event.currentTarget, true)
+          }}
+          onTouchStart={(event) => {
+            guardTouchRelease(event)
+            menu.handleTouchStart(event)
+          }}
+          onTouchEnd={finishHold}
+          onTouchMove={finishHold}
+          onTouchCancel={finishHold}
           onMouseEnter={onMouseEnter}
           onMouseMove={onMouseMove}
-          className={`w-full relative px-2 sidebar-row touch-menu-row rounded border flex items-center
+          className={`w-full relative px-2 sidebar-row touch-menu-row ${isSelected && isKeyboardNav ? 'keyboard-focus-row' : ''} rounded border flex items-center
                    transition-colors cursor-pointer group
                    ${room.isJoining
                      ? isSelected
-                       ? 'bg-fluux-hover text-fluux-text border-fluux-brand opacity-70'
+                       ? 'bg-fluux-hover text-fluux-text border-transparent opacity-70'
                        : isKeyboardNav
                          ? 'text-fluux-muted border-transparent opacity-70'
                          : 'text-fluux-muted border-transparent hover:bg-fluux-hover hover:text-fluux-text opacity-70'
@@ -411,14 +401,14 @@ export const RoomItem = memo(function RoomItem({
                        ? isActive
                          ? "bg-fluux-sidebar-item-active text-fluux-text border-transparent before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-fluux-sidebar-item-active-accent"
                          : isSelected
-                           ? 'bg-fluux-hover text-fluux-text border-fluux-brand'
+                           ? 'bg-fluux-hover text-fluux-text border-transparent'
                            : isKeyboardNav
                              ? 'text-fluux-muted border-transparent'
                              : 'text-fluux-muted border-transparent hover:bg-fluux-hover hover:text-fluux-text'
                        : isActive
                          ? "bg-fluux-sidebar-item-active text-fluux-text border-transparent opacity-80 before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-fluux-sidebar-item-active-accent"
                          : isSelected
-                           ? 'bg-fluux-hover text-fluux-text border-fluux-brand opacity-80'
+                           ? 'bg-fluux-hover text-fluux-text border-transparent opacity-80'
                            : isKeyboardNav
                              ? 'text-fluux-muted border-transparent opacity-60'
                              : 'text-fluux-muted border-transparent hover:bg-fluux-hover hover:text-fluux-text opacity-60 hover:opacity-100'
@@ -453,66 +443,79 @@ export const RoomItem = memo(function RoomItem({
             </div>
           )}
         </div>
-        <div className="flex-1 min-w-0">
+        <div className="sidebar-row-content flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <p dir="auto" className={`truncate ${room.unreadCount > 0 ? 'font-semibold text-fluux-text' : 'font-medium'}`}>{room.name}</p>
-            <div className="ms-auto flex flex-shrink-0 items-center gap-2">
-              {/* Timestamp */}
-              {lastMessage && (
-                <span className="text-xs text-fluux-muted">
-                  {formatConversationTime(lastMessage.timestamp, t, currentLang, timeFormat)}
-                </span>
-              )}
-              {room.mentionsCount > 0 && (
-                <span role="img" aria-label={t('rooms.mentionsCount', { count: room.mentionsCount })} className="min-w-5 h-5 px-1.5 bg-fluux-badge-strong text-white text-xs font-bold rounded-full flex-shrink-0 flex items-center justify-center">
-                  @{room.mentionsCount}
-                </span>
+            {room.mentionsCount > 0 && (
+              <span role="img" aria-label={t('rooms.mentionsCount', { count: room.mentionsCount })} className="min-w-5 h-5 px-1.5 bg-fluux-badge-strong text-white text-xs font-bold rounded-full flex-shrink-0 flex items-center justify-center">
+                @{room.mentionsCount}
+              </span>
+            )}
+            {pin?.pinned && <SidebarPinMarker />}
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <div className="flex-1 min-w-0">
+              {showTyping ? (
+                <TypingIndicator variant="compact" typingUsers={typingNicks} />
+              ) : (
+                <p dir="auto" className={`truncate text-xs opacity-75 ${draft ? 'italic' : ''}`}>
+                  {draft ? (
+                    <>{t('conversations.draft')}: {draft}</>
+                  ) : room.isJoining ? (
+                    <span className="italic">{t('rooms.joining')}</span>
+                  ) : lastMessage ? (
+                    <span className={lastMessage.isRetracted ? 'italic' : ''}>
+                      {lastMessage.isOutgoing ? `${t('chat.me')}: ` : `${lastMessage.nick}: `}
+                      {formatLocalizedPreview(lastMessage, t)}
+                    </span>
+                  ) : room.joined ? (
+                    room.subject ? (
+                      <span className="text-fluux-muted">{room.subject}</span>
+                    ) : (
+                      <span className="text-fluux-muted italic">{t('rooms.noMessages')}</span>
+                    )
+                  ) : (
+                    <>
+                      {room.nickname && t('rooms.asNickname', { nickname: room.nickname })}
+                      {room.autojoin && ` • ${t('rooms.autoJoin')}`}
+                    </>
+                  )}
+                </p>
               )}
             </div>
+            {lastMessage && (
+              <span className="sidebar-row-time text-xs text-fluux-muted flex-shrink-0 whitespace-nowrap">
+                {formatConversationTime(lastMessage.timestamp, t, currentLang, timeFormat)}
+              </span>
+            )}
           </div>
-          {showTyping ? (
-            <TypingIndicator variant="compact" typingUsers={typingNicks} />
-          ) : (
-            <p dir="auto" className={`truncate text-xs opacity-75 ${draft ? 'italic' : ''}`}>
-              {draft ? (
-                <>{t('conversations.draft')}: {draft}</>
-              ) : room.isJoining ? (
-                <span className="italic">{t('rooms.joining')}</span>
-              ) : lastMessage ? (
-                <span className={lastMessage.isRetracted ? 'italic' : ''}>
-                  {lastMessage.isOutgoing ? `${t('chat.me')}: ` : `${lastMessage.nick}: `}
-                  {formatLocalizedPreview(lastMessage, t)}
-                </span>
-              ) : room.joined ? (
-                room.subject ? (
-                  <span className="text-fluux-muted">{room.subject}</span>
-                ) : (
-                  <span className="text-fluux-muted italic">{t('rooms.noMessages')}</span>
-                )
-              ) : (
-                <>
-                  {room.nickname && t('rooms.asNickname', { nickname: room.nickname })}
-                  {room.autojoin && ` • ${t('rooms.autoJoin')}`}
-                </>
-              )}
-            </p>
-          )}
         </div>
         </div>
       </Tooltip>
 
       {/* Context Menu */}
       {menu.isOpen && (
-        <SidebarMenuPortal menuRef={menu.menuRef} position={menu.position} className="min-w-48">
+        <SidebarMenuPortal menuRef={menu.menuRef} position={menu.position} keyboardAnchor={menu.keyboardAnchor} className="min-w-48">
           {/* Join (only for non-joined rooms) */}
           {!room.joined && (
             <button
               type="button"
               onClick={() => { menu.close(); onJoin(roomJid) }}
-              className="w-full px-3 py-2 flex items-center gap-3 text-start text-fluux-text hover:bg-fluux-brand hover:text-fluux-text-on-accent transition-colors"
+              className="focus-ring-inset w-full px-3 py-2 touch:py-3 flex items-center gap-3 text-start text-fluux-text hover:bg-fluux-brand hover:text-fluux-text-on-accent transition-colors"
             >
               <LogIn className="size-4" />
               <span>{t('rooms.joinRoom')}</span>
+            </button>
+          )}
+
+          {pin && (
+            <button
+              type="button"
+              onClick={() => { menu.close(); pin.toggle() }}
+              className="focus-ring-inset w-full px-3 py-2 touch:py-3 flex items-center gap-3 text-start text-fluux-text hover:bg-fluux-brand hover:text-fluux-text-on-accent transition-colors"
+            >
+              {pin.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+              <span>{pin.label}</span>
             </button>
           )}
 
@@ -521,7 +524,7 @@ export const RoomItem = memo(function RoomItem({
             <button
               type="button"
               onClick={() => { menu.close(); onEditBookmark(roomJid) }}
-              className="w-full px-3 py-2 flex items-center gap-3 text-start text-fluux-text hover:bg-fluux-brand hover:text-fluux-text-on-accent transition-colors"
+              className="focus-ring-inset w-full px-3 py-2 touch:py-3 flex items-center gap-3 text-start text-fluux-text hover:bg-fluux-brand hover:text-fluux-text-on-accent transition-colors"
             >
               <Pencil className="size-4" />
               <span>{t('rooms.editBookmark')}</span>
@@ -533,7 +536,7 @@ export const RoomItem = memo(function RoomItem({
             <button
               type="button"
               onClick={() => { menu.close(); onToggleAutojoin(roomJid) }}
-              className="w-full px-3 py-2 flex items-center gap-3 text-start text-fluux-text hover:bg-fluux-brand hover:text-fluux-text-on-accent transition-colors"
+              className="focus-ring-inset w-full px-3 py-2 touch:py-3 flex items-center gap-3 text-start text-fluux-text hover:bg-fluux-brand hover:text-fluux-text-on-accent transition-colors"
             >
               {room.autojoin ? (
                 <>
@@ -559,7 +562,7 @@ export const RoomItem = memo(function RoomItem({
             <button
               type="button"
               onClick={() => { menu.close(); onLeave(roomJid) }}
-              className="w-full px-3 py-2 flex items-center gap-3 text-start text-fluux-error hover:bg-fluux-red hover:text-white transition-colors"
+              className="focus-ring-inset w-full px-3 py-2 touch:py-3 flex items-center gap-3 text-start text-fluux-error hover:bg-fluux-red hover:text-white transition-colors"
             >
               <LogOut className="size-4" />
               <span>{t('rooms.leaveRoom')}</span>
@@ -571,7 +574,7 @@ export const RoomItem = memo(function RoomItem({
             <button
               type="button"
               onClick={() => { menu.close(); onRemoveBookmark(roomJid) }}
-              className="w-full px-3 py-2 flex items-center gap-3 text-start text-fluux-error hover:bg-fluux-red hover:text-white transition-colors"
+              className="focus-ring-inset w-full px-3 py-2 touch:py-3 flex items-center gap-3 text-start text-fluux-error hover:bg-fluux-red hover:text-white transition-colors"
             >
               <BookmarkX className="size-4" />
               <span>{t('rooms.removeBookmark')}</span>

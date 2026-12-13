@@ -59,41 +59,62 @@ export interface MentionReference {
   uri: string
 }
 
-/**
- * The message an outgoing one replies to (XEP-0461).
- *
- * Distinct from {@link ReplyInfo}, which records a reply that already exists:
- * this is what the SDK needs in order to build one.
- *
- * @category Chat
- */
-export interface ReplyTarget {
-  /** Selected room row's archive ID; overrides ID lookup for groupchat replies only. */
-  stanzaId?: string
-  /** Client ID of the message being replied to, even when `stanzaId` is supplied. */
-  id: string
-  /** Author of that message, when the reply has to address them (MUC). */
-  to?: string
+/** A non-embedded resource reference (XEP-0372). Offsets are optional. */
+export interface DataReference {
+  type: 'data'
+  uri: string
+  begin?: number
+  end?: number
   /**
-   * Text to quote for clients that cannot render a reply. The SDK puts it above
-   * the body and marks the range per XEP-0428, so clients that can render the
-   * reply strip the quote instead of showing it twice.
+   * XEP-0428: the generated quote and link a forward adds for clients that cannot
+   * show it. UTF-16 offsets in the body; a reader hides them only when it can show
+   * the source itself.
    */
-  fallback?: { author: string; body: string; fromEncrypted?: boolean }
+  forwardFallback?: { begin: number; end: number }
 }
 
+/** XEP-0372 references accepted by the messaging API. */
+export type MessageReference = MentionReference | DataReference
+
 /**
- * Everything optional about an outgoing message.
+ * Everything optional about a forward.
  *
  * @category Chat
  */
-export interface SendMessageOptions {
-  /** Reply to an earlier message (XEP-0461). */
-  replyTo?: ReplyTarget
-  /** Mentions to mark in the body (XEP-0372). */
-  references?: MentionReference[]
-  /** File to attach (XEP-0066, XEP-0363). */
+export interface ForwardMessageOptions {
+  /** Written above the quoted source. */
+  comment?: string
+  /** The room message link of the source; a one-to-one message has none. */
+  link?: string
+  /** The source's file, sent again as a file. */
   attachment?: FileAttachment
+}
+
+/** What a forward names about the message it copies. */
+export interface ForwardedCopyInput {
+  /** Address of the claimed original author, for a room message the occupant address. */
+  from: string
+  /** Plain text of the original body. */
+  text: string
+  /** Original timestamp (ms since epoch). */
+  timestamp?: number
+  /**
+   * The source arrived end-to-end encrypted, in a chat or a room. Such a copy may only leave
+   * inside encrypted protection: a send that would go out unencrypted is refused.
+   */
+  fromEncrypted?: boolean
+  /** The source message's type; a copy without one is sent as a room message, as before. */
+  type?: 'chat' | 'groupchat'
+  /** The original's own id (origin id or message id), so a reader can find it in local history. */
+  id?: string
+  /** The original's archive id and the archive that assigned it. */
+  stanzaId?: string
+  stanzaIdBy?: string
+  /**
+   * The quote and link in the sent body that stand for this copy (UTF-16 offsets in that body).
+   * They go out as a XEP-0428 fallback for the copy, so a reader that shows the copy hides them.
+   */
+  fallback?: { begin: number; end: number }
 }
 
 /**
@@ -172,6 +193,8 @@ export interface ConversationMetadata {
    * message arrives (see mergeMAMMessages).
    */
   pendingRemoteDisplayedStanzaId?: string
+  /** A pending marker set aside while a newer marker's legacy alias is checked. */
+  displacedRemoteDisplayedStanzaId?: string
 }
 
 /**
@@ -199,4 +222,4 @@ export interface Conversation extends ConversationEntity, ConversationMetadata {
  *
  * @category Chat
  */
-export type ChatMessageTarget = string | Pick<Message, 'id' | 'stanzaId' | 'originId'>
+export type ChatMessageTarget = string | Pick<Message, 'id' | 'stanzaId' | 'originId' | 'ownArchiveId' | 'ownArchiveBy'>

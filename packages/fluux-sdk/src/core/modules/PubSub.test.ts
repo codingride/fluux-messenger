@@ -229,7 +229,7 @@ describe('PubSub Module', () => {
 
       expect(emitSDKSpy).toHaveBeenCalledWith('room:bookmark', {
         roomJid: 'room@conference.example.com',
-        bookmark: { name: 'My Room', nick: 'mynick', autojoin: true, password: undefined, notifyAll: false },
+        bookmark: { name: 'My Room', nick: 'mynick', bookmarkNick: 'mynick', autojoin: true, password: undefined, notifyLevel: 'mentions', extensions: [] },
       })
     })
 
@@ -255,6 +255,75 @@ describe('PubSub Module', () => {
       ]))
 
       expect(emitSDKSpy).not.toHaveBeenCalledWith('room:bookmark', expect.anything())
+    })
+  })
+
+  describe('saved messages incoming notify', () => {
+    const savedEvent = (from: string, itemsChildren: Array<Record<string, unknown>>) =>
+      createMockElement('message', { from, to: 'user@example.com' }, [
+        {
+          name: 'event',
+          attrs: { xmlns: 'http://jabber.org/protocol/pubsub#event' },
+          children: [{ name: 'items', attrs: { node: 'urn:xmpp:fluux:saved-messages:0' }, children: itemsChildren }],
+        },
+      ])
+    const savedItem = {
+      name: 'item', attrs: { id: 'h1' },
+      children: [{ name: 'saved', attrs: { xmlns: 'urn:xmpp:fluux:saved-messages:0', stamp: '2026-11-19T14:05:00Z' }, children: [
+        { name: 'forwarded', attrs: { xmlns: 'urn:xmpp:forward:0' }, children: [
+          { name: 'message', attrs: { xmlns: 'jabber:client', from: 'team@conference.example/Alice', type: 'groupchat' },
+            children: [{ name: 'body', attrs: {}, text: 'hello' }] },
+        ] },
+      ] }],
+    }
+
+    it('emits saved:synced for a save and a retract from our own node', async () => {
+      await connectClient()
+      mockXmppClientInstance._emit('stanza', savedEvent('user@example.com', [savedItem, { name: 'retract', attrs: { id: 'old' } }]))
+      expect(emitSDKSpy).toHaveBeenCalledWith('saved:synced', {
+        upserts: [expect.objectContaining({ id: 'h1', conversationJid: 'team@conference.example', text: 'hello' })],
+        removedIds: ['old'],
+      })
+    })
+
+    it('ignores another entity publishing to a node of the same name', async () => {
+      await connectClient()
+      mockXmppClientInstance._emit('stanza', savedEvent('attacker@evil.com', [savedItem]))
+      expect(emitSDKSpy).not.toHaveBeenCalledWith('saved:synced', expect.anything())
+    })
+  })
+
+  describe('pinned conversations incoming notify', () => {
+    const pinnedEvent = (from: string) =>
+      createMockElement('message', { from, to: 'user@example.com' }, [
+        {
+          name: 'event',
+          attrs: { xmlns: 'http://jabber.org/protocol/pubsub#event' },
+          children: [{ name: 'items', attrs: { node: 'urn:xmpp:fluux:pinned-conversations:0' }, children: [{
+            name: 'item', attrs: { id: 'current' },
+            children: [{ name: 'pinned', attrs: { xmlns: 'urn:xmpp:fluux:pinned-conversations:0' }, children: [
+              { name: 'pin', attrs: { jid: 'team@conference.example.com', type: 'room' } },
+              { name: 'pin', attrs: { jid: 'alice@example.com', type: 'chat' } },
+            ] }],
+          }] }],
+        },
+      ])
+
+    it('emits pinned:synced with the whole ordered list from our own node', async () => {
+      await connectClient()
+      mockXmppClientInstance._emit('stanza', pinnedEvent('user@example.com'))
+      expect(emitSDKSpy).toHaveBeenCalledWith('pinned:synced', {
+        pins: [
+          { jid: 'team@conference.example.com', kind: 'room' },
+          { jid: 'alice@example.com', kind: 'chat' },
+        ],
+      })
+    })
+
+    it('ignores another entity publishing to a node of the same name', async () => {
+      await connectClient()
+      mockXmppClientInstance._emit('stanza', pinnedEvent('attacker@evil.com'))
+      expect(emitSDKSpy).not.toHaveBeenCalledWith('pinned:synced', expect.anything())
     })
   })
 

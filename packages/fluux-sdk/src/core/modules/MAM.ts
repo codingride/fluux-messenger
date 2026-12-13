@@ -1,4 +1,5 @@
 import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
+import { isStandaloneRoomReadMarker } from './RoomReadMarkers'
 /**
  * Message Archive Management (XEP-0313) module.
  *
@@ -42,6 +43,7 @@ import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
 
 import { parse as parseXml } from 'ltx'
 import { captureStorageScope } from '../../utils/storageScope'
+import { getChatMessageByArchiveId } from '../../utils/messageCache'
 import type { ArchiveSignal } from '../../utils/archiveSignal'
 import { isOwnRoomMessage, roomSelf, type RoomSelf } from '../../utils/roomSelf'
 import { parseModerationSignal, parseModerationTombstone } from '../moderation'
@@ -58,6 +60,7 @@ import {
   isConnectionError,
   MAM_CATCHUP_FORWARD_MAX,
   MAM_CATCHUP_BACKWARD_MAX,
+  MAM_BACKGROUND_CONCURRENCY,
   MAM_CACHE_LOAD_LIMIT,
   MAM_ROOM_FORWARD_MAX_PAGES,
   MAM_ROOM_FORWARD_MAX_PAGES_MANUAL,
@@ -72,12 +75,15 @@ import {
 import { findNewestGap, findOpenGap, type GapList } from '../../stores/shared/mamGap'
 import {
   NS_MAM,
+  MAM_FULLTEXT_FIELD,
+  NS_CHAT_MARKERS,
   NS_RSM,
   NS_DATA_FORMS,
   NS_FORWARD,
   NS_DELAY,
   NS_FASTEN,
   NS_OOB,
+  NS_MUC_USER,
   NS_OCCUPANT_ID,
   NS_POLL,
 } from '../namespaces'
@@ -97,7 +103,7 @@ import type {
   HistoryPagingSearchOptions,
   ArchivingPreferences,
 } from '../types'
-import { parseMessageContent, parseOgpFastening, applyRetraction, applyCorrection, parseStanzaId, parseArchiveStanzaId, parseOriginId, hasRenderableContent, parseReactionsSignal, parseRetractionSignal, parseCorrectionSignal, isMessageSignal } from './messagingUtils'
+import { parseMessageContent, parseForwardedCopy, parseOgpFastening, applyRetraction, applyCorrection, parseStanzaId, parseArchiveStanzaId, parseOriginId, hasRenderableContent, parseReactionsSignal, parseRetractionSignal, parseCorrectionSignal, isMessageSignal } from './messagingUtils'
 import { getDomain } from '../jid'
 import { logInfo, logError as logErr } from '../logger'
 import {
@@ -105,6 +111,7 @@ import {
   deriveConversationContext,
   readStashedAuthoredAt,
   readStashedEncryptedPayload,
+  readStashedContentAvailability,
   readStashedSecurityContext,
   readStashedUnsupportedEncryption,
   recordUnclaimedEME,
@@ -114,6 +121,7 @@ import {
 } from '../e2ee/stanzaDecrypt'
 import type { MessageSecurityContext } from '../types'
 import { reactionUpdate } from '../../utils/reactions'
+import { isRenderableStoredMessage } from '../../utils/messageRenderability'
 import { getCorrectionStanzaIds, correctionContent, resolveCorrectionUpdates, withCorrectionStanzaId, sameCorrection, withCorrectionPredecessor, type StoredMessage, type StoredRoomMessage, type CorrectionRevision } from '../types/message-internal'
 import { parseSearchQuery, tokenize } from '../../utils/searchIndex'
 import {
@@ -124,8 +132,10 @@ import {
   archiveReference,
   roomScope,
   sameLogicalMessage,
+  messageReferences,
   correctionReferences,
   archiveIdentityConflict,
+  chatArchivePair,
   occupantConflict,
   type CorrectionReferences,
   resolveMessageReference,
@@ -134,6 +144,14 @@ import {
   type ResolutionPolicy,
 } from '../../utils/messageIdentity'
 
+
+/** The `start` and `end` fields of a search that asks for a time span. */
+function spanFields({ start, end }: { start?: string; end?: string }): Element[] {
+  return [
+    ...(start ? [xml('field', { var: 'start' }, xml('value', {}, start))] : []),
+    ...(end ? [xml('field', { var: 'end' }, xml('value', {}, end))] : []),
+  ]
+}
 
 /** XEP-0203: the date an archive or carbon envelope stamps on what it wraps. */
 function delayStamp(delayEl?: Element): Date | undefined {
@@ -151,6 +169,7 @@ interface RawArchiveEntry {
   forwarded: Element
   messageEl: Element
   archiveId?: string
+  roomPrivate: boolean
 }
 
 /**
@@ -211,6 +230,13 @@ interface CorrectionOrderGroup {
   identity?: CorrectionReferences['identity']
 }
 
+/** Archive pages (up to 100 entries each; servers may cap lower) one linked-quote walk may read before giving up. */
+const PREVIEW_WALK_MAX_PAGES = 10
+/** Entries per linked-quote walk page. */
+const PREVIEW_WALK_PAGE_SIZE = 100
+/** Linked-quote archive walks allowed in flight at once. */
+const PREVIEW_WALK_MAX_CONCURRENT = 2
+
 /**
  * Message Archive Management (XEP-0313) module.
  *
@@ -249,9 +275,37 @@ interface CorrectionOrderGroup {
  * @category Core
  */
 export class MAM extends BaseModule {
+  captureRoomReplay() {
+    return this.deps.getRoomReadMarkers?.().captureReplayBoundary?.() ?? (() => false)
+  }
+
+  private readonly roomReplayOrigins = new WeakMap<RoomHistoryQueryOptions, () => boolean>()
+
+  // Keep the origin across async wrappers without changing public query options.
+  private async queryRoomArchiveWithReplay(options: RoomHistoryQueryOptions, replayCurrent: () => boolean) {
+    this.roomReplayOrigins.set(options, replayCurrent)
+    try { return await this.queryRoomArchive(options) }
+    finally { this.roomReplayOrigins.delete(options) }
+  }
+
   readonly correctionReceipts = new CorrectionReceipts(this.deps)
   private correctionQueries = new Map<string, CorrectionReconciliation>()
   private observedArchives = new Map<string, () => boolean>()
+  private peerMarkerReplays = new Map<string, { isCurrent: () => boolean; task: Promise<void> }>()
+  private activePeerMarkerReplays = 0
+  private peerMarkerReplayWaiters: Array<() => void> = []
+
+  /**
+   * Record that an archive answered in the current session. Entries from an
+   * ended session are dropped here: each holds that session's `isCurrent`
+   * closure, which keeps its transport and E2EE manager reachable.
+   */
+  private observeArchive(key: string, isCurrent: () => boolean): void {
+    for (const [archive, current] of this.observedArchives) {
+      if (!current()) this.observedArchives.delete(archive)
+    }
+    this.observedArchives.set(key, isCurrent)
+  }
 
   correctionCompletion(conversationId: string, room: boolean, revision?: CorrectionRevision) {
     const session = this.captureQuery()
@@ -349,7 +403,7 @@ export class MAM extends BaseModule {
       const entries: RawArchiveEntry[] = []
       const fields = [xml('field', { var: 'FORM_TYPE', type: 'hidden' }, xml('value', {}, NS_MAM))]
       if (!room) fields.push(xml('field', { var: 'with' }, xml('value', {}, conversationId)))
-      const collector = this.createMessageCollector(queryId, (forwarded, messageEl, archiveId) => entries.push({ forwarded, messageEl, archiveId }))
+      const collector = this.createMessageCollector(queryId, room ? conversationId : undefined, entry => entries.push(entry))
       const xmpp = this.deps.getXmpp()
       const unregister = this.deps.registerMAMCollector?.(queryId, collector) ?? (() => {
         xmpp?.on('stanza', collector)
@@ -362,7 +416,8 @@ export class MAM extends BaseModule {
         const boundaryIndex = end ? entries.findIndex(entry => entry.archiveId === end) : -1
         const boundedEntries = boundaryIndex < 0 ? entries : entries.slice(0, boundaryIndex + 1)
         const modifications: MAMModifications = { retractions: [], corrections: [], fastenings: [], reactions: [] }
-        for (const { forwarded, messageEl, archiveId } of boundedEntries) {
+        for (const { forwarded, messageEl, archiveId, roomPrivate } of boundedEntries) {
+          if (roomPrivate) continue
           if (!isCurrent()) throw new DOMException('Correction target removed', 'AbortError')
           const delay = forwarded.getChild('delay', NS_DELAY)
           const journaled = await this.decryptArchiveEntryIfNeeded(messageEl, conversationId, room ? 'room' : 'chat', delayStamp(delay), archiveId)
@@ -506,12 +561,26 @@ export class MAM extends BaseModule {
    * @returns Query result with messages, completion status, and pagination info
    */
   async queryArchive(options: HistoryQueryOptions): Promise<HistoryResult> {
+    return this.queryConversationArchive(options)
+  }
+
+  private async queryConversationArchive(
+    options: HistoryQueryOptions,
+    readContext?: { anchor: Message; isCurrent: () => boolean },
+  ): Promise<HistoryResult> {
     const session = this.captureQuery()
     const requestId = generateUUID()
-    const { with: withJid, max = 50, before = '', start, end, after, preserveGapMarker, maxAutoPages: maxAutoPagesOpt, walkOriginTs, healGapsOnly } = options
+    const { with: withJid, max = 50, before = '', start, end, after, preserveGapMarker, dateLookup, maxAutoPages: maxAutoPagesOpt, walkOriginTs, healGapsOnly } = options
     const conversationId = getBareJid(withJid)
+    if (dateLookup && !start) throw new Error('Date lookup needs a start')
+    const detached = dateLookup || readContext !== undefined
+    const assertCurrent = () => {
+      session.assertCurrent()
+      if (readContext && !readContext.isCurrent()) throw new DOMException('Read context cancelled', 'AbortError')
+    }
     const mamStart = Date.now()
 
+    // Date navigation takes one oldest-first page; forward catch-up can walk more.
     // Opt-in forward catch-up: paginate OLDEST-first via the `after` cursor to
     // completion (parity with rooms). Only when a caller explicitly passes
     // maxAutoPages alongside `start`/`after`; every other caller keeps the
@@ -519,10 +588,11 @@ export class MAM extends BaseModule {
     // `after` alone (the XEP-0490 pointer-seed catch-up) selects forward mode
     // exactly like `start` does — it is itself an archive-id cursor to page
     // forward from.
-    const isForwardPaginate = !!(start || after) && maxAutoPagesOpt !== undefined && maxAutoPagesOpt > 0
+    const forwardPages = readContext ? MAM_BACKWARD_SIGNAL_RETRY_PAGES : dateLookup ? 1 : maxAutoPagesOpt ?? 0
+    const isForwardPaginate = !!(start || after) && forwardPages > 0
 
     // Track total messages across automatic pagination
-    const allMessages: Message[] = []
+    const allMessages: Message[] = readContext ? [readContext.anchor] : []
     // Accumulate modifications (corrections/reactions/retractions/fastenings)
     // across ALL pages, then resolve them once against the full message set
     // after the loop. A modification in a later page can target a message from
@@ -567,10 +637,10 @@ export class MAM extends BaseModule {
     // from the same resident oldest row — so it keeps walking until displayable
     // messages or the archive start, bounded only by a runaway backstop; every
     // modification it collects on the way resolves in the single pass below.
-    const maxAutoPages = isForwardPaginate ? maxAutoPagesOpt
+    const maxAutoPages = isForwardPaginate ? forwardPages
       : canJumpToFloor ? MAM_BACKWARD_SIGNAL_RETRY_PAGES : MAM_BACKWARD_SCROLL_UP_MAX_PAGES
 
-    this.deps.emitSDK('chat:history-loading', { conversationId, requestId, isLoading: true })
+    if (!detached) this.deps.emitSDK('chat:history-loading', { conversationId, requestId, isLoading: true })
 
     try {
       for (let page = 0; page < maxAutoPages; page++) {
@@ -598,9 +668,7 @@ export class MAM extends BaseModule {
         // Collector runs synchronously as stanzas arrive; it just buffers raw
         // elements. The actual parse/decrypt pass happens after `sendIQ`
         // resolves so we can await the E2EE pipeline per entry.
-        const collectMessage = this.createMessageCollector(queryId, (forwarded, messageEl, archiveId) => {
-          rawEntries.push({ forwarded, messageEl, archiveId })
-        })
+        const collectMessage = this.createMessageCollector(queryId, undefined, entry => rawEntries.push(entry))
 
         // Use the collector registry if available, otherwise fall back to direct listeners
         // (fallback is needed for tests that don't provide the registry)
@@ -620,10 +688,10 @@ export class MAM extends BaseModule {
           let response: Element
           try {
             response = await this.deps.sendIQ(iq)
-            session.assertCurrent()
+            assertCurrent()
           } catch (iqError) {
-            session.assertCurrent()
-            if (page === 0 && after && isItemNotFoundError(iqError)) {
+            assertCurrent()
+            if (!detached && page === 0 && after && isItemNotFoundError(iqError)) {
               // The archive no longer holds the after-anchor (expired/purged):
               // degrade to fetch-latest (spec §5 — degrade gracefully, never error).
               logInfo(`MAM after-cursor purged for ...@${getDomain(conversationId) || '*'} — degrading to fetch-latest`)
@@ -634,19 +702,19 @@ export class MAM extends BaseModule {
               // start timestamp lets the next resume fall back to it and progress.
               this.deps.emitSDK('chat:history-anchor-purged', { conversationId, after })
               const degraded = await this.queryArchive({ with: withJid, max, before: '', preserveGapMarker })
-              session.assertCurrent()
+              assertCurrent()
               // Mark the result so callers (the catch-up orchestrator) can tell
               // this is ALREADY a fetch-latest page and skip issuing another one.
               return { ...degraded, degradedToFetchLatest: true }
             }
-            if (page === 0 && !after && currentBefore && currentBefore === coverageRecord?.bottomId && isItemNotFoundError(iqError)) {
+            if (!detached && page === 0 && !after && currentBefore && currentBefore === coverageRecord?.bottomId && isItemNotFoundError(iqError)) {
               // The coverage-seeded before-anchor was purged from the archive:
               // drop the stale record (this degrade site is the only place that
               // KNOWS the id is gone) and degrade to fetch-latest.
               logInfo(`MAM before-cursor purged for ...@${getDomain(conversationId) || '*'} — degrading to fetch-latest`)
               this.deps.emitSDK('chat:history-coverage-purged', { conversationId, before: currentBefore })
               const degraded = await this.queryArchive({ with: withJid, max, before: '', preserveGapMarker })
-              session.assertCurrent()
+              assertCurrent()
               return { ...degraded, degradedToFetchLatest: true }
             }
             if (jumpedToFloor && preJumpCursor && coverageRecord && currentBefore === coverageRecord.bottomId && isItemNotFoundError(iqError)) {
@@ -663,18 +731,19 @@ export class MAM extends BaseModule {
             throw iqError
           }
           const { complete, page: pageInfo } = this.parseMAMResponse(response)
-          if (response.getChild('fin', NS_MAM)) this.observedArchives.set(JSON.stringify([false, conversationId]), session.isCurrent)
+          if (response.getChild('fin', NS_MAM)) this.observeArchive(JSON.stringify([false, conversationId]), session.isCurrent)
 
           // Drain the buffer: E2EE decrypt first (so modification bodies are
           // plaintext, not fallback hints), then modification detection, then parse.
           const correctionStart = modifications.corrections.length
-          for (const { forwarded, messageEl, archiveId } of rawEntries) {
+          for (const { forwarded, messageEl, archiveId, roomPrivate } of rawEntries) {
+            if (roomPrivate) continue
             const forwardedDelayEl = forwarded.getChild('delay', NS_DELAY)
             const journaled = await this.decryptArchiveEntryIfNeeded(messageEl, conversationId, 'chat', delayStamp(forwardedDelayEl), archiveId)
             if (journaled) {
               processedArchiveSignal = true
             }
-            session.assertCurrent()
+            assertCurrent()
             if (this.collectModification(messageEl, modifications, (from) => getBareJid(from), forwardedDelayEl, getBareJid(this.deps.getCurrentJid() ?? ''), archiveId, journaled)) {
               continue
             }
@@ -696,8 +765,8 @@ export class MAM extends BaseModule {
 
           if (isForwardPaginate) {
             // Forward catch-up: accumulate every page, advance via `after` until complete.
-            if (complete) break
-            if (pageInfo.last) {
+            if (complete || (readContext && collectedMessages.some(row => !row.isOutgoing && isRenderableStoredMessage(row)))) break
+            if (pageInfo.last && (!readContext || pageInfo.last !== currentAfter)) {
               currentAfter = pageInfo.last
             } else {
               break
@@ -753,7 +822,7 @@ export class MAM extends BaseModule {
       // single pass (so cross-page corrections/reactions land), then emit.
       const unresolved = await this.applyModifications(allMessages, modifications, chatMessageAuthor, undefined, undefined,
         (id, actor) => this.deps.stores?.chat.resolveCorrectionReferences?.(conversationId, id, actor))
-      session.assertCurrent()
+      assertCurrent()
 
       // Reported for BOTH directions: coverage never certifies over a walk whose
       // modification cache-writes are fire-and-forget, and that
@@ -763,12 +832,23 @@ export class MAM extends BaseModule {
         modifications.retractions.length + modifications.corrections.length +
         modifications.fastenings.length + modifications.reactions.length > 0
 
-      this.emitUnresolvedChatModifications(conversationId, { ...unresolved, fastenings: [], reactions: [] })
-      unresolved.corrections = []
-      unresolved.retractions = []
+      if (!detached) {
+        this.emitUnresolvedChatModifications(conversationId, { ...unresolved, fastenings: [], reactions: [] })
+        unresolved.corrections = []
+        unresolved.retractions = []
+      }
       const reconciled = await this.deps.stores?.chat.reconcileHistoryMessages?.(allMessages)
-      session.assertCurrent()
+      assertCurrent()
       if (reconciled) allMessages.splice(0, allMessages.length, ...reconciled)
+      if (detached) {
+        // Keep seams around an isolated landing page instead of certifying the surrounding archive.
+        if (allMessages.length > 0 && !await this.deps.stores?.chat.saveDateLookupPage?.(conversationId, allMessages, end === undefined && isComplete)) {
+          throw new Error('Could not save the archive context page')
+        }
+        assertCurrent()
+        this.emitUnresolvedChatModifications(conversationId, unresolved)
+        return { messages: allMessages, complete: isComplete, page: lastPage }
+      }
       this.deps.emitSDK('chat:history-messages', {
         conversationId,
         messages: allMessages,
@@ -802,33 +882,56 @@ export class MAM extends BaseModule {
 
       // Surface unresolved gaps for diagnosis (parity with rooms): a forward
       // catch-up that ends without reaching live means a hole remains.
-      if (isForwardPaginate && !isComplete) {
+      if (isForwardPaginate && end === undefined && !isComplete) {
         this.deps.emitSDK('console:event', {
           message: `Conversation catch-up incomplete for ${conversationId} — gap remains after ${allMessages.length} msg(s)`,
           category: 'sm',
         })
       }
 
-      session.assertCurrent()
+      assertCurrent()
       return { messages: allMessages, complete: isComplete, page: lastPage }
     } catch (error) {
-      session.assertCurrent()
+      assertCurrent()
       const msg = error instanceof Error ? error.message : 'Unknown error'
       if (isConnectionError(error)) {
         logInfo(`MAM skipped: ...@${getDomain(conversationId) || '*'} — ${msg}`)
       } else {
         logErr(`MAM error: ...@${getDomain(conversationId) || '*'} — ${msg}`)
       }
-      this.deps.emitSDK('chat:history-error', { conversationId, requestId, error: msg })
+      if (!detached) this.deps.emitSDK('chat:history-error', { conversationId, requestId, error: msg })
       throw error
     } finally {
-      if (session.isAccountCurrent()) this.deps.emitSDK('chat:history-loading', { conversationId, requestId, isLoading: false })
+      if (!detached && session.isAccountCurrent()) this.deps.emitSDK('chat:history-loading', { conversationId, requestId, isLoading: false })
       // A crash may leave metadata counting a placeholder the signal transaction
       // already removed. Replaying that signal must invalidate the stale count.
       if (processedArchiveSignal && session.isCurrent()) {
         await this.deps.stores?.chat.recomputeUnreadForConversation?.(conversationId)
       }
     }
+  }
+
+  async loadConversationReadContext(conversationId: string, marker: string, activationCurrent: () => boolean): Promise<void> {
+    const session = this.captureQuery()
+    const chat = this.deps.stores?.chat
+    const isCurrent = () => session.isCurrent() && activationCurrent()
+    const found = await this.findArchivedEntry(conversationId, false, marker)
+    if (!isCurrent() || found.kind === 'unknown') return
+    if (found.kind === 'absent') {
+      chat?.discardPurgedRemoteDisplayed?.(conversationId, marker)
+      return
+    }
+    // RSM resolves the ID in the account archive, not in the peer's filtered view.
+    const { entry } = found
+    const own = getBareJid(this.deps.getCurrentJid() ?? '')
+    const from = getBareJid(entry.messageEl.attrs.from ?? '')
+    const to = getBareJid(entry.messageEl.attrs.to ?? '')
+    if (entry.roomPrivate || !((from === own && to === conversationId) || (from === conversationId && to === own))) return
+    await this.decryptArchiveEntryIfNeeded(entry.messageEl, conversationId, 'chat', this.extractForwardedTimestamp(entry.forwarded), entry.archiveId)
+    if (!isCurrent()) return
+    const anchor = this.parseArchiveMessage(entry.forwarded, conversationId, entry.archiveId)
+    if (anchor?.ownArchiveId !== marker || anchor.ownArchiveBy !== own) return
+    await this.queryConversationArchive({ with: conversationId, after: marker, max: MAM_CATCHUP_BACKWARD_MAX }, { anchor, isCurrent })
   }
 
   /**
@@ -841,9 +944,12 @@ export class MAM extends BaseModule {
    * @returns Query result with messages, completion status, and pagination info
    */
   async queryRoomArchive(options: RoomHistoryQueryOptions): Promise<RoomHistoryResult> {
+    const replayCurrent = this.roomReplayOrigins.get(options) ?? this.captureRoomReplay()
     const session = this.captureQuery()
     const requestId = generateUUID()
-    const { roomJid, max = 50, before, after, start, preserveGapMarker, maxAutoPages: maxAutoPagesOpt, walkOriginTs, healGapsOnly } = options
+    const { roomJid, max = 50, before, after, start, end, dateLookup, maxAutoPages: maxAutoPagesOpt, walkOriginTs, healGapsOnly } = options
+    const preserveGapMarker = end === undefined ? options.preserveGapMarker : true
+    if (dateLookup && !start) throw new Error('Date lookup needs a start')
     const roomMamStart = Date.now()
     // `after` alone (the XEP-0490 pointer-seed catch-up) selects forward mode
     // exactly like `start` does — it is itself an archive-id cursor to page
@@ -860,9 +966,10 @@ export class MAM extends BaseModule {
     // going until displayable messages or the archive start (see
     // MAM_BACKWARD_SCROLL_UP_MAX_PAGES). The loop stops as soon as a page
     // yields displayable messages.
-    const maxAutoPages = isForward ? (maxAutoPagesOpt ?? MAM_ROOM_FORWARD_MAX_PAGES)
+    const maxAutoPages = dateLookup ? 1 : isForward ? (maxAutoPagesOpt ?? MAM_ROOM_FORWARD_MAX_PAGES)
       : !before ? MAM_BACKWARD_SIGNAL_RETRY_PAGES : MAM_BACKWARD_SCROLL_UP_MAX_PAGES
     const allMessages: RoomMessage[] = []
+    let rawResultCount = 0
     let isComplete = false
     let lastPage: PageInfo = {}
     // pageInfo.last of the FIRST backward page — the newest archive entry seen by
@@ -875,7 +982,7 @@ export class MAM extends BaseModule {
       : undefined
     // Only a fetch-latest walk may jump DOWN to the floor; a mid-archive
     // scroll-up cursor sits below the record and must never jump UP to it.
-    const canJumpToFloor = !before
+    const canJumpToFloor = !before && end === undefined
     let jumpedToFloor = false
     // The cursor the walk would have used had it not jumped — the recovery
     // resume point when the jumped-to floor turns out purged.
@@ -900,7 +1007,8 @@ export class MAM extends BaseModule {
     const room = this.deps.stores?.room.getRoom(roomJid)
     const me = roomSelf(room)
 
-    this.deps.emitSDK('room:history-loading', { roomJid, requestId, isLoading: true })
+    if (!dateLookup) this.deps.emitSDK('room:history-loading', { roomJid, requestId, isLoading: true })
+    const emptyArchiveMembership = this.deps.stores?.room.getRoomMAMQueryState(roomJid).emptyArchiveMembership
 
     try {
       for (let page = 0; page < maxAutoPages; page++) {
@@ -911,9 +1019,11 @@ export class MAM extends BaseModule {
           xml('field', { var: 'FORM_TYPE', type: 'hidden' }, xml('value', {}, NS_MAM)),
         ]
 
-        // Add time filter if specified
         if (start) {
           formFields.push(xml('field', { var: 'start' }, xml('value', {}, start)))
+        }
+        if (end) {
+          formFields.push(xml('field', { var: 'end' }, xml('value', {}, end)))
         }
 
         // Send IQ to room JID (not user's archive)
@@ -928,9 +1038,7 @@ export class MAM extends BaseModule {
         const rawEntries: RawArchiveEntry[] = []
 
         // Collector only buffers; decrypt + parse happen in the async drain below.
-        const collectMessage = this.createMessageCollector(queryId, (forwarded, messageEl, archiveId) => {
-          rawEntries.push({ forwarded, messageEl, archiveId })
-        })
+        const collectMessage = this.createMessageCollector(queryId, roomJid, entry => rawEntries.push(entry))
 
         // Use the collector registry if available, otherwise fall back to direct listeners
         let unregister: () => void
@@ -952,26 +1060,26 @@ export class MAM extends BaseModule {
             session.assertCurrent()
           } catch (iqError) {
             session.assertCurrent()
-            if (page === 0 && after && isItemNotFoundError(iqError)) {
+            if (!dateLookup && page === 0 && after && isItemNotFoundError(iqError)) {
               // The archive no longer holds the after-anchor (expired/purged):
               // degrade to fetch-latest (spec §5 — degrade gracefully, never error).
               logInfo(`Room MAM after-cursor purged for ${roomJid} — degrading to fetch-latest`)
               // Strip the purged id from the persisted gap anchor — see the
               // 1:1 twin in queryArchive for the full rationale.
               this.deps.emitSDK('room:history-anchor-purged', { roomJid, after })
-              const degraded = await this.queryRoomArchive({ roomJid, max, before: '', preserveGapMarker })
+              const degraded = await this.queryRoomArchiveWithReplay({ roomJid, max, before: '', preserveGapMarker }, replayCurrent)
               session.assertCurrent()
               // Mark the result so callers (the catch-up orchestrator) can tell
               // this is ALREADY a fetch-latest page and skip issuing another one.
               return { ...degraded, degradedToFetchLatest: true }
             }
-            if (page === 0 && !after && currentBefore && currentBefore === coverageRecord?.bottomId && isItemNotFoundError(iqError)) {
+            if (!dateLookup && page === 0 && !after && currentBefore && currentBefore === coverageRecord?.bottomId && isItemNotFoundError(iqError)) {
               // The coverage-seeded before-anchor was purged from the archive:
               // drop the stale record and degrade to fetch-latest (see the 1:1
               // twin in queryArchive).
               logInfo(`Room MAM before-cursor purged for ${roomJid} — degrading to fetch-latest`)
               this.deps.emitSDK('room:history-coverage-purged', { roomJid, before: currentBefore })
-              const degraded = await this.queryRoomArchive({ roomJid, max, before: '', preserveGapMarker })
+              const degraded = await this.queryRoomArchiveWithReplay({ roomJid, max, before: '', preserveGapMarker }, replayCurrent)
               session.assertCurrent()
               return { ...degraded, degradedToFetchLatest: true }
             }
@@ -987,11 +1095,16 @@ export class MAM extends BaseModule {
             throw iqError
           }
           const { complete, page: pageInfo } = this.parseMAMResponse(response)
-          if (response.getChild('fin', NS_MAM)) this.observedArchives.set(JSON.stringify([true, roomJid]), session.isCurrent)
+          if (response.getChild('fin', NS_MAM)) this.observeArchive(JSON.stringify([true, roomJid]), session.isCurrent)
 
+          rawResultCount += rawEntries.length
+          // Peer markers and targets share this page, but markers are not rows.
           // Drain buffer: E2EE decrypt first, then modification detection, then parse.
           const correctionStart = modifications.corrections.length
           for (const { forwarded, messageEl, archiveId } of rawEntries) {
+            if (isStandaloneRoomReadMarker(messageEl)) {
+              continue
+            }
             const forwardedDelayEl = forwarded.getChild('delay', NS_DELAY)
             await this.decryptArchiveEntryIfNeeded(messageEl, roomJid, 'room', delayStamp(forwardedDelayEl))
             session.assertCurrent()
@@ -1001,6 +1114,11 @@ export class MAM extends BaseModule {
             const msg = this.parseRoomArchiveMessage(forwarded, roomJid, me, archiveId)
             if (msg) collectedMessages.push(msg)
           }
+
+          // Resolve only after all targets in the page have been parsed.
+          await this.resolvePeerMarkers(roomJid, rawEntries, [...allMessages, ...collectedMessages],
+            replayCurrent, isForward ? { after: currentAfter } : { before: currentBefore })
+          session.assertCurrent()
 
           if (!isForward) modifications.corrections.unshift(...modifications.corrections.splice(correctionStart))
 
@@ -1021,14 +1139,22 @@ export class MAM extends BaseModule {
             session.assertCurrent()
 
             // Emit modifications targeting messages already in the store (from prior queries/cache)
-            this.emitUnresolvedRoomModifications(roomJid, unresolved)
+            if (!dateLookup) this.emitUnresolvedRoomModifications(roomJid, unresolved)
 
             const reconciled = await this.deps.stores?.room.reconcileHistoryMessages?.(collectedMessages)
             session.assertCurrent()
             if (reconciled) collectedMessages.splice(0, collectedMessages.length, ...reconciled)
             allMessages.push(...collectedMessages)
 
-            // Emit each page's messages immediately so the store can update incrementally
+            if (dateLookup) {
+              if (collectedMessages.length > 0 && !await this.deps.stores?.room.saveDateLookupPage?.(roomJid, collectedMessages, end === undefined && complete)) {
+                throw new Error('Could not save the date lookup page')
+              }
+              session.assertCurrent()
+              this.emitUnresolvedRoomModifications(roomJid, unresolved)
+              return { messages: collectedMessages, complete, page: pageInfo }
+            }
+            // Ordinary catch-up updates the room incrementally.
             this.deps.emitSDK('room:history-messages', {
               roomJid,
               messages: collectedMessages,
@@ -1042,8 +1168,7 @@ export class MAM extends BaseModule {
               initialAfter: after,
               walkOldestId: walkExtentBottomId(allMessages),
               walkCarriedModifications: forwardWalkCarriedModifications,
-              walkOriginTs,
-              healGapsOnly,
+              ...(end === undefined ? { walkOriginTs, healGapsOnly } : {}),
             })
           } else {
             allMessages.push(...collectedMessages)
@@ -1133,7 +1258,10 @@ export class MAM extends BaseModule {
           complete: isComplete,
           direction: 'backward',
           preserveGapMarker,
-          isFetchLatest: !before,
+          isFetchLatest: !before && end === undefined,
+          emptyRoomArchive: max > 0 && !before && end === undefined && !preserveGapMarker &&
+            isComplete && rawResultCount === 0 && !!emptyArchiveMembership &&
+            this.deps.stores?.room.getRoomMAMQueryState(roomJid).emptyArchiveMembership === emptyArchiveMembership,
           initialBefore: before ?? '',
           fetchLatestTopId,
           sawCoverageTop,
@@ -1156,7 +1284,7 @@ export class MAM extends BaseModule {
       // Surface unresolved gaps for diagnosis: a forward catch-up that ends without
       // reaching live (complete=false) means a hole remains. Visible in the in-app
       // console so we can measure gap prevalence before investing in range tracking.
-      if (isForward && !isComplete) {
+      if (isForward && end === undefined && !isComplete) {
         this.deps.emitSDK('console:event', {
           message: `Room catch-up incomplete for ${roomJid} — gap remains after ${allMessages.length} msg(s)`,
           category: 'sm',
@@ -1173,10 +1301,10 @@ export class MAM extends BaseModule {
       } else {
         logErr(`Room MAM error: ${roomJid} — ${msg}`)
       }
-      this.deps.emitSDK('room:history-error', { roomJid, requestId, error: msg })
+      if (!dateLookup) this.deps.emitSDK('room:history-error', { roomJid, requestId, error: msg })
       throw error
     } finally {
-      if (session.isAccountCurrent()) this.deps.emitSDK('room:history-loading', { roomJid, requestId, isLoading: false })
+      if (!dateLookup && session.isAccountCurrent()) this.deps.emitSDK('room:history-loading', { roomJid, requestId, isLoading: false })
     }
   }
 
@@ -1187,8 +1315,8 @@ export class MAM extends BaseModule {
   /**
    * Search the message archive using server-side fulltext search.
    *
-   * Requires server support for the `fulltext` form field in MAM queries
-   * (supported by ejabberd and some other servers). Use
+   * Requires server support for XEP-0431 (the `{urn:xmpp:fulltext:0}fulltext`
+   * MAM form field, offered by ejabberd with a MySQL backend). Use
    * `connectionStore.mamFulltextSearch` to check availability.
    *
    * @param options - Search options
@@ -1201,7 +1329,8 @@ export class MAM extends BaseModule {
 
     const formFields: Element[] = [
       xml('field', { var: 'FORM_TYPE', type: 'hidden' }, xml('value', {}, NS_MAM)),
-      xml('field', { var: 'fulltext' }, xml('value', {}, query)),
+      ...(query ? [xml('field', { var: MAM_FULLTEXT_FIELD }, xml('value', {}, query))] : []),
+      ...spanFields(options),
     ]
 
     if (withJid) {
@@ -1215,9 +1344,7 @@ export class MAM extends BaseModule {
     const modifications: MAMModifications = { retractions: [], corrections: [], fastenings: [], reactions: [] }
     const rawEntries: RawArchiveEntry[] = []
 
-    const collectMessage = this.createMessageCollector(queryId, (forwarded, messageEl, archiveId) => {
-      rawEntries.push({ forwarded, messageEl, archiveId })
-    })
+    const collectMessage = this.createMessageCollector(queryId, undefined, entry => rawEntries.push(entry))
 
     let unregister: () => void
     if (this.deps.registerMAMCollector) {
@@ -1236,7 +1363,8 @@ export class MAM extends BaseModule {
 
       const currentJid = this.deps.getCurrentJid()
       const ownBareJid = currentJid ? getBareJid(currentJid) : ''
-      for (const { forwarded, messageEl, archiveId } of rawEntries) {
+      for (const { forwarded, messageEl, archiveId, roomPrivate } of rawEntries) {
+        if (roomPrivate) continue
         const forwardedDelayEl = forwarded.getChild('delay', NS_DELAY)
         // Derive conversationId from the message's from/to
         const from = getBareJid(messageEl.attrs.from || '')
@@ -1277,6 +1405,7 @@ export class MAM extends BaseModule {
    * @returns Room messages matching the query, with pagination info
    */
   async searchRoomArchive(options: RoomHistorySearchOptions): Promise<RoomHistoryResult> {
+    const replayCurrent = this.captureRoomReplay()
     const session = this.captureQuery()
     const { query, roomJid, max = 20, before } = options
     const queryId = `mam_rsearch_${generateUUID()}`
@@ -1286,7 +1415,8 @@ export class MAM extends BaseModule {
 
     const formFields: Element[] = [
       xml('field', { var: 'FORM_TYPE', type: 'hidden' }, xml('value', {}, NS_MAM)),
-      xml('field', { var: 'fulltext' }, xml('value', {}, query)),
+      ...(query ? [xml('field', { var: MAM_FULLTEXT_FIELD }, xml('value', {}, query))] : []),
+      ...spanFields(options),
     ]
 
     const iq = this.buildMAMQuery(queryId, formFields, max, before ?? '', roomJid)
@@ -1296,9 +1426,7 @@ export class MAM extends BaseModule {
     const rawEntries: RawArchiveEntry[] = []
 
     // Collector only buffers; decrypt + parse happen in the async drain below.
-    const collectMessage = this.createMessageCollector(queryId, (forwarded, messageEl, archiveId) => {
-      rawEntries.push({ forwarded, messageEl, archiveId })
-    })
+    const collectMessage = this.createMessageCollector(queryId, roomJid, entry => rawEntries.push(entry))
 
     let unregister: () => void
     if (this.deps.registerMAMCollector) {
@@ -1326,6 +1454,8 @@ export class MAM extends BaseModule {
         if (msg) collectedMessages.push(msg)
       }
 
+      await this.resolvePeerMarkers(roomJid, rawEntries, collectedMessages, replayCurrent)
+      session.assertCurrent()
       const originalBodies = collectedMessages.map(message => message.body)
       const unresolved = await this.applyModifications(collectedMessages, modifications, roomMessageAuthor, undefined, undefined,
         (id, actor) => this.deps.stores?.room.resolveCorrectionReferences?.(roomJid, id, actor))
@@ -1363,16 +1493,17 @@ export class MAM extends BaseModule {
     signal?: AbortSignal
   ): Promise<HistoryResult> {
     const session = this.captureQuery()
-    const { query, with: withJid, end, maxPages = 20, maxResults = 50 } = options
+    const { query, with: withJid, start, end, maxPages = 20, maxResults = 50, filter } = options
     const parsed = parseSearchQuery(query)
     const phraseTokens = parsed.phrases.flatMap((p) => tokenize(p))
     const allTokens = [...new Set([...parsed.terms, ...phraseTokens])]
-    if (allTokens.length === 0 && parsed.phrases.length === 0) {
+    const wordless = allTokens.length === 0 && parsed.phrases.length === 0
+    if (wordless && !filter) {
       return { messages: [], complete: true, page: {} }
     }
 
     const matches: Message[] = []
-    let beforeCursor: string | undefined
+    let beforeCursor: string | undefined = options.before
     let isComplete = false
     let lastPage: PageInfo = {}
 
@@ -1382,30 +1513,46 @@ export class MAM extends BaseModule {
       if (signal?.aborted) break
       if (matches.length >= maxResults) break
 
-      const result = await this.queryArchive({
+      const result = await this.searchArchive({
+        query: '',
         with: withJid,
         max: 100,
         before: beforeCursor ?? '',
-        ...(page === 0 && end ? { end } : {}),
+        // Every page repeats the span: RSM pages through one fixed result set.
+        ...(start ? { start } : {}),
+        ...(end ? { end } : {}),
       })
 
       session.assertCurrent()
+      if (signal?.aborted) break
       isComplete = result.complete
       lastPage = result.page
 
-      // Match messages client-side
-      for (const msg of result.messages) {
-        if (matches.length >= maxResults) break
-        if (!msg.isRetracted && msg.body && this.matchesQuery(msg.body, allTokens, parsed.phrases)) {
+      // Backward MAM pages arrive oldest first; consume newest first so a partial page can resume before its last read row.
+      const newestFirst = [...result.messages].reverse()
+      let partial = false
+      for (const [index, msg] of newestFirst.entries()) {
+        if (!msg.isRetracted && (msg.body || wordless) && (wordless || this.matchesQuery(msg.body ?? '', allTokens, parsed.phrases)) &&
+          (!filter || filter(msg))) {
           matches.push(msg)
         }
+        if (matches.length >= maxResults && index < newestFirst.length - 1) {
+          lastPage = { ...result.page, first: msg.ownArchiveId ?? msg.stanzaId, firstIndex: undefined }
+          isComplete = false
+          partial = true
+          break
+        }
       }
+      if (partial) break
 
-      if (isComplete || !result.page.first) break
+      if (isComplete || !result.page.first || result.page.first === beforeCursor) {
+        isComplete = true
+        break
+      }
       beforeCursor = result.page.first
-
-      // Small delay between pages to avoid overwhelming the server
-      await new Promise(resolve => setTimeout(resolve, 100))
+      if (page + 1 < maxPages && matches.length < maxResults && !signal?.aborted) {
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
       session.assertCurrent()
     }
 
@@ -1417,7 +1564,7 @@ export class MAM extends BaseModule {
   private filterReconciledSearchMessages<T extends Message | RoomMessage>(originalBodies: Array<string | undefined>, reconciled: T[], query: string): T[] {
     const parsed = parseSearchQuery(query)
     const tokens = [...new Set([...parsed.terms, ...parsed.phrases.flatMap(phrase => tokenize(phrase))])]
-    return reconciled.filter((message, index) => !message.isRetracted && (message.body === originalBodies[index] ||
+    return reconciled.filter((message, index) => !message.isRetracted && (query.trim().length === 0 || message.body === originalBodies[index] ||
       this.matchesQuery(message.body ?? '', tokens, parsed.phrases)))
   }
 
@@ -1449,7 +1596,8 @@ export class MAM extends BaseModule {
     isRoom: boolean,
     targetTimestamp: string,
     contextSize: number = 50
-  ): Promise<{ messages: (Message | RoomMessage)[] }> {
+  ): Promise<{ messages: (Message | RoomMessage)[]; complete: boolean }> {
+    const replayCurrent = isRoom ? this.captureRoomReplay() : () => false
     const session = this.captureQuery()
     // Fetch messages before and after the target timestamp
     const oneHourBefore = new Date(new Date(targetTimestamp).getTime() - 3600000).toISOString()
@@ -1458,7 +1606,7 @@ export class MAM extends BaseModule {
     // contiguity outside the [oneHourBefore, ...] window, so it must not
     // clear (or plant) a recorded gap — `preserveGapMarker` leaves it alone.
     if (isRoom) {
-      const result = await this.queryRoomArchive({
+      const result = await this.queryRoomArchiveWithReplay({
         roomJid: conversationId,
         max: contextSize * 2,
         start: oneHourBefore,
@@ -1469,9 +1617,9 @@ export class MAM extends BaseModule {
         // results too. Without this, queryRoomArchive's forward branch would
         // silently inherit its MAM_ROOM_FORWARD_MAX_PAGES (50-page) default.
         maxAutoPages: 1,
-      })
+      }, replayCurrent)
       session.assertCurrent()
-      return { messages: result.messages }
+      return { messages: result.messages, complete: result.complete }
     } else {
       const result = await this.queryArchive({
         with: conversationId,
@@ -1481,7 +1629,7 @@ export class MAM extends BaseModule {
         preserveGapMarker: true,
       })
       session.assertCurrent()
-      return { messages: result.messages }
+      return { messages: result.messages, complete: result.complete }
     }
   }
 
@@ -1504,6 +1652,7 @@ export class MAM extends BaseModule {
     targetTimestamp: string,
     oldestCachedTimestamp?: string
   ): Promise<void> {
+    const replayCurrent = isRoom ? this.captureRoomReplay() : () => false
     const session = this.captureQuery()
     const targetTime = new Date(targetTimestamp).getTime()
     const maxPages = 30 // Safety cap
@@ -1517,14 +1666,13 @@ export class MAM extends BaseModule {
         : undefined
 
       if (isRoom) {
-        // RoomHistoryQueryOptions has no `end` filter (unlike the 1:1 branch below) —
-        // rooms rely on RSM pagination + the oldestInPage/targetTime check below
-        // to stop at the target instead. `endFilter` is intentionally unused here.
-        const result = await this.queryRoomArchive({
+        // This room backfill uses its RSM cursor and stops at the target below.
+        // Unlike a detached date lookup, it does not bound the request with `end`.
+        const result = await this.queryRoomArchiveWithReplay({
           roomJid: conversationId,
           max: 100,
           before: roomBefore,
-        })
+        }, replayCurrent)
         session.assertCurrent()
         // Check if we've reached the target
         const oldestInPage = result.messages.length > 0
@@ -1847,7 +1995,8 @@ export class MAM extends BaseModule {
    * @param sessionStartTime - Epoch ms of the current session; forward cursor
    *   excludes messages received this session (see `selectCatchUpQuery`).
    */
-  async catchUpRoom(roomJid: string, sessionStartTime?: number): Promise<void> {
+  async catchUpRoom(roomJid: string, sessionStartTime?: number, replayCurrent = this.captureRoomReplay()): Promise<void> {
+    const session = this.captureQuery()
     const endUpdate = this.deps.stores?.connection?.beginUpdate?.([`room:${roomJid}`, 'rooms'])
     try {
       if (this.deps.stores?.connection.getStatus() !== 'online') return
@@ -1861,7 +2010,8 @@ export class MAM extends BaseModule {
       // just the persisted preview timestamp) so the cursor lands on the newest
       // PRE-session message and the forward query fills the whole offline gap.
       const messages = (await this.deps.stores?.room.loadMessagesFromCache(roomJid, { limit: MAM_CACHE_LOAD_LIMIT, peek: true })) || []
-      await this.catchUpRoomHistory(roomJid, messages, { sessionStartTime, stitchReadPointer: true })
+      session.assertCurrent()
+      await this.catchUpRoomHistory(roomJid, messages, { sessionStartTime, stitchReadPointer: true }, replayCurrent)
     } finally {
       endUpdate?.()
     }
@@ -1871,8 +2021,10 @@ export class MAM extends BaseModule {
   async catchUpRoomHistory(
     roomJid: string,
     messages: Array<{ timestamp?: Date; stanzaId?: string }>,
-    options: { sessionStartTime?: number; stitchReadPointer?: boolean } = {},
+    options: { sessionStartTime?: number; stitchReadPointer?: boolean; replayCurrent?: () => boolean } = {},
+    replayCurrent = options.replayCurrent ?? this.captureRoomReplay(),
   ): Promise<void> {
+    if (messages.length) void this.restorePeerMarkers(roomJid, replayCurrent).catch(() => {})
     const endUpdate = this.deps.stores?.connection?.beginUpdate?.([`room:${roomJid}`, 'rooms'])
     await this.runCatchUpHistory(messages, options, {
       label: roomJid,
@@ -1896,7 +2048,7 @@ export class MAM extends BaseModule {
           peek: true,
           oldest: true,
         })) ?? []) as Array<{ timestamp?: Date; stanzaId?: string }>,
-      query: (opts) => this.queryRoomArchive({ roomJid, ...opts }),
+      query: (opts) => this.queryRoomArchiveWithReplay({ roomJid, ...opts }, replayCurrent),
     }).finally(() => endUpdate?.())
   }
 
@@ -2195,6 +2347,8 @@ export class MAM extends BaseModule {
    * @param options.concurrency - Max concurrent MAM queries (default: 2)
    */
   async forceCatchUpAllRooms(options: { days?: number; concurrency?: number } = {}): Promise<void> {
+    const replayCurrent = this.captureRoomReplay()
+    const session = this.captureQuery()
     const { days = 45, concurrency = 2 } = options
     const joinedRooms = this.deps.stores?.room.joinedRooms() || []
     const mamRooms = joinedRooms.filter((r) => r.supportsMAM && !r.isQuickChat)
@@ -2213,16 +2367,16 @@ export class MAM extends BaseModule {
       mamRooms,
       async (room) => {
         try {
-          if (this.deps.stores?.connection.getStatus() !== 'online') return
+          if (!session.isCurrent() || this.deps.stores?.connection.getStatus() !== 'online') return
 
-          await this.queryRoomArchive({
+          await this.queryRoomArchiveWithReplay({
             roomJid: room.jid,
             start,
             max: MAM_CATCHUP_FORWARD_MAX,
             maxAutoPages: MAM_ROOM_FORWARD_MAX_PAGES_MANUAL,
             walkOriginTs: startTs,
             healGapsOnly: true,
-          })
+          }, replayCurrent)
         } catch (_error) {
           // Silently ignore — individual failures shouldn't affect others
         }
@@ -2263,9 +2417,7 @@ export class MAM extends BaseModule {
       // path (the local echo carries no stashed encryptedPayload), so the
       // preview stayed stuck on the fallback until the conversation was opened.
       const rawEntries: RawArchiveEntry[] = []
-      const collectMessage = this.createMessageCollector(queryId, (forwarded, messageEl, archiveId) => {
-        rawEntries.push({ forwarded, messageEl, archiveId })
-      })
+      const collectMessage = this.createMessageCollector(queryId, undefined, entry => rawEntries.push(entry))
 
       // Use the collector registry if available, otherwise fall back to direct listeners
       let unregister: () => void
@@ -2282,7 +2434,8 @@ export class MAM extends BaseModule {
         session.assertCurrent()
 
         let latestMessage: Message | null = null
-        for (const { forwarded, messageEl, archiveId } of rawEntries) {
+        for (const { forwarded, messageEl, archiveId, roomPrivate } of rawEntries) {
+          if (roomPrivate) continue
           const forwardedTimestamp = this.extractForwardedTimestamp(forwarded)
           await this.decryptArchiveEntryIfNeeded(messageEl, conversationId, 'chat', forwardedTimestamp, archiveId)
           session.assertCurrent()
@@ -2318,6 +2471,7 @@ export class MAM extends BaseModule {
    * @param options.concurrency - Maximum parallel requests (default: 3)
    */
   async refreshRoomPreviews(options: { concurrency?: number } = {}): Promise<void> {
+    const replayCurrent = this.captureRoomReplay()
     const session = this.captureQuery()
     const { concurrency = 3 } = options
     // Get all joined rooms (skip QuickChat rooms)
@@ -2340,7 +2494,7 @@ export class MAM extends BaseModule {
       const mamRoomJids = mamRooms.map((r) => r.jid)
       await executeWithConcurrency(
         mamRoomJids,
-        (roomJid) => session.isCurrent() ? this.fetchPreviewForRoom(roomJid) : Promise.resolve(),
+        (roomJid) => session.isCurrent() ? this.fetchPreviewForRoom(roomJid, replayCurrent) : Promise.resolve(),
         concurrency
       )
 
@@ -2366,15 +2520,19 @@ export class MAM extends BaseModule {
    *
    * @param roomJid - The bare JID of the room
    */
-  async fetchPreviewForRoom(roomJid: string): Promise<void> {
+  async fetchPreviewForRoom(roomJid: string, replayCurrent?: () => boolean): Promise<void> {
     const session = this.captureQuery()
+    const watermarkCurrent = replayCurrent ?? this.captureRoomReplay()
     const endUpdate = this.deps.stores?.connection?.beginUpdate?.(['rooms'])
     try {
       // Cache-first: try loading preview from IndexedDB before making a network query.
       // The delayed background room catch-up will correct the preview later if stale.
       const cached = await this.deps.stores?.room.loadPreviewFromCache(roomJid)
       session.assertCurrent()
-      if (cached) return
+      if (cached) {
+        void this.restorePeerMarkers(roomJid, watermarkCurrent).catch(() => {})
+        return
+      }
 
       const queryId = `preview_${generateUUID()}`
 
@@ -2391,9 +2549,7 @@ export class MAM extends BaseModule {
       const room = this.deps.stores?.room.getRoom(roomJid)
       const me = roomSelf(room)
       const rawEntries: RawArchiveEntry[] = []
-      const collectMessage = this.createMessageCollector(queryId, (forwarded, messageEl, archiveId) => {
-        rawEntries.push({ forwarded, messageEl, archiveId })
-      })
+      const collectMessage = this.createMessageCollector(queryId, roomJid, entry => rawEntries.push(entry))
 
       // Use the collector registry if available, otherwise fall back to direct listeners
       let unregister: () => void
@@ -2409,7 +2565,7 @@ export class MAM extends BaseModule {
         const response = await this.deps.sendIQ(iq)
         session.assertCurrent()
         if (!response) return
-        const messages = await this.resolveRoomArchiveEntries(rawEntries, roomJid, me)
+        const messages = await this.resolveRoomArchiveEntries(rawEntries, roomJid, me, watermarkCurrent)
         session.assertCurrent()
         const latestMessage = messages.at(-1)
         if (latestMessage) this.deps.stores?.room.updateLastMessagePreview(roomJid, latestMessage)
@@ -2480,7 +2636,9 @@ export class MAM extends BaseModule {
    */
   private createMessageCollector(
     queryId: string,
-    onMessage: (forwarded: Element, messageEl: Element, archiveId?: string) => void
+    /** The room JID when a room archive was queried; undefined for the account's own archive. */
+    archiveJid: string | undefined,
+    onMessage: (entry: RawArchiveEntry) => void
   ): (stanza: Element) => void {
     const session = this.captureQuery()
     return (stanza: Element) => {
@@ -2490,6 +2648,9 @@ export class MAM extends BaseModule {
 
       const result = stanza.getChild('result', NS_MAM)
       if (!result || result.attrs.queryid !== queryId) return
+      // XEP-0313: results come from the archive that was queried. A matching query id is
+      // not enough, since any contact can name one; only the archive's own address counts.
+      if (!this.isFromQueriedArchive(stanza.attrs.from, archiveJid)) return
 
       const forwarded = result.getChild('forwarded', NS_FORWARD)
       if (!forwarded) return
@@ -2497,10 +2658,37 @@ export class MAM extends BaseModule {
       const messageEl = forwarded.getChild('message')
       if (!messageEl) return
 
-      // The <result id="..."> is the MAM archive ID — stable and unique per message
-      this.correctionReceipts.observe(messageEl, true, result.attrs.id)
-      onMessage(forwarded, messageEl, result.attrs.id)
+      // Keep private rows as archive positions, not as chat content or signals.
+      // An exact lookup can need a private row as another row's predecessor.
+      const roomPrivate = archiveJid === undefined && this.isArchivedRoomPrivateMessage(messageEl)
+      const archiveId = result.attrs.id
+      if (!roomPrivate) this.correctionReceipts.observe(messageEl, true, archiveId)
+      onMessage({ forwarded, messageEl, archiveId, roomPrivate })
     }
+  }
+
+  private isArchivedRoomPrivateMessage(message: Element): boolean {
+    const { from, to, type } = message.attrs
+    if (!from || (type || 'chat') !== 'chat') return false
+    const ownBare = getBareJid(this.deps.getCurrentJid() ?? '').toLowerCase()
+    const peer = getBareJid(from).toLowerCase() === ownBare ? to : from
+    if (!peer || !getResource(peer)) return false
+    // A room need not still be joined when history is read. Some servers or
+    // older clients omit the MUC marker; recognize a known room's occupant too.
+    return !!message.getChild('x', NS_MUC_USER) || this.isKnownRoomAddress(getBareJid(peer))
+  }
+
+  /**
+   * Whether a MAM result's sender is the archive that was queried. A stanza with no `from` comes from
+   * the account's own server (a contact's stanza always carries its address), so it is accepted.
+   */
+  private isFromQueriedArchive(from: string | undefined, archiveJid: string | undefined): boolean {
+    if (!from) return true
+    // JIDs compare case-insensitively: the server's session address is lowercase even when the
+    // login was typed with capitals. A sender with no resource equals its bare JID.
+    const own = this.deps.getCurrentJid()
+    const expected = archiveJid ?? (own ? getBareJid(own) : undefined)
+    return !!expected && from.toLowerCase() === expected.toLowerCase()
   }
 
   /**
@@ -3112,6 +3300,7 @@ export class MAM extends BaseModule {
       trust: stash.trust,
       ...(stash.notes && { notes: stash.notes }),
       ...(stash.fingerprint && { fingerprint: stash.fingerprint }),
+      ...(stash.authenticatedDevice && { authenticatedDevice: stash.authenticatedDevice }),
     }
   }
 
@@ -3144,7 +3333,7 @@ export class MAM extends BaseModule {
 
     // Accept messages with body OR OOB attachment OR encrypted content
     // (file-only messages have no body; encrypted-but-bodiless render a placeholder)
-    if (!body && !messageEl.getChild('x', NS_OOB) && !hasEncryptedContent) return null
+    if (!body && !messageEl.getChild('x', NS_OOB) && !hasEncryptedContent && !parseForwardedCopy(messageEl)) return null
 
     const bareFrom = getBareJid(from)
     const ownBareJid = getBareJid(this.deps.getCurrentJid() ?? '')
@@ -3167,11 +3356,12 @@ export class MAM extends BaseModule {
       processedBody: parsed.processedBody,
       attachment: parsed.attachment,
       hasEncryptedContent,
+      hasForwarded: !!parsed.forwarded,
     })) {
       return null
     }
 
-    // Use stanza-id from message element, or fall back to MAM archive ID (they're equivalent)
+    // Preserve the generic alias; the MAM result can carry a different account archive ID.
     const stanzaId = parsed.stanzaId || archiveId
 
     // For message ID: prefer message id attr, then generate stable ID from content
@@ -3189,6 +3379,8 @@ export class MAM extends BaseModule {
       conversationId,
       from: bareFrom,
       body: parsed.processedBody,
+      ...(parsed.references && { references: parsed.references }),
+      ...(parsed.forwarded && { forwarded: parsed.forwarded }),
       timestamp: parsed.timestamp,
       isOutgoing,
       isDelayed: true,
@@ -3196,6 +3388,7 @@ export class MAM extends BaseModule {
       ...(parsed.replyTo && { replyTo: parsed.replyTo }),
       ...(parsed.attachment && { attachment: parsed.attachment }),
       ...(securityContext && { securityContext }),
+      contentAvailability: readStashedContentAvailability(messageEl),
       ...(encryptedPayload && { encryptedPayload }),
       ...(unsupportedEncryption && { unsupportedEncryption }),
     }
@@ -3203,7 +3396,65 @@ export class MAM extends BaseModule {
     return message
   }
 
-  private async resolveRoomArchiveEntries(entries: RawArchiveEntry[], roomJid: string, me: RoomSelf): Promise<RoomMessage[]> {
+  private async runPeerMarkerReplay(operation: () => Promise<void>): Promise<void> {
+    if (this.activePeerMarkerReplays < MAM_BACKGROUND_CONCURRENCY) this.activePeerMarkerReplays++
+    else await new Promise<void>(resolve => { this.peerMarkerReplayWaiters.push(resolve) })
+    try { await operation() }
+    finally {
+      const next = this.peerMarkerReplayWaiters.shift()
+      // Transfer the reserved slot directly, so new arrivals cannot jump ahead.
+      if (next) next()
+      else this.activePeerMarkerReplays--
+    }
+  }
+
+  /** Cached edges can lie after every peer marker. Recover one latest page,
+   * independent of forward catch-up, without timeline or coverage writes. */
+  private async restorePeerMarkers(roomJid: string, replayCurrent?: () => boolean): Promise<void> {
+    const session = this.captureQuery()
+    const watermarkCurrent = replayCurrent ?? this.captureRoomReplay()
+    for (const [room, replay] of this.peerMarkerReplays) {
+      if (!replay.isCurrent()) this.peerMarkerReplays.delete(room)
+    }
+    const markers = this.deps.getRoomReadMarkers?.()
+    if (!markers?.mayQualify(roomJid)) return
+    const held = this.peerMarkerReplays.get(roomJid)
+    if (held) return held.task
+    let queried = false
+    const task: Promise<void> = this.runPeerMarkerReplay(async () => {
+      session.assertCurrent()
+      const eligible = await markers.ensureEligible(roomJid)
+      session.assertCurrent()
+      if (!eligible) return
+      queried = true
+      const page = await this.queryOneArchivedEntry(roomJid, true, { before: '' }, MAM_CATCHUP_BACKWARD_MAX)
+      session.assertCurrent()
+      if (page.kind !== 'page') return
+      // Only resident/cache targets have passed through their normal content
+      // owners. Raw page rows have not been decrypted and are not candidates.
+      await this.resolvePeerMarkers(roomJid, page.entries, [], watermarkCurrent, { before: '' })
+    }).finally(() => {
+      // A queued room can stop qualifying; do not consume its page before a query.
+      if (!queried && this.peerMarkerReplays.get(roomJid)?.task === task) this.peerMarkerReplays.delete(roomJid)
+    })
+    this.peerMarkerReplays.set(roomJid, { isCurrent: session.isCurrent, task })
+    await task
+  }
+
+  private async resolvePeerMarkers(roomJid: string, entries: readonly RawArchiveEntry[], messages: readonly RoomMessage[],
+    watermarkCurrent: () => boolean, cursor?: { before?: string; after?: string }): Promise<void> {
+    const markers = this.deps.getRoomReadMarkers?.()
+    if (!markers) return
+    const session = this.captureQuery()
+    markers.recordArchiveOrder(roomJid, entries.map(entry => entry.archiveId).filter((id): id is string => !!id), cursor, watermarkCurrent)
+    for (const { messageEl } of entries) {
+      if (!messageEl.getChild('displayed', NS_CHAT_MARKERS) || messageEl.getChild('body')) continue
+      await markers.receive(roomJid, messageEl, messages, true, watermarkCurrent)
+      session.assertCurrent()
+    }
+  }
+
+  private async resolveRoomArchiveEntries(entries: RawArchiveEntry[], roomJid: string, me: RoomSelf, watermarkCurrent: () => boolean): Promise<RoomMessage[]> {
     const session = this.captureQuery()
     const messages: RoomMessage[] = []
     const modifications: MAMModifications = { retractions: [], corrections: [], fastenings: [], reactions: [] }
@@ -3213,6 +3464,8 @@ export class MAM extends BaseModule {
         if (message) messages.push(message)
       }
     }
+    await this.resolvePeerMarkers(roomJid, entries, messages, watermarkCurrent)
+    session.assertCurrent()
     const unresolved = await this.applyModifications(messages, modifications, roomMessageAuthor)
     session.assertCurrent()
     this.emitUnresolvedRoomModifications(roomJid, unresolved)
@@ -3321,6 +3574,7 @@ export class MAM extends BaseModule {
       from,
       nick,
       body: parsed.processedBody,
+      ...(parsed.references && { references: parsed.references }),
       timestamp: parsed.timestamp,
       receivedAt: new Date(),
       isOutgoing,
@@ -3330,6 +3584,7 @@ export class MAM extends BaseModule {
       ...(parsed.attachment && { attachment: parsed.attachment }),
       occupantId: occupantId || undefined,
       ...(roomSecurityContext && { securityContext: roomSecurityContext }),
+      contentAvailability: readStashedContentAvailability(messageEl),
       ...(roomEncryptedPayload && { encryptedPayload: roomEncryptedPayload }),
       ...(roomUnsupportedEncryption && { unsupportedEncryption: roomUnsupportedEncryption }),
     }
@@ -3384,6 +3639,7 @@ export class MAM extends BaseModule {
 
     const timestamp = this.extractForwardedTimestamp(entry.forwarded)
     if (!timestamp) return { kind: 'unknown' }
+    if (entry.roomPrivate) return { kind: 'found', timestamp }
     await this.decryptArchiveEntryIfNeeded(entry.messageEl, entityId, isRoom ? 'room' : 'chat', timestamp, entry.archiveId)
     if (!session.isCurrent()) return { kind: 'unknown' }
     const row = isRoom
@@ -3401,13 +3657,15 @@ export class MAM extends BaseModule {
     entityId: string,
     isRoom: boolean,
     archiveId: string,
+    signal?: AbortSignal,
   ): Promise<{ kind: 'found'; entry: RawArchiveEntry; page: RawArchiveEntry[] } | { kind: 'absent' } | { kind: 'unknown' }> {
-    let result = await this.queryOneArchivedEntry(entityId, isRoom, { before: archiveId })
+    signal?.throwIfAborted()
+    let result = await this.queryOneArchivedEntry(entityId, isRoom, { before: archiveId }, 1, signal)
     if (result.kind !== 'page') return result
     // A server must not return the cursor itself for `before`, but when one does, it is the answer.
     if (!result.entries.some((e) => e.archiveId === archiveId)) {
       const predecessor = result.entries.at(-1)?.archiveId
-      result = await this.queryOneArchivedEntry(entityId, isRoom, predecessor ? { after: predecessor } : {})
+      result = await this.queryOneArchivedEntry(entityId, isRoom, predecessor ? { after: predecessor } : {}, 1, signal)
       // The predecessor itself vanished between the two queries: that says nothing about the target.
       if (result.kind !== 'page') return { kind: 'unknown' }
     }
@@ -3417,7 +3675,9 @@ export class MAM extends BaseModule {
 
   /**
    * One bounded RSM page of an archive (one entry by default): entries before
-   * `before`, after `after`, or from the oldest when neither is given. A cursor the
+   * `before`, after `after`, or from the oldest when neither is given, optionally
+   * only from `start` (an ISO time) on; `count` is the server's RSM count when it
+   * sent one (for a start filter, the size of that tail). A cursor the
    * server rejects as item-not-found reads `absent`; any other failure, or an
    * answer without `<fin/>`, reads `unknown`.
    */
@@ -3426,17 +3686,23 @@ export class MAM extends BaseModule {
     isRoom: boolean,
     cursor: { before?: string; after?: string },
     max = 1,
-  ): Promise<{ kind: 'page'; entries: RawArchiveEntry[] } | { kind: 'absent' } | { kind: 'unknown' }> {
+    signal?: AbortSignal,
+    start?: string,
+  ): Promise<{ kind: 'page'; entries: RawArchiveEntry[]; complete: boolean; count?: number } | { kind: 'absent' } | { kind: 'unknown' }> {
+    signal?.throwIfAborted()
     const session = this.captureQuery()
     const queryId = `mam_${generateUUID()}`
     // No `with` filter: the account archive is ordered as a whole, so the
     // predecessor proof holds without narrowing it to one conversation.
-    const iq = this.buildMAMQuery(queryId, [], max, cursor.before, isRoom ? entityId : undefined, cursor.after)
+    // A start time narrows the archive to entries from then on; the server's count then sizes that tail.
+    const startFields = start ? [
+      xml('field', { var: 'FORM_TYPE', type: 'hidden' }, xml('value', {}, NS_MAM)),
+      xml('field', { var: 'start' }, xml('value', {}, start)),
+    ] : []
+    const iq = this.buildMAMQuery(queryId, startFields, max, cursor.before, isRoom ? entityId : undefined, cursor.after)
 
     const entries: RawArchiveEntry[] = []
-    const collectMessage = this.createMessageCollector(queryId, (forwarded, messageEl, id) => {
-      entries.push({ forwarded, messageEl, archiveId: id })
-    })
+    const collectMessage = this.createMessageCollector(queryId, isRoom ? entityId : undefined, entry => entries.push(entry))
     let unregister: () => void
     if (this.deps.registerMAMCollector) {
       unregister = this.deps.registerMAMCollector(queryId, collectMessage)
@@ -3448,8 +3714,11 @@ export class MAM extends BaseModule {
 
     let response: Element | undefined
     try {
+      signal?.throwIfAborted()
       response = await this.deps.sendIQ(iq)
+      signal?.throwIfAborted()
     } catch (error) {
+      signal?.throwIfAborted()
       return isItemNotFoundError(error) && (cursor.before ?? cursor.after) !== undefined
         ? { kind: 'absent' }
         : { kind: 'unknown' }
@@ -3457,7 +3726,185 @@ export class MAM extends BaseModule {
       unregister()
     }
     if (!session.isCurrent() || !response?.getChild('fin', NS_MAM)) return { kind: 'unknown' }
-    return { kind: 'page', entries }
+    const parsed = this.parseMAMResponse(response)
+    return { kind: 'page', entries, complete: parsed.complete, count: parsed.page?.count }
+  }
+
+  /** Resolve an update's archive tier before considering detached sender-id aliases. */
+  async resolveRoomMessagePreviewTarget(message: RoomMessage, reference: string, signal?: AbortSignal): Promise<
+    { kind: 'found'; message: RoomMessage } | { kind: 'absent' | 'unknown' }
+  > {
+    const session = this.captureQuery()
+    signal?.throwIfAborted()
+    const roomJid = message.roomJid
+    const current = () => { signal?.throwIfAborted(); session.assertCurrent(); return !!this.deps.stores?.room.getRoom(roomJid)?.joined }
+    if (!current()) return { kind: 'unknown' }
+    if (reference === message.stanzaId) return { kind: 'found', message }
+    // This only excludes unrelated updates; a matching alias still needs the
+    // canonical archive/cache lookup below before it can change the quote.
+    if (!resolveMessageReference([message], reference, 'archive-first')) return { kind: 'absent' }
+    const archived = await this.deps.stores?.room.getMessageByArchiveId?.(roomJid, reference)
+    if (!current()) return { kind: 'unknown' }
+    if (archived) return { kind: 'found', message: archived }
+    const found = await this.findArchivedEntry(roomJid, true, reference, signal)
+    if (!current()) return { kind: 'unknown' }
+    if (found.kind === 'unknown') return found
+    if (found.kind === 'found') {
+      const entry = found.entry
+      await this.decryptArchiveEntryIfNeeded(entry.messageEl, roomJid, 'room', this.extractForwardedTimestamp(entry.forwarded), entry.archiveId)
+      if (!current()) return { kind: 'unknown' }
+      const target = this.parseRoomArchiveMessage(entry.forwarded, roomJid, roomSelf(this.deps.stores?.room.getRoom(roomJid)), entry.archiveId)
+      if (target) return { kind: 'found', message: target }
+      if (!parseCorrectionSignal(entry.messageEl)) return { kind: 'unknown' }
+    }
+    if (!this.deps.stores?.room.getMessageByReference) return { kind: 'unknown' }
+    const target = await this.deps.stores.room.getMessageByReference(roomJid, reference, [message], message.from)
+    if (!current()) return { kind: 'unknown' }
+    // A correction signal proves an archive-tier alias exists; do not demote
+    // that evidence to a coincidentally equal sender id on the detached quote.
+    if (found.kind === 'found' && (!target || !getCorrectionStanzaIds(target)?.includes(reference))) return { kind: 'unknown' }
+    return target ? { kind: 'found', message: target } : { kind: 'absent' }
+  }
+
+  private previewWalkActive = 0
+  private readonly previewWalkWaiters: Array<() => void> = []
+
+  /** Bound concurrent archive walks so many links in one room cannot flood the server. */
+  private async acquirePreviewWalkSlot(signal?: AbortSignal): Promise<() => void> {
+    while (this.previewWalkActive >= PREVIEW_WALK_MAX_CONCURRENT) {
+      // An abort event does not replay, so never enqueue (or requeue after losing a woken slot) when already aborted.
+      signal?.throwIfAborted()
+      await new Promise<void>((resolve, reject) => {
+        const wake = () => { signal?.removeEventListener('abort', onAbort); resolve() }
+        const onAbort = () => {
+          const at = this.previewWalkWaiters.indexOf(wake)
+          if (at >= 0) this.previewWalkWaiters.splice(at, 1)
+          reject(signal!.reason)
+        }
+        signal?.addEventListener('abort', onAbort, { once: true })
+        this.previewWalkWaiters.push(wake)
+      })
+    }
+    if (signal?.aborted) {
+      // Woken for a slot it will not use: pass the wake on so later waiters are not stranded.
+      this.previewWalkWaiters.shift()?.()
+      signal.throwIfAborted()
+    }
+    this.previewWalkActive++
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      this.previewWalkActive--
+      this.previewWalkWaiters.shift()?.()
+    }
+  }
+
+  /** Read a linked quote without publishing arrivals, moving windows or claiming coverage. */
+  async readRoomMessagePreview(roomJid: string, stanzaId: string, signal?: AbortSignal): Promise<
+    { kind: 'found'; message: RoomMessage } | { kind: 'absent' | 'unknown' }
+  > {
+    signal?.throwIfAborted()
+    const session = this.captureQuery()
+    const joined = () => !!this.deps.stores?.room.getRoom(roomJid)?.joined
+    if (!joined()) return { kind: 'unknown' }
+    const pending = this.deps.stores?.room.waitForMessageArrivals?.(roomJid)
+    if (pending && !await pending) return { kind: 'unknown' }
+    signal?.throwIfAborted()
+    session.assertCurrent()
+    if (!joined()) return { kind: 'unknown' }
+    let message = this.deps.stores?.room.getMessage(roomJid, stanzaId)
+    if (message?.stanzaId !== stanzaId || message.isPrivate) message = undefined
+    message ??= await this.deps.stores?.room.getMessageByArchiveId?.(roomJid, stanzaId) ?? undefined
+    signal?.throwIfAborted()
+    session.assertCurrent()
+    if (!joined()) return { kind: 'unknown' }
+    if (!message) {
+      const found = await this.findArchivedEntry(roomJid, true, stanzaId, signal)
+      signal?.throwIfAborted()
+      session.assertCurrent()
+      if (!joined()) return { kind: 'unknown' }
+      if (found.kind !== 'found') return found
+      const { forwarded, messageEl, archiveId } = found.entry
+      await this.decryptArchiveEntryIfNeeded(messageEl, roomJid, 'room', this.extractForwardedTimestamp(forwarded), archiveId)
+      signal?.throwIfAborted()
+      session.assertCurrent()
+      message = this.parseRoomArchiveMessage(forwarded, roomJid, roomSelf(this.deps.stores?.room.getRoom(roomJid)), archiveId) ?? undefined
+      if (message && !message.isRetracted) {
+        const messages = [message]
+        const releaseSlot = await this.acquirePreviewWalkSlot(signal)
+        try {
+          // A queued read may resume after the session was replaced or membership lost.
+          session.assertCurrent()
+          if (!joined()) return { kind: 'unknown' }
+          // Edits and retractions may be separate entries arbitrarily far after
+          // the original. Walk to archive completion without publishing a page.
+          const order = new Map<string, Set<CorrectionOrderGroup>>()
+          let after = stanzaId
+          let pages = 0
+          // The archive's own time for the original (never the sender's claimed time, which may lie
+          // ahead of it and hide edits archived in between); no usable time means no start filter.
+          const archivedAt = this.extractForwardedTimestamp(forwarded)
+          const archivedFrom = archivedAt && !Number.isNaN(archivedAt.getTime()) ? archivedAt.toISOString() : undefined
+          while (joined()) {
+            // Unverified edits or retractions may lie past the cap, so the quote is not shown as current.
+            if (pages++ >= PREVIEW_WALK_MAX_PAGES) return { kind: 'unknown' }
+            signal?.throwIfAborted()
+            // The first page also asks for entries from the original's time on: servers report
+            // that tail's size as the RSM count, which can settle the cap before any more pages.
+            const page = await this.queryOneArchivedEntry(roomJid, true, { after }, PREVIEW_WALK_PAGE_SIZE, signal,
+              pages === 1 ? archivedFrom : undefined)
+            signal?.throwIfAborted()
+            session.assertCurrent()
+            if (!joined() || page.kind !== 'page') return { kind: 'unknown' }
+            const modifications: MAMModifications = { retractions: [], corrections: [], fastenings: [], reactions: [] }
+            for (const entry of page.entries) {
+              signal?.throwIfAborted()
+              const delay = entry.forwarded.getChild('delay', NS_DELAY)
+              await this.decryptArchiveEntryIfNeeded(entry.messageEl, roomJid, 'room', delayStamp(delay), entry.archiveId)
+              signal?.throwIfAborted()
+              session.assertCurrent()
+              if (!this.collectModification(entry.messageEl, modifications, from => from, delay, roomJid, entry.archiveId)) {
+                const row = this.parseRoomArchiveMessage(entry.forwarded, roomJid, roomSelf(this.deps.stores?.room.getRoom(roomJid)), entry.archiveId)
+                // Keep only competing identities, not the entire room history.
+                if (row && !messages.some(candidate => candidate.stanzaId === row.stanzaId) && messageReferences(message, 'archive-first')
+                  .some(reference => resolveMessageReference([row], reference, 'archive-first'))) messages.push(row)
+              }
+            }
+            // A sender id on the quote must not shadow another entry's archive id.
+            for (const reference of new Set([...modifications.corrections, ...modifications.retractions,
+              ...modifications.fastenings, ...modifications.reactions].map(change => change.targetId))) {
+              if (!resolveMessageReference([message], reference, 'archive-first')) continue
+              const canonical = await this.resolveRoomMessagePreviewTarget(message, reference, signal)
+              if (canonical.kind === 'unknown') return canonical
+              if (canonical.kind === 'found' && !messages.some(row => row.stanzaId === canonical.message.stanzaId)) messages.push(canonical.message)
+            }
+            await this.applyModifications(messages, modifications, roomMessageAuthor, undefined, order)
+            signal?.throwIfAborted()
+            session.assertCurrent()
+            if (messages[0].isRetracted || page.complete || !page.entries.length) break
+            // The count includes the original itself. The cap reads this many entries per page at
+            // most, but a server may cap pages lower; a tail past what the cap can read is unverifiable.
+            if (pages === 1 && archivedFrom && page.count !== undefined
+              && page.count - 1 > PREVIEW_WALK_MAX_PAGES * Math.min(PREVIEW_WALK_PAGE_SIZE, page.entries.length)) return { kind: 'unknown' }
+            const next = page.entries.at(-1)!.archiveId
+            if (!next || next === after) return { kind: 'unknown' }
+            after = next
+          }
+        } finally {
+          releaseSlot()
+        }
+        message = messages[0]
+      }
+    }
+    if (message) {
+      const reconciled = await this.deps.stores?.room.reconcileHistoryMessages?.([message])
+      signal?.throwIfAborted()
+      session.assertCurrent()
+      message = reconciled?.[0] ?? message
+    }
+    if (!joined()) return { kind: 'unknown' }
+    return !message || message.isRetracted || message.isPrivate ? { kind: 'absent' } : { kind: 'found', message }
   }
 
   /**
@@ -3469,6 +3916,7 @@ export class MAM extends BaseModule {
   async locateRoomMessage(roomJid: string, stanzaId: string): Promise<
     { kind: 'found'; message: RoomMessage; source: 'resident' | 'cache' | 'archive' } | { kind: 'absent' | 'unknown' }
   > {
+    const replayCurrent = this.captureRoomReplay()
     const session = this.captureQuery()
     if (!this.deps.stores?.room.getRoom(roomJid)?.joined) return { kind: 'unknown' }
     const pending = this.deps.stores.room.waitForMessageArrivals?.(roomJid)
@@ -3501,6 +3949,8 @@ export class MAM extends BaseModule {
       const message = this.parseRoomArchiveMessage(forwarded, roomJid, me, archiveId)
       if (message) messages.push(message)
     }
+    await this.resolvePeerMarkers(roomJid, entries, messages, replayCurrent)
+    session.assertCurrent()
     await this.applyModifications(messages, modifications, roomMessageAuthor, from => getResource(from) || from)
     session.assertCurrent()
     const reconciled = await this.deps.stores.room.reconcileHistoryMessages?.(messages) ?? messages
@@ -3511,6 +3961,99 @@ export class MAM extends BaseModule {
     if (!await this.deps.stores.room.saveMessageLinkContext?.(roomJid, reconciled)) return { kind: 'unknown' }
     session.assertCurrent()
     return { kind: 'found', message: target, source: 'archive' }
+  }
+
+  /**
+   * Locate a one-to-one message for a saved entry: the resident window, then the
+   * cache, then the account archive by exact archive id. An entry without an
+   * archive id falls back to the time-window lookup search uses. Fetched context
+   * lands in the cache, so the caller can open the conversation at the message.
+   *
+   * `absent` is only said when the archive answered and does not hold the
+   * message; a failed query is `unknown`.
+   */
+  async locateChatMessage(conversationId: string, ref: { id?: string; stanzaId?: string; stanzaIdBy?: string; originId?: string; sentAt?: number; from?: string }): Promise<
+    { kind: 'found'; message: Message; source: 'resident' | 'cache' | 'archive' } | { kind: 'absent' | 'unknown' }
+  > {
+    const session = this.captureQuery()
+    const chat = this.deps.stores?.chat
+    if (!chat) return { kind: 'unknown' }
+    const account = getBareJid(this.deps.getCurrentJid() ?? '')
+    const by = ref.stanzaIdBy && getBareJid(ref.stanzaIdBy)
+    if (ref.stanzaId && by && by !== account) return { kind: 'unknown' }
+    const matches = (message: Message) => {
+      if (ref.from && getBareJid(message.from) !== getBareJid(ref.from)) return false
+      if (ref.stanzaId && by) {
+        const archive = chatArchivePair(message)
+        return archive ? archive.id === ref.stanzaId && archive.by === by : message.stanzaId === ref.stanzaId
+      }
+      // A known archive identity outranks a shared client or origin ID even for an older Saved entry.
+      const archiveIds = (message.ownArchiveId ? [message.ownArchiveId] : [message.stanzaId]).filter(Boolean)
+      if (ref.stanzaId && archiveIds.length > 0 && !archiveIds.includes(ref.stanzaId)) return false
+      if (ref.originId && message.originId && message.originId !== ref.originId) return false
+      return (!!ref.stanzaId && archiveIds.includes(ref.stanzaId))
+        || (!!ref.originId && message.originId === ref.originId)
+        || (!!ref.id && message.id === ref.id)
+    }
+    const settle = (message: Message, source: 'resident' | 'cache') =>
+      message.isRetracted ? { kind: 'absent' as const } : { kind: 'found' as const, message, source }
+    const lookupExactCache = async () => {
+      if (!ref.stanzaId || !by) return undefined
+      const row = await getChatMessageByArchiveId(conversationId, ref.stanzaId)
+      session.assertCurrent()
+      return row && chatArchivePair(row) && matches(row) ? row : undefined
+    }
+    if (ref.stanzaId && by) {
+      const resident = chat.getMessage(conversationId, { id: ref.id ?? '', stanzaId: undefined, originId: undefined, ownArchiveId: ref.stanzaId, ownArchiveBy: by })
+      if (resident && matches(resident) && chatArchivePair(resident)) return settle(resident, 'resident')
+      const cached = await lookupExactCache()
+      if (cached) return settle(cached, 'cache')
+    }
+    const targets = [ref.stanzaId, ref.originId, ref.id].filter((target): target is string => !!target)
+    for (const target of targets) {
+      const resident = chat.getMessage(conversationId, target)
+      if (resident && matches(resident)) return settle(resident, 'resident')
+    }
+    for (const target of targets) {
+      if (!chat.resolveReactionTarget) break
+      const cached = await chat.resolveReactionTarget(conversationId, target)
+      session.assertCurrent()
+      if (cached && matches(cached)) return settle(cached, 'cache')
+    }
+
+    if (ref.stanzaId) {
+      const found = await this.lookUpArchivedMessage(conversationId, false, ref.stanzaId)
+      session.assertCurrent()
+      if (found.kind !== 'found') return found
+      const { messages } = await this.fetchContext(conversationId, false, new Date(found.timestamp).toISOString())
+      session.assertCurrent()
+      // The context query stores what it fetched; prefer that reconciled copy
+      // over the raw archive row, which nothing retains for the jump that follows.
+      const stored = await lookupExactCache() ?? (chat.resolveReactionTarget
+        ? await chat.resolveReactionTarget(conversationId, ref.stanzaId) : undefined)
+      session.assertCurrent()
+      let message = (stored && matches(stored) ? stored : undefined) ?? (messages as Message[]).find((m) => matches(m))
+      if (!message) {
+        // The bounded context page missed the target: store the exact entry so the jump can load it.
+        const row = found.row as Message | undefined
+        if (!row) return { kind: 'unknown' }
+        const [reconciled] = (await chat.reconcileHistoryMessages?.([row])) ?? [row]
+        session.assertCurrent()
+        message = reconciled ?? row
+        this.deps.emitSDK('chat:history-messages', {
+          conversationId, messages: [message], page: { first: message.stanzaId, last: message.stanzaId, count: 1 },
+          complete: false, direction: 'backward', preserveGapMarker: true,
+        })
+      }
+      return message.isRetracted ? { kind: 'absent' } : { kind: 'found', message, source: 'archive' }
+    }
+    if (ref.sentAt === undefined) return { kind: 'unknown' }
+    const { messages, complete } = await this.fetchContext(conversationId, false, new Date(ref.sentAt).toISOString())
+    session.assertCurrent()
+    const message = (messages as Message[]).find((m) => matches(m))
+    // A bounded slice that did not reach the end of its window proves nothing about absence.
+    if (!message) return { kind: complete ? 'absent' : 'unknown' }
+    return message.isRetracted ? { kind: 'absent' } : { kind: 'found', message, source: 'archive' }
   }
 
   /**
@@ -3525,6 +4068,7 @@ export class MAM extends BaseModule {
    * @returns The message if found, or null
    */
   async fetchRoomMessageById(roomJid: string, messageId: string): Promise<RoomMessage | null> {
+    const replayCurrent = this.captureRoomReplay()
     const session = this.captureQuery()
     const pending = this.deps.stores?.room.waitForMessageArrivals?.(roomJid)
     if (pending && !await pending) return null
@@ -3545,7 +4089,7 @@ export class MAM extends BaseModule {
         await this.decryptArchiveEntryIfNeeded(messageEl, roomJid, 'room', this.extractForwardedTimestamp(forwarded))
         if (!session.isCurrent()) return null
       }
-      const messages = await this.resolveRoomArchiveEntries(rawEntries, roomJid, me)
+      const messages = await this.resolveRoomArchiveEntries(rawEntries, roomJid, me, replayCurrent)
       if (!session.isCurrent()) return null
       result = messages.at(-1) ?? null
     } catch (error) {

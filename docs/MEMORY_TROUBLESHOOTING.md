@@ -22,6 +22,8 @@ Store caps already in place:
 
 So a genuine leak is almost always in the UI layer (detached DOM, listeners, blob URLs, render loops) rather than store state.
 
+On Linux and Windows desktop builds the log file already records these readings over time, in `[Resources]` lines: see [Slow-moment lines](TROUBLESHOOTING.md#slow-moment-lines). They show whether memory was short, not why the app was slow.
+
 ## Why the Process Stays Running After "Close"
 
 See the [README's close and quit guidance](../README.md#closing-the-window-doesnt-quit-the-app-is-that-normal) for the behavior on each platform and how to fully quit before measuring memory.
@@ -126,14 +128,14 @@ WKWebView has no "Memory" tab like Chrome. Use Safari Web Inspector:
 
 1. In Safari, enable **Safari → Settings → Advanced → "Show features for web developers"**.
 2. With Fluux running, open **Safari → Develop → [your Mac] → Fluux Messenger**.
-   (Or right-click inside Fluux → **Inspect Element**, which works because `devtools` is enabled in `tauri.conf.json`.)
+   (Or, in a development build from `npm run tauri:dev`, Shift + right-click inside Fluux → **Inspect Element**. Released builds do not include the inspector.)
 3. Switch to the **Timelines** tab.
 4. Click the gear icon → enable the **Memory** instrument.
 5. Click ● record, use Fluux for 30-60 seconds, stop, screenshot.
 
 ### Windows: Edge DevTools
 
-1. Right-click inside Fluux → **Inspect** (enabled by `devtools: true` in `tauri.conf.json`).
+1. In a development build from `npm run tauri:dev`, Shift + right-click inside Fluux → **Inspect**. Released builds do not include the inspector.
 2. Open the **Memory** tab.
 3. Take a **Heap snapshot** when Fluux has just started.
 4. Use Fluux until memory grows, then take another snapshot.
@@ -167,13 +169,17 @@ Stop-Process -Name fluux-messenger,msedgewebview2 -Force
 
 ## Logs to Include in a Bug Report
 
-Logs are written to a daily-rotating file. Paths:
+Use **Settings → Storage → Troubleshooting → Save diagnostics…** and review the file before sharing it (see [Save Diagnostics](TROUBLESHOOTING.md#save-diagnostics-for-a-bug-report)).
+
+If the app cannot make that export, fall back to the log files. They are **not redacted**: they can contain chat and server addresses, so look through them before sharing. Logs are written to a daily-rotating file. Paths:
 
 | OS      | Path                                                  |
 |---------|-------------------------------------------------------|
 | macOS   | `~/Library/Logs/net.processone.fluux/`                |
 | Linux   | `~/.local/share/net.processone.fluux/logs/`           |
 | Windows | `%LOCALAPPDATA%\net.processone.fluux\logs\`                |
+
+Current daily logs are in the `daily` folder inside these; earlier versions wrote them directly there. The commands below collect both.
 
 Package them:
 
@@ -202,7 +208,7 @@ Please attach or paste:
 4. **Timeline**: roughly how long from launch to reach the high memory value, and whether the growth is steady or spiky.
 5. **Output of "Quick Check" and "Deep Memory Breakdown"** from above.
 6. **Heap snapshot screenshots or exported snapshots** (ideally baseline + grown).
-7. **Compressed logs** (see above).
+7. **The saved diagnostics file**, reviewed (or, failing that, the logs; see above).
 8. **Any specific action that seems to trigger growth** (scrolling history, opening media, joining a room, sleep/wake cycles, long uptime in tray).
 
 ## Workarounds While We Investigate

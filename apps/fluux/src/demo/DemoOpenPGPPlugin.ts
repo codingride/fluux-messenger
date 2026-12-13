@@ -8,8 +8,17 @@ import type {
   ConversationHandle,
   EncryptedPayload,
   DecryptResult,
+  PeerIdentity,
+  IdentityTrustDecision,
 } from '@fluux/sdk'
-import type { KeyBundle, BackupProbeResult } from '../e2ee/OpenPGPPluginBase'
+import type {
+  KeyBundle,
+  BackupProbeResult,
+  BackupStatus,
+  KeyDecision,
+  OwnKeyConflict,
+  TrustStateVerdict,
+} from '@fluux/openpgp-plugin'
 
 const OPENPGP_DESCRIPTOR: E2EEProtocolDescriptor = {
   id: 'openpgp',
@@ -28,6 +37,7 @@ const OPENPGP_DESCRIPTOR: E2EEProtocolDescriptor = {
 const DEMO_FINGERPRINT = 'BAF0DF7BE3E7B61C891E7FEB3E37798300000001'
 const DEMO_AVA_FINGERPRINT = 'A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2'
 const DEMO_BACKUP_PASSPHRASE = 'correct horse battery staple demo phrase two three'
+const NO_DECISIONS: Readonly<Record<string, KeyDecision>> = Object.freeze({})
 
 function randomFingerprint(): string {
   const hex = '0123456789ABCDEF'
@@ -56,7 +66,8 @@ interface DemoE2EEState {
  * via casts on `client.e2ee.getPlugin('openpgp')`.
  *
  * State lives in memory — no IndexedDB, no keychain, no PEP. Every
- * operation simulates a short delay so loading states are visible.
+ * operation simulates a short delay so loading states are visible. Ava's key
+ * starts verified so the verified badge shows on her conversation.
  *
  * URL param `?e2ee=conflict` starts the plugin with no local key but
  * an existing "server" identity, triggering the IdentityChoiceDialog.
@@ -66,6 +77,9 @@ export class DemoOpenPGPPlugin implements E2EEPlugin {
 
   private state: DemoE2EEState
   private ctx: PluginContext | null = null
+  private avaDecisions: Readonly<Record<string, KeyDecision>> = Object.freeze({ [DEMO_AVA_FINGERPRINT]: 'verified' })
+  private readonly trustListeners = new Set<(peers: readonly string[] | null) => void>()
+  private readonly trustState: TrustStateVerdict = { status: 'sealed' }
 
   constructor(opts?: { forceConflict?: boolean }) {
     this.state = {
@@ -145,8 +159,52 @@ export class DemoOpenPGPPlugin implements E2EEPlugin {
     }
   }
 
-  async getPeerTrust() {
-    return 'unknown' as const
+  async getPeerTrust(peer?: string) {
+    if (peer !== 'ava@fluux.chat') return 'unknown' as const
+    return this.avaVerified() ? ('verified' as const) : ('tofu' as const)
+  }
+
+  private avaVerified(): boolean {
+    return this.avaDecisions[DEMO_AVA_FINGERPRINT] === 'verified'
+  }
+
+  async listPeerIdentities(peer: string): Promise<PeerIdentity[]> {
+    if (peer !== 'ava@fluux.chat') return []
+    return [{
+      id: DEMO_AVA_FINGERPRINT,
+      fingerprint: DEMO_AVA_FINGERPRINT,
+      trust: this.avaVerified() ? 'verified' : 'tofu',
+      usedForEncryption: true,
+      allowedDecisions: this.avaVerified() ? ['tofu'] : ['verified'],
+    }]
+  }
+
+  async setIdentityTrust(peer: string, _id: string, decision: IdentityTrustDecision) {
+    if (peer !== 'ava@fluux.chat') return
+    this.avaDecisions = Object.freeze({ [DEMO_AVA_FINGERPRINT]: decision })
+    for (const listener of [...this.trustListeners]) listener([peer])
+    this.ctx?.reportPeerIdentitiesChanged?.(peer)
+  }
+
+  // --- Trust view read by the app (see e2ee/openpgpTrustView.ts) ---
+
+  getTrustState(): TrustStateVerdict {
+    return this.trustState
+  }
+
+  getOwnKeyConflict(): OwnKeyConflict | null {
+    return null
+  }
+
+  getKeyDecisions(peer: string): Readonly<Record<string, KeyDecision>> {
+    return peer === 'ava@fluux.chat' ? this.avaDecisions : NO_DECISIONS
+  }
+
+  subscribeTrustView(listener: (peers: readonly string[] | null) => void): () => void {
+    this.trustListeners.add(listener)
+    return () => {
+      this.trustListeners.delete(listener)
+    }
   }
 
   async getDeviceTrust() {
@@ -171,6 +229,21 @@ export class DemoOpenPGPPlugin implements E2EEPlugin {
     await delay(200)
     // Demo mode has no failing transport, so the probe is always definitive.
     return this.state.hasBackup ? 'present' : 'absent'
+  }
+
+  /** Demo mode confirms a backup only when it was made or checked for the current key. */
+  async inspectSecretKeyBackup(): Promise<BackupStatus> {
+    await delay(200)
+    if (!this.state.hasBackup) return 'absent'
+    return this.state.backupFingerprint !== null && this.state.backupFingerprint === this.state.fingerprint ? 'confirmed' : 'unconfirmed'
+  }
+
+  async checkBackupWithCode(passphrase: string): Promise<{ outcome: 'confirmed' | 'other-key'; status: BackupStatus }> {
+    await delay(300)
+    if (!this.state.hasBackup) throw new Error('No backup on the server')
+    if (passphrase !== this.state.backupPassphrase) throw new Error('Wrong backup code')
+    this.state.backupFingerprint = this.state.fingerprint
+    return { outcome: 'confirmed', status: 'confirmed' }
   }
 
   getBackedUpFingerprint(): string | null {

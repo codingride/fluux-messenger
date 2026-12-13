@@ -12,6 +12,11 @@
 
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'fs'
+import type { DemoClient } from '@fluux/sdk/demo'
+import type { subscribeDiagnostics } from '@fluux/sdk'
+import type { chatStore } from '@fluux/sdk/stores'
+import { waitForActions } from './harness/messageInteraction'
+import { LAUNCH_ROOM, OLIVIA } from '../apps/fluux/src/demo/showcase/constants'
 
 const DEMO_URL = '/demo.html?tutorial=false'
 const OUTPUT_DIR = 'screenshots'
@@ -20,7 +25,12 @@ const OUTPUT_DIR = 'screenshots'
 mkdirSync(OUTPUT_DIR, { recursive: true })
 
 /** Wait for the demo to fully load and freeze animation state. */
-async function waitForDemoReady(page: Page, colorScheme: 'dark' | 'light' = 'dark', url: string = DEMO_URL) {
+async function waitForDemoReady(
+  page: Page,
+  colorScheme: 'dark' | 'light' = 'dark',
+  url: string = DEMO_URL,
+  readyText = 'Emma Wilson',
+) {
   // Set color scheme BEFORE navigation so the theme resolves correctly on load
   await page.emulateMedia({ colorScheme })
   await page.goto(url)
@@ -29,7 +39,7 @@ async function waitForDemoReady(page: Page, colorScheme: 'dark' | 'light' = 'dar
   await page.waitForSelector('[data-nav="messages"]', { timeout: 15_000 })
 
   // Wait for conversation items to appear (proves stores are populated)
-  await page.getByText('Emma Wilson').first().waitFor({ timeout: 10_000 })
+  await page.getByText(readyText).first().waitFor({ timeout: 10_000 })
 
   // Wait for images and assets to load
   await page.waitForLoadState('networkidle')
@@ -78,8 +88,14 @@ async function selectItem(page: Page, name: string) {
 }
 
 /** Take a screenshot and save to the output directory. */
-async function capture(page: Page, filename: string, clip?: { x: number; y: number; width: number; height: number }) {
-  await clearHover(page)
+async function capture(
+  page: Page,
+  filename: string,
+  clip?: { x: number; y: number; width: number; height: number },
+  options: { keepHover?: boolean } = {},
+) {
+  // An open menu closes when the pointer leaves it: a scene that shows one keeps the pointer where it is.
+  if (!options.keepHover) await clearHover(page)
   await page.waitForTimeout(300)
   await waitForFloatingDateToFade(page)
   await page.screenshot({ path: `${OUTPUT_DIR}/${filename}.png`, type: 'png', clip })
@@ -240,22 +256,6 @@ test('08 — Settings Appearance (dark)', async ({ page }) => {
   await page.getByText('Appearance').first().click()
   await page.waitForTimeout(800)
   await capture(page, '08-settings-dark')
-})
-
-test('09 — Search (dark)', async ({ page }) => {
-  await waitForDemoReady(page)
-  await navigateTo(page, 'search')
-  // Type a search query to show results
-  const input = page.locator('input[type="text"]').first()
-  await input.fill('design')
-  await page.waitForTimeout(1500)
-  // Click the first search result to show the preview panel
-  const firstResult = page.locator('[data-search-result-id]').first()
-  if (await firstResult.isVisible()) {
-    await firstResult.click()
-    await page.waitForTimeout(800)
-  }
-  await capture(page, '09-search-dark')
 })
 
 test('10 — Command Palette (dark)', async ({ page }) => {
@@ -459,6 +459,7 @@ test('26 — Encryption Settings (dark)', async ({ page }) => {
   // shows the "ready" status plus the account fingerprint and key-management
   // actions (back up / export / rotate).
   await page.getByText('Encryption', { exact: true }).first().click()
+  await page.getByRole('button', { name: /^OpenPGP/ }).click()
   // Key details are collapsed by default; open the actual disclosure before
   // waiting for the demo fingerprint instead of capturing a hidden field.
   await page.getByRole('button', { name: 'Key details', exact: true }).click()
@@ -907,3 +908,217 @@ for (const entry of loginThemes) {
     await page.screenshot({ path: `${OUTPUT_DIR}/8x-login-${entry.label}.png`, type: 'png' })
   })
 }
+
+// ── Showcase Scenes (README and marketing) ─────────────────────────
+// Captured from the curated `?scene=showcase` data rather than the test fixture,
+// at 2× so they stay sharp when the README scales them down on a retina screen.
+
+const SHOWCASE_URL = '/demo.html?scene=showcase'
+const SHOWCASE_DIR = `${OUTPUT_DIR}/showcase`
+
+async function openShowcase(page: Page, colorScheme: 'dark' | 'light' = 'dark') {
+  await waitForDemoReady(page, colorScheme, SHOWCASE_URL, 'Emma Ward')
+}
+
+/** The Saved list with its "Venue confirmed" entry selected and shown in its conversation. */
+async function openSavedVenue(page: Page) {
+  await openShowcase(page)
+  await navigateTo(page, 'saved')
+  await expect(page.getByTestId('saved-row')).toHaveCount(5)
+  await page.getByTestId('saved-row').filter({ hasText: 'Venue confirmed' }).click()
+  await expect(page.getByRole('button', { name: 'Go to message', exact: true })).toBeVisible()
+  const preview = page.getByTestId('saved-preview')
+  await expect(preview.locator('[data-message-id="showcase-emma-1"].message-highlight-persistent')).toBeInViewport()
+  await expect(preview.getByText('Could we have the poster ready by tomorrow?')).toBeInViewport()
+}
+
+/** Search "poster", narrowed to images with the Filters panel, with the matching message previewed. */
+async function searchPosterImages(page: Page) {
+  await openShowcase(page)
+  await navigateTo(page, 'search')
+  const input = page.getByRole('combobox')
+  await input.fill('poster')
+  // By message id: each row also quotes its neighbours, so row text names both messages.
+  const textOnlyHit = page.locator('[data-search-result-id$="showcase-emma-2"]')
+  const posterHit = page.locator('[data-search-result-id$="showcase-emma-4"]')
+  await expect(textOnlyHit).toBeVisible()
+  await expect(posterHit).toBeVisible()
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
+  const filters = page.getByRole('dialog', { name: 'Filters' })
+  await filters.getByRole('checkbox', { name: 'Images', exact: true }).check()
+  await filters.getByRole('button', { name: 'Apply', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Remove With an image' })).toBeVisible()
+  await expect(textOnlyHit).toHaveCount(0)
+  await posterHit.click()
+  await expect(page.getByText('You are viewing a search result preview')).toBeVisible()
+  await expect(input).toHaveValue('poster')
+  const poster = page.locator('[data-message-id="showcase-emma-4"].message-highlight-persistent img[alt="launch-night-poster.jpg"]')
+  await expect(poster).toBeInViewport({ ratio: 1 })
+  await expect(poster).not.toHaveJSProperty('naturalWidth', 0)
+}
+
+/**
+ * Forward Launch Crew's livestream update from the app, then deliver that same stanza back as a
+ * message from Olivia: the demo transport drops what it is given to send, so nobody else can send it.
+ */
+async function receiveForward(page: Page) {
+  type Scope = Window & {
+    __demoClient: DemoClient
+    __chatStore: typeof chatStore
+    __fluuxDiagnostics: typeof subscribeDiagnostics
+    __forward?: { attrs: Record<string, string> }
+  }
+  await openShowcase(page)
+  await page.evaluate(() => {
+    const scope = window as unknown as Scope
+    scope.__fluuxDiagnostics(event => {
+      if (event.kind !== 'application-stanza-out') return
+      if (event.stanza.name === 'message' && event.stanza.getChild('forwarded', 'urn:xmpp:forward:0')) scope.__forward = event.stanza
+    })
+  })
+  await navigateTo(page, 'rooms')
+  await selectItem(page, 'Launch Crew')
+  const original = page.locator('[data-message-id="showcase-launch-3"][data-message-body]')
+  await original.scrollIntoViewIfNeeded()
+  await original.hover()
+  await waitForActions(page, 'showcase-launch-3')
+  await original.getByRole('button', { name: 'Forward message', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: 'Forward message', exact: true })
+  await picker.getByLabel('Chat or room').fill('Olivia')
+  await picker.getByLabel('Chat or room').press('Enter')
+  await picker.getByRole('textbox', { name: /comment/i }).fill('Good news for Thursday: Liam has the stream covered 🎥')
+  await picker.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(picker).toBeHidden()
+  await expect.poll(() => page.evaluate(() => (window as unknown as Scope).__forward?.attrs.to)).toBe(OLIVIA)
+
+  await navigateTo(page, 'messages')
+  await selectItem(page, 'Olivia Park')
+  await page.evaluate(peer => {
+    const scope = window as unknown as Scope
+    const stanza = scope.__forward
+    if (!stanza) throw new Error('The app sent no forward')
+    // The outgoing copy leaves the thread, so the frame is what a recipient sees.
+    scope.__chatStore.getState().removeMessage(peer, stanza.attrs.id)
+    Object.assign(stanza.attrs, { from: `${peer}/phone`, to: 'you@fluux.chat/demo', id: 'showcase-forward' })
+    ;(scope.__demoClient.messages as unknown as { handle(stanza: unknown): void }).handle(stanza)
+  }, OLIVIA)
+
+  const row = page.locator('[data-message-id="showcase-forward"][data-message-body]')
+  await expect(row).toContainText('Good news for Thursday: Liam has the stream covered')
+  await expect(page.locator('[data-forwarded-copy]')).toHaveCount(1)
+  const card = row.locator('[data-forwarded-copy]')
+  await expect(card).toContainText('Liam')
+  await expect(card).toContainText('Launch Crew')
+  await expect(card).toContainText('Livestream is ready, and the backup stream too')
+  await expect(card.locator('[data-forward-differs]')).toHaveCount(0)
+  return card
+}
+
+test.describe('Showcase', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+
+  test.beforeAll(() => mkdirSync(SHOWCASE_DIR, { recursive: true }))
+
+  test.beforeEach(async ({ page }) => {
+    // The sidebar width is a user preference the demo does not reset. At the
+    // default 288px most "first last" names truncate next to a timestamp.
+    await page.addInitScript(() => localStorage.setItem('sidebar-width', '340'))
+  })
+
+  test('showcase — 1:1 chat (dark)', async ({ page }) => {
+    await openShowcase(page)
+    await selectItem(page, 'Emma Ward')
+    await capture(page, 'showcase/01-chat-dark')
+  })
+
+  test('showcase — 1:1 chat (light)', async ({ page }) => {
+    await openShowcase(page, 'light')
+    await selectItem(page, 'Emma Ward')
+    await capture(page, 'showcase/02-chat-light')
+  })
+
+  test('showcase — encrypted chat (dark)', async ({ page }) => {
+    await openShowcase(page)
+    await selectItem(page, 'Ava Reyes')
+    await capture(page, 'showcase/03-encrypted-dark')
+  })
+
+  for (const colorScheme of ['dark', 'light'] as const) {
+    test(`showcase — room with members (${colorScheme})`, async ({ page }) => {
+      await openShowcase(page, colorScheme)
+      await navigateTo(page, 'rooms')
+      await selectItem(page, 'Launch Crew')
+      await page.locator('button[aria-label="Show members"]').click()
+      await page.waitForTimeout(500)
+      await capture(page, `showcase/04-room-${colorScheme}`)
+    })
+  }
+
+  test('showcase — command palette (dark)', async ({ page }) => {
+    await openShowcase(page)
+    await selectItem(page, 'Emma Ward')
+    await page.keyboard.press('Meta+k')
+    await page.waitForTimeout(800)
+    await capture(page, 'showcase/05-command-palette-dark')
+  })
+
+  test('showcase — saved messages (dark)', async ({ page }) => {
+    await openSavedVenue(page)
+    await capture(page, 'showcase/06-saved-dark')
+  })
+
+  test('showcase — search (dark)', async ({ page }) => {
+    await searchPosterImages(page)
+    await capture(page, 'showcase/07-search-dark')
+  })
+
+  test('showcase — received forward (dark)', async ({ page }) => {
+    const card = await receiveForward(page)
+    await capture(page, 'showcase/08-forward-dark')
+
+    // The card in the picture opens the seeded original, in a room the recipient has joined.
+    await card.getByText('Launch Crew').click()
+    await expect(page.getByRole('button', { name: 'Show room info: Launch Crew' })).toBeVisible()
+    await expect(page.locator('[data-message-id="showcase-launch-3"].message-highlight')).toBeInViewport()
+    expect(new URL(page.url()).hash).toContain(encodeURIComponent(LAUNCH_ROOM))
+  })
+})
+
+// ── Saved messages and search (overview set) ───────────────────────
+// The showcase data opens with five saved messages (apps/fluux/src/demo/showcase/saved.ts)
+// and a poster thread to search; captured at the overview set's default size.
+test.describe('Saved messages and find', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('sidebar-width', '340'))
+  })
+
+  test('09 — Search (dark)', async ({ page }) => {
+    await searchPosterImages(page)
+    await capture(page, '09-search-dark')
+  })
+
+  test('34 — Saved messages (dark)', async ({ page }) => {
+    await openSavedVenue(page)
+    await capture(page, '34-saved-dark')
+  })
+
+  test('35 — Save a message from the More menu (dark)', async ({ page }) => {
+    await openShowcase(page)
+    await selectItem(page, 'Emma Ward')
+    const row = page.locator('[data-message-id="showcase-emma-4"][data-message-body]')
+    await row.scrollIntoViewIfNeeded()
+    await row.hover()
+    await row.getByRole('button', { name: 'More options', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Save message', exact: true })).toBeVisible()
+    await capture(page, '35-save-message-dark', undefined, { keepHover: true })
+  })
+
+  test('36 — Find in conversation (dark)', async ({ page }) => {
+    await openShowcase(page)
+    await selectItem(page, 'Emma Ward')
+    await page.keyboard.press('ControlOrMeta+f')
+    await page.keyboard.type('poster')
+    await expect(page.getByText('2/2', { exact: true })).toBeVisible()
+    await capture(page, '36-find-in-conversation-dark')
+  })
+})

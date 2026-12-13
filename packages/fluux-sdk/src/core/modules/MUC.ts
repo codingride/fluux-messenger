@@ -1,16 +1,18 @@
 import { attachmentElements } from './attachmentElements'
 import { captureOccupantAvatar } from '../../utils/avatarState'
-import { xml, Element } from '@xmpp/client'
+import { xml, Element, type Client } from '@xmpp/client'
 import { BaseModule, type ModuleDependencies } from './BaseModule'
 import { MUCVoice } from './MUCVoice'
 import type { RoomVoiceRequest } from '../types/events'
 import type { MAM } from './MAM'
 import { getBareJid, getLocalPart, getResource, getDomain } from '../jid'
-import { stripNickWhitespace, resolveDefaultMucNick } from '../nick'
+import { stripNickWhitespace } from '../nick'
 import { generateUUID } from '../../utils/uuid'
+import { getStorageScopeJid } from '../../utils/storageScope'
 import { generateQuickChatSlug } from '../wordlist'
 import { hasStableOccupantIdentity, isNonAnonymousRoom, isPrivateRoom } from '../roomCapabilities'
-import { parseBookmarkItem } from '../bookmarkItem'
+import { buildForeignExtensions, parseBookmarkItem } from '../bookmarkItem'
+import { notifyLevelUpdates, savedNotifyLevel, type NotifyLevel, type NotifyLevelFields } from '../notifyLevel'
 import { createOriginIdElement } from './messagingUtils'
 import { PRESENCE_PRIORITY } from '../config'
 import {
@@ -136,6 +138,110 @@ interface JoinDeferred {
   settled: boolean
 }
 
+/** What a caller of MUC.setBookmark gives (the same shape as its options). */
+interface BookmarkSaveOptions {
+  name: string
+  nick: string
+  autojoin?: boolean
+  password?: string
+  notifyLevel?: NotifyLevel
+  notifyAll?: boolean
+}
+
+/**
+ * The bookmark fields a caller of MUC.setBookmark must give. `nick` is
+ * `undefined` for a bookmark that stores none.
+ */
+interface BookmarkDetails {
+  name: string
+  nick: string | undefined
+  autojoin: boolean
+}
+
+/**
+ * What a bookmark save carries over when its caller leaves it out: a publish
+ * replaces the whole stored item (see MUC.setBookmark).
+ */
+interface SavedBookmarkFields {
+  password?: string
+  notifyLevel: NotifyLevel
+  /** The `<extensions>` children Fluux does not own, serialized. */
+  extensions: string[]
+  /**
+   * The bookmark's name, nickname and autojoin, which a save keeps where its
+   * caller left them unchanged (see MUC.setBookmark). Absent when no bookmark
+   * is stored.
+   */
+  details?: BookmarkDetails
+}
+
+/** A room's session-only notification choice; both fields absent when it has none. */
+type SessionNotifyChoice = Pick<NotifyLevelFields, 'notifyAll' | 'notifyOff'>
+
+/** No session-only choice: the level saved in the bookmark applies. */
+const NO_SESSION_CHOICE: SessionNotifyChoice = { notifyAll: undefined, notifyOff: undefined }
+
+function sessionNotifyChoiceOf(room: NotifyLevelFields): SessionNotifyChoice {
+  return { notifyAll: room.notifyAll, notifyOff: room.notifyOff }
+}
+
+function sameSessionNotifyChoice(room: NotifyLevelFields, choice: SessionNotifyChoice): boolean {
+  return room.notifyAll === choice.notifyAll && !!room.notifyOff === !!choice.notifyOff
+}
+
+/**
+ * The notification choices of a room while at least one saved choice waits
+ * for its bookmark publish (see MUC.setRoomNotifyLevel). Choices are numbered
+ * in the order they are made.
+ */
+interface PendingNotifyChoices {
+  /** Whether the account the choices were made on is still the current one. */
+  isAccountCurrent: () => boolean
+  /** The room's latest choice, saved or for the session: the one the room shows. */
+  latest: number
+  /** Saved choices whose bookmark write has not finished. */
+  saving: number
+  /**
+   * The session choice the room returns to when the saved choices still
+   * waiting fail: the one it had before the first of them, or what the latest
+   * choice that took effect since left: a session-only choice, or none once
+   * the bookmark stored a saved one.
+   */
+  fallback: SessionNotifyChoice
+  /** The choice `fallback` comes from; 0 for the room's state before the first saved choice. */
+  fallbackFrom: number
+}
+
+/**
+ * The name, nickname and autojoin a save publishes. The caller gives them as
+ * Fluux showed them when the save was asked for (`startedFrom`). A field it
+ * changed is published as given; one it left takes the bookmark's value when
+ * the save's turn comes (`latest`), so a change made meanwhile or elsewhere is
+ * kept, a nickname removed there included. Everything is as given when either
+ * is unknown: a room Fluux did not hold as bookmarked, or no bookmark stored.
+ */
+function mergeBookmarkDetails(
+  options: BookmarkSaveOptions,
+  startedFrom: BookmarkDetails | undefined,
+  latest: BookmarkDetails | undefined,
+): BookmarkDetails {
+  const given: BookmarkDetails = { name: options.name, nick: options.nick, autojoin: !!options.autojoin }
+  if (!startedFrom || !latest) return given
+  return {
+    name: given.name === startedFrom.name ? latest.name : given.name,
+    nick: given.nick === startedFrom.nick ? latest.nick : given.nick,
+    autojoin: given.autojoin === startedFrom.autojoin ? latest.autojoin : given.autojoin,
+  }
+}
+
+/**
+ * Cancel a bookmark write whose account or connection changed since it was
+ * asked for (see MUC.queueBookmarkWrite).
+ */
+function assertBookmarkWriteCurrent(isCurrent: () => boolean): void {
+  if (!isCurrent()) throw new DOMException('Bookmark write cancelled: the account or connection changed', 'AbortError')
+}
+
 /**
  * Awaitable outcome of an in-flight nick change (XEP-0045 §7.6), returned by
  * {@link MUC.changeNick}. Distinct from {@link JoinDeferred} because a *failed*
@@ -199,9 +305,54 @@ export class MUC extends BaseModule {
    * Rooms whose affiliation lists the server refused to share (forbidden).
    * Remembered for the client's lifetime so member discovery isn't retried
    * (3 IQs + warnings) on every reconnect. A restart — or a permission change
-   * followed by a restart — clears it.
+   * followed by a restart — clears it. Keyed by account as well as room: one
+   * client serves every account it switches to, and a refusal for one account
+   * says nothing about another.
    */
   private membersForbiddenRooms = new Set<string>()
+
+  private membersForbiddenKey(roomJid: string): string {
+    return JSON.stringify([getStorageScopeJid(), roomJid])
+  }
+
+  /**
+   * The rooms whose bookmark, as Fluux holds it, is known to match the stored
+   * one, and the connection that showed it: the connection's bookmark refresh
+   * returned them, or Fluux saved them on that connection. A save takes what it
+   * carries over (other clients' extensions, the saved password and
+   * notification level) from Fluux's copy only for these rooms, and reads the
+   * stored bookmark first for any other.
+   *
+   * Every new connection starts with none. After a page reload, a resumed
+   * stream or a new session, Fluux's copy can be older than the stored one:
+   * the snapshot predates changes made elsewhere, and a resumed stream
+   * delivers again events Fluux already handled, older bookmark versions
+   * included, because the resume counter leaves out the answers to Fluux's
+   * own requests. The copy stays unconfirmed while the connection's refresh
+   * has not answered, and after it fails.
+   */
+  private confirmedBookmarks: { connection: Client | null; rooms: Set<string> } = { connection: null, rooms: new Set() }
+
+  /**
+   * The last bookmark write (save or removal) of each room that has one in
+   * progress. A save decides what to carry over, from Fluux's copy or a read
+   * of the stored bookmark, then publishes and updates the store. A second
+   * write of the same room started meanwhile would decide from the state
+   * before the first publish and undo it: an autojoin toggle republishing the
+   * level a notification change just replaced, for example. Each write of a
+   * room therefore starts once the previous one has finished, whatever its
+   * outcome.
+   */
+  private bookmarkWrites = new Map<string, Promise<unknown>>()
+
+  /** Numbers the notification choices made with setRoomNotifyLevel, in order. */
+  private notifyChoiceCount = 0
+
+  /**
+   * The rooms with a saved notification choice waiting for its bookmark
+   * publish, and what each shows if that publish fails (see setRoomNotifyLevel).
+   */
+  private pendingNotifyChoices = new Map<string, PendingNotifyChoices>()
 
   /**
    * Room presence, voice data forms, and correlated message errors.
@@ -389,6 +540,22 @@ export class MUC extends BaseModule {
         return
       }
 
+      // Our own status change (or any later self-presence) in a room we are already in:
+      // the server echoes it in every joined room. It is not a join, so skip the join
+      // completion (room:joined toggle, avatar restore, MAM preview, bookmark and
+      // capability checks) and only refresh our occupant.
+      if (!this.pendingJoins.has(roomJid)) {
+        const joinedRoom = this.deps.stores?.room.getRoom(roomJid)
+        if (joinedRoom?.joined && !joinedRoom.isJoining) {
+          this.deps.emitSDK('room:self-occupant', { roomJid, occupant })
+          this.deps.emitSDK('room:occupant-joined', { roomJid, occupant })
+          if (avatarHash) {
+            this.deps.emit('occupantAvatarUpdate', roomJid, nick, avatarHash, realJid, occupantId, invalidationJid)
+          }
+          return
+        }
+      }
+
       // The password this join actually got in with — read before clearPendingJoin
       // drops the pending entry. Only recorded on success, so a wrong password is
       // never persisted (and never re-sent on the next join).
@@ -425,8 +592,8 @@ export class MUC extends BaseModule {
         }
 
         // Auto-bookmark the room if not already bookmarked; if it IS bookmarked,
-        // only re-publish when we learned a new password (setBookmark preserves
-        // the stored one, so the other fields have to be carried over here).
+        // only re-publish when we learned a new password. The notification
+        // level and other fields are left out so the save keeps the saved ones.
         if (!room.isBookmarked) {
           this.setBookmark(roomJid, {
             name: room.name,
@@ -437,12 +604,9 @@ export class MUC extends BaseModule {
             // Ignore bookmark errors - room join was still successful
           })
         } else if (passwordIsNew) {
-          this.setBookmark(roomJid, {
-            name: room.name,
+          this.updateBookmark(roomJid, {
             nick: nick,
-            autojoin: room.autojoin,
             password: acceptedPassword,
-            notifyAll: room.notifyAllPersistent,
           }).catch(() => {
             // Ignore bookmark errors - room join was still successful
           })
@@ -681,7 +845,7 @@ export class MUC extends BaseModule {
     for (const [roomJid, deferred] of Array.from(this.joinDeferreds.entries())) {
       if (!deferred.settled) {
         deferred.settled = true
-        deferred.reject(new RoomJoinError(roomJid, 'timeout'))
+        deferred.reject(new RoomJoinError(roomJid, 'disconnected'))
       }
     }
     this.joinDeferreds.clear()
@@ -1323,15 +1487,8 @@ export class MUC extends BaseModule {
         xml('query', { xmlns: NS_DISCO_INFO })
       )
 
-      // Wrap sendIQ with a timeout to prevent hanging if remote server doesn't respond
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error(`Disco query timeout for ${roomJid}`)), DISCO_QUERY_TIMEOUT_MS)
-      })
-
-      const response = await Promise.race([
-        this.deps.sendIQ(iq),
-        timeoutPromise,
-      ])
+      // A remote room server may never answer.
+      const response = await this.deps.sendIQ(iq, DISCO_QUERY_TIMEOUT_MS)
 
       const query = response.getChild('query', NS_DISCO_INFO)
       if (!query) return null
@@ -1398,14 +1555,7 @@ export class MUC extends BaseModule {
         xml('query', { xmlns: NS_DISCO_INFO })
       )
 
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error(`Room exists check timeout for ${roomJid}`)), DISCO_QUERY_TIMEOUT_MS)
-      })
-
-      const response = await Promise.race([
-        this.deps.sendIQ(iq),
-        timeoutPromise,
-      ])
+      const response = await this.deps.sendIQ(iq, DISCO_QUERY_TIMEOUT_MS)
 
       const query = response.getChild('query', NS_DISCO_INFO)
       if (!query) return false
@@ -1416,6 +1566,30 @@ export class MUC extends BaseModule {
       return !!identity
     } catch {
       return false
+    }
+  }
+
+  /**
+   * Ask a domain whether it hosts rooms (disco#info on the domain itself).
+   *
+   * Returns true when it answers with a conference identity, false when it
+   * answers with any other identity, and null when it gives no usable answer
+   * (error or timeout), so the caller can fall back to a guess.
+   */
+  async domainHostsRooms(domain: string): Promise<boolean | null> {
+    try {
+      const iq = xml(
+        'iq',
+        { type: 'get', to: domain, id: `disco_domain_${generateUUID()}` },
+        xml('query', { xmlns: NS_DISCO_INFO })
+      )
+      const response = await this.deps.sendIQ(iq, DISCO_QUERY_TIMEOUT_MS)
+      const query = response.getChild('query', NS_DISCO_INFO)
+      const identities = query?.getChildren('identity') ?? []
+      if (identities.length === 0) return null
+      return identities.some((i: Element) => i.attrs.category === 'conference')
+    } catch {
+      return null
     }
   }
 
@@ -1918,44 +2092,117 @@ export class MUC extends BaseModule {
   }
 
   /**
-   * Set whether to notify for all messages in a room.
+   * Set the notification level of a room.
    *
-   * When enabled, all messages in the room trigger notifications,
-   * not just @mentions.
+   * - `mentions` (default): notify for mentions, @all and replies
+   * - `all`: notify for every message
+   * - `none`: Off, no notification, sound or app-icon badge
    *
    * @param roomJid - The room JID
-   * @param notifyAll - True to notify on all messages, false for mentions only
-   * @param persistent - If true, saves the setting to the server bookmark
+   * @param level - The notification level
+   * @param persistent - If true and the room has a bookmark, saves the level to
+   *   it and replaces any session-only choice once the bookmark stores it.
+   *   Until then the room shows the level as a session-only choice. If the save
+   *   fails, the room returns to the choice it had before and the promise
+   *   rejects. Without a bookmark, or if false, the choice lasts until the room
+   *   is left.
    *
    * @example
    * ```typescript
-   * // Enable notifications for all messages (session only)
-   * await client.rooms.setRoomNotifyAll('room@conference.example.com', true)
-   *
-   * // Enable and save to bookmark
-   * await client.rooms.setRoomNotifyAll('room@conference.example.com', true, true)
+   * // Silence a room, saved to its bookmark
+   * await client.rooms.setRoomNotifyLevel('room@conference.example.com', 'none', true)
    * ```
    */
-  async setRoomNotifyAll(roomJid: string, notifyAll: boolean, persistent: boolean = false): Promise<void> {
-    // SDK event only - binding calls store.updateRoom
-    this.deps.emitSDK('room:updated', { roomJid, updates: { notifyAll, notifyAllPersistent: persistent } })
+  async setRoomNotifyLevel(roomJid: string, level: NotifyLevel, persistent: boolean = false): Promise<void> {
+    // A level can only be saved in a bookmark. Without one the choice lasts for
+    // the session, so it must not be written to the saved fields: those outlive
+    // leaving the room and would be published by the next automatic bookmark.
+    const room = this.deps.stores?.room.getRoom(roomJid)
+    const saved = persistent && !!room?.isBookmarked
+    const choice = ++this.notifyChoiceCount
 
-    // If persistent, update the bookmark on the server
-    if (persistent) {
-      const room = this.deps.stores?.room.getRoom(roomJid)
-      if (!room) return
-
-      // Only update bookmark if room is bookmarked
-      if (room.isBookmarked) {
-        await this.setBookmark(roomJid, {
-          name: room.name,
-          nick: room.nickname,
-          autojoin: room.autojoin,
-          password: room.password,
-          notifyAll,
-        })
+    // The saved fields hold only what the bookmark stores, since every later
+    // save of the bookmark publishes them again (see publishBookmark): a level
+    // the server refused must never reach them. A saved choice is therefore
+    // shown as a session choice until its publish succeeds.
+    const shown = notifyLevelUpdates(level, false)
+    let pending = this.pendingNotifyChoices.get(roomJid)
+    if (pending && !pending.isAccountCurrent()) pending = undefined
+    if (saved && !pending && room) {
+      pending = {
+        isAccountCurrent: this.captureQuery().isAccountCurrent,
+        latest: choice,
+        saving: 0,
+        fallback: sessionNotifyChoiceOf(room),
+        fallbackFrom: 0,
+      }
+      this.pendingNotifyChoices.set(roomJid, pending)
+    }
+    if (pending) {
+      pending.latest = choice
+      if (!saved) {
+        pending.fallback = shown
+        pending.fallbackFrom = choice
       }
     }
+
+    // SDK event only - binding calls store.updateRoom
+    this.deps.emitSDK('room:updated', { roomJid, updates: shown })
+
+    if (!saved || !pending) return
+    pending.saving++
+    try {
+      // Only the level changes: the password and other fields are those the
+      // bookmark has when this save's turn comes.
+      const published = await this.updateBookmark(roomJid, { notifyLevel: level })
+      // Published: publishBookmark wrote the stored level to the saved fields,
+      // and it replaces the session choice. Not published: a removal queued
+      // before this save won, and without a bookmark the choice lasts for the
+      // session.
+      const after = published ? NO_SESSION_CHOICE : shown
+      if (pending.fallbackFrom < choice) {
+        pending.fallback = after
+        pending.fallbackFrom = choice
+      }
+      if (pending.latest === choice) this.replaceShownNotifyChoice(roomJid, pending, shown, after)
+    } catch (err) {
+      // The bookmark keeps the level it had: unless a later choice replaced
+      // this one, the room shows again what it showed before.
+      if (pending.latest === choice) this.replaceShownNotifyChoice(roomJid, pending, shown, pending.fallback)
+      throw err
+    } finally {
+      pending.saving--
+      if (pending.saving === 0 && this.pendingNotifyChoices.get(roomJid) === pending) {
+        this.pendingNotifyChoices.delete(roomJid)
+      }
+    }
+  }
+
+  /**
+   * Replace the session choice a saved choice showed with `next`, on the
+   * account it was made on, unless something else changed the room's session
+   * choice since (leaving the room ends it).
+   */
+  private replaceShownNotifyChoice(
+    roomJid: string,
+    pending: PendingNotifyChoices,
+    shown: SessionNotifyChoice,
+    next: SessionNotifyChoice,
+  ): void {
+    if (!pending.isAccountCurrent()) return
+    const room = this.deps.stores?.room.getRoom(roomJid)
+    if (!room || !sameSessionNotifyChoice(room, shown) || sameSessionNotifyChoice(room, next)) return
+    // SDK event only - binding calls store.updateRoom
+    this.deps.emitSDK('room:updated', { roomJid, updates: { notifyAll: next.notifyAll, notifyOff: next.notifyOff } })
+  }
+
+  /**
+   * Set whether to notify for all messages in a room.
+   *
+   * Wrapper over {@link setRoomNotifyLevel}: `true` is `all`, `false` is `mentions`.
+   */
+  async setRoomNotifyAll(roomJid: string, notifyAll: boolean, persistent: boolean = false): Promise<void> {
+    await this.setRoomNotifyLevel(roomJid, notifyAll ? 'all' : 'mentions', persistent)
   }
 
   /**
@@ -1987,6 +2234,11 @@ export class MUC extends BaseModule {
     const roomsToAutojoin: Array<{ jid: string; nick: string; password?: string }> = []
     const allRoomJids: string[] = []
 
+    // Until this refresh answers, no room's copy counts as confirmed, and a
+    // refresh that fails leaves it so (see confirmedBookmarks).
+    const connection = this.currentConnection()
+    this.confirmedBookmarks = { connection: null, rooms: new Set() }
+
     try {
       const iq = xml('iq', { type: 'get', id: `bookmarks_${generateUUID()}` },
         xml('pubsub', { xmlns: NS_PUBSUB },
@@ -1998,17 +2250,14 @@ export class MUC extends BaseModule {
       const items = response.getChild('pubsub', NS_PUBSUB)?.getChild('items')
       if (!items) return { roomsToAutojoin, allRoomJids }
 
-      // Fallback nick for bookmarks that carry no explicit <nick>: prefer the
-      // profile username (XEP-0172), then the bare-JID local part. Resolved once
-      // — it's the same for every bookmark in this fetch.
-      const ownNickname = this.deps.stores?.connection.getOwnNickname?.()
-      const ownJid = this.deps.stores?.connection.getJid?.()
-      const defaultNick = resolveDefaultMucNick(ownNickname, ownJid) || 'user'
+      // Fallback nick for bookmarks that carry no explicit <nick>. Resolved
+      // once — it's the same for every bookmark in this fetch.
+      const defaultNick = this.defaultMucNick()
 
       for (const item of items.getChildren('item')) {
         const parsed = parseBookmarkItem(item)
         if (!parsed) continue
-        const { jid, name, autojoin, nick, password, notifyAll } = parsed
+        const { jid, name, autojoin, nick, password, notifyLevel, extensions } = parsed
 
         allRoomJids.push(jid)
         const resolvedNick = nick || defaultNick
@@ -2020,7 +2269,7 @@ export class MUC extends BaseModule {
           // that races with fetchBookmarks during fresh session reconnect.
           this.deps.emitSDK('room:bookmark', {
             roomJid: jid,
-            bookmark: { name, nick: resolvedNick, autojoin, password, notifyAll },
+            bookmark: { name, nick: resolvedNick, bookmarkNick: nick, autojoin, password, notifyLevel, extensions },
           })
         } else {
           const room: Room = {
@@ -2031,8 +2280,10 @@ export class MUC extends BaseModule {
             isBookmarked: true,
             autojoin,
             password,
-            notifyAll,
-            notifyAllPersistent: notifyAll,
+            notifyAllPersistent: notifyLevel === 'all',
+            notifyOffPersistent: notifyLevel === 'none',
+            bookmarkNick: nick,
+            bookmarkExtensions: extensions,
             occupants: new Map(),
             unreadCount: 0,
             mentionsCount: 0,
@@ -2047,6 +2298,12 @@ export class MUC extends BaseModule {
         if (autojoin && resolvedNick) {
           roomsToAutojoin.push({ jid, nick: resolvedNick, password })
         }
+      }
+
+      // Fluux's copy of every bookmark the server returned now matches it, on
+      // the connection that asked.
+      if (connection && this.currentConnection() === connection) {
+        this.confirmedBookmarks = { connection, rooms: new Set(allRoomJids) }
       }
     } catch (err) {
       logErr(`Bookmarks fetch failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -2064,6 +2321,31 @@ export class MUC extends BaseModule {
    * Saves a room bookmark to the user's PEP storage. The bookmark
    * persists across sessions and can be used for auto-joining.
    *
+   * The children of the bookmark's `<extensions>` element that Fluux does not
+   * own (another client's settings, for example) are published again
+   * unchanged, as XEP-0402 requires. Those children, and the password and
+   * notification level when omitted, come from Fluux's copy of the bookmark
+   * only when the current connection has confirmed it: its bookmark refresh
+   * returned the room, or Fluux saved the room on it. Otherwise (after a page
+   * reload or a reconnection, while that refresh has not answered, after it
+   * failed, or for a room not bookmarked yet) the stored bookmark is read from
+   * the server first, and the save rejects without publishing if that read
+   * fails.
+   *
+   * Saves and removals of one room's bookmark run one after another, in the
+   * order they are called, so each keeps the change made before it.
+   *
+   * For a room Fluux holds as bookmarked, a name, nickname or autojoin equal
+   * to what Fluux shows when the save is asked for (`name`, `nickname` and
+   * `autojoin` of the room) counts as left unchanged: the save publishes the
+   * bookmark's value when its turn comes instead, from the stored bookmark
+   * read above or from Fluux's confirmed copy (`bookmarkNick` for the
+   * nickname). A rename or nickname another client stored while Fluux's copy
+   * was older, a nickname it removed, or one a save queued before this one
+   * published, is therefore kept. A field the caller changed is published as
+   * given. A save never changes the nickname Fluux is in the room under, or
+   * joining it with (see Room.bookmarkNick).
+   *
    * @param roomJid - The room JID to bookmark
    * @param options - Bookmark settings
    * @param options.name - Display name for the room
@@ -2072,7 +2354,10 @@ export class MUC extends BaseModule {
    * @param options.password - Room password. Omit to keep the password already
    *   known for the room (a publish replaces the whole bookmark, so omitting it
    *   would otherwise erase it); pass an empty string to clear it.
-   * @param options.notifyAll - If true, notify on all messages
+   * @param options.notifyLevel - Notification level to save. Omit to keep the
+   *   level already saved for the room (a publish replaces the whole bookmark,
+   *   so omitting it would otherwise reset it to Mentions only).
+   * @param options.notifyAll - Deprecated: `true` is `all`, `false` is `mentions`
    *
    * @example
    * ```typescript
@@ -2094,27 +2379,134 @@ export class MUC extends BaseModule {
    */
   async setBookmark(
     roomJid: string,
-    options: { name: string; nick: string; autojoin?: boolean; password?: string; notifyAll?: boolean }
+    options: { name: string; nick: string; autojoin?: boolean; password?: string; notifyLevel?: NotifyLevel; notifyAll?: boolean }
+  ): Promise<void> {
+    // What the caller saw, to tell the fields it changed from those it repeats.
+    const startedFrom = this.shownBookmarkDetails(roomJid)
+    return this.queueBookmarkWrite(roomJid, (isCurrent) => this.publishBookmark(roomJid, options, startedFrom, isCurrent))
+  }
+
+  /**
+   * Save the room's existing bookmark with `changes` over the name, nickname
+   * and autojoin it has when this write's turn comes (see bookmarkWrites), so
+   * a save Fluux makes on its own keeps a change queued before it. Publishes
+   * nothing if the room is no longer bookmarked by then, and resolves to
+   * whether it published.
+   */
+  private updateBookmark(roomJid: string, changes: Partial<BookmarkSaveOptions>): Promise<boolean> {
+    return this.queueBookmarkWrite(roomJid, async (isCurrent) => {
+      const room = this.deps.stores?.room.getRoom(roomJid)
+      if (!room?.isBookmarked) return false
+      await this.publishBookmark(
+        roomJid,
+        { name: room.name, nick: room.nickname, autojoin: room.autojoin, ...changes },
+        this.shownBookmarkDetails(roomJid),
+        isCurrent,
+      )
+      return true
+    })
+  }
+
+  /**
+   * The name, nickname and autojoin Fluux shows for a room it holds as
+   * bookmarked, as callers of setBookmark give them back: the nickname is the
+   * room's own, the one Fluux is in the room under or joins with.
+   */
+  private shownBookmarkDetails(roomJid: string): BookmarkDetails | undefined {
+    const room = this.deps.stores?.room.getRoom(roomJid)
+    if (!room?.isBookmarked) return undefined
+    return { name: room.name, nick: room.nickname, autojoin: !!room.autojoin }
+  }
+
+  /** The name, nickname and autojoin of the room's bookmark as Fluux holds it, if it holds one. */
+  private heldBookmarkDetails(roomJid: string): BookmarkDetails | undefined {
+    const room = this.deps.stores?.room.getRoom(roomJid)
+    if (!room?.isBookmarked) return undefined
+    return { name: room.name, nick: room.bookmarkNick, autojoin: !!room.autojoin }
+  }
+
+  /**
+   * Run `write` once the room's previous bookmark write has finished, or at
+   * once when there is none (see bookmarkWrites).
+   *
+   * The write belongs to the account and connection current when it was asked
+   * for (captureQuery). It is cancelled with an `AbortError`, sending nothing,
+   * if they changed before its turn: run on another account's connection, it
+   * would publish this room's details, password included, into that account,
+   * or remove that account's bookmark. `write` receives the same check for the
+   * points where it resumes after a request.
+   */
+  private queueBookmarkWrite<T>(roomJid: string, write: (isCurrent: () => boolean) => Promise<T>): Promise<T> {
+    const { isCurrent } = this.captureQuery()
+    const run = async (): Promise<T> => {
+      assertBookmarkWriteCurrent(isCurrent)
+      return write(isCurrent)
+    }
+    const previous = this.bookmarkWrites.get(roomJid)
+    const current = previous ? previous.then(run, run) : run()
+    this.bookmarkWrites.set(roomJid, current)
+    const forget = () => {
+      if (this.bookmarkWrites.get(roomJid) === current) this.bookmarkWrites.delete(roomJid)
+    }
+    current.then(forget, forget)
+    return current
+  }
+
+  /**
+   * @param startedFrom - The name, nickname and autojoin Fluux showed when the
+   *   save was asked for; a field of `options` equal to it is one the caller
+   *   left unchanged (see setBookmark).
+   */
+  private async publishBookmark(
+    roomJid: string,
+    options: BookmarkSaveOptions,
+    startedFrom: BookmarkDetails | undefined,
+    isCurrent: () => boolean,
   ): Promise<void> {
     // A bookmark publish REPLACES the stored item, so an unrelated write (renaming
-    // the bookmark, toggling autojoin) would drop the room password — ours or one
-    // another client stored. Omitting `password` therefore means "keep what we
-    // know"; pass an empty string to deliberately clear it (issue #1126).
-    const password = options.password ?? this.deps.stores?.room.getRoom(roomJid)?.password
+    // the bookmark, toggling autojoin) would drop what the caller leaves out: the
+    // room password, ours or one another client stored (issue #1126; pass an
+    // empty string to deliberately clear it), the saved notification level, and
+    // the <extensions> children Fluux does not own, which XEP-0402 requires a
+    // publish to keep. They are carried over from Fluux's copy only when this
+    // connection has confirmed it; otherwise from the stored bookmark, read now,
+    // so a copy older than the server's is never published (confirmedBookmarks).
+    const connection = this.currentConnection()
+    const room = this.deps.stores?.room.getRoom(roomJid)
+    const saved: SavedBookmarkFields = room?.bookmarkExtensions !== undefined && this.isBookmarkConfirmed(roomJid)
+      ? {
+          password: room.password,
+          notifyLevel: savedNotifyLevel(room),
+          extensions: room.bookmarkExtensions,
+          details: this.heldBookmarkDetails(roomJid),
+        }
+      : await this.readSavedBookmarkFields(roomJid)
+    assertBookmarkWriteCurrent(isCurrent)
+
+    const password = options.password ?? saved.password
+    const notifyLevel: NotifyLevel = options.notifyLevel
+      ?? (options.notifyAll === undefined ? saved.notifyLevel : options.notifyAll ? 'all' : 'mentions')
+    const extensions = saved.extensions
+    // The caller gives the name, nickname and autojoin as it sees them. One it
+    // did not change keeps the bookmark's value now: from a copy older than the
+    // stored one (a refresh that failed), or from before a save queued ahead of
+    // this one published, it would undo a rename or nickname made since. A
+    // bookmark that stores no nickname keeps storing none.
+    const { name, nick, autojoin } = mergeBookmarkDetails(options, startedFrom, saved.details)
 
     // Build conference element children
-    const confChildren: Element[] = [xml('nick', {}, options.nick)]
+    const confChildren: Element[] = nick === undefined ? [] : [xml('nick', {}, nick)]
     if (password) {
       confChildren.push(xml('password', {}, password))
     }
 
-    // Add extensions element with notify setting if notifyAll is enabled
-    if (options.notifyAll) {
-      confChildren.push(
-        xml('extensions', {},
-          xml('notify', { xmlns: NS_FLUUX }, 'all')
-        )
-      )
+    const extensionChildren = buildForeignExtensions(extensions)
+    // Mentions only is the default and is stored as no element at all
+    if (notifyLevel !== 'mentions') {
+      extensionChildren.unshift(xml('notify', { xmlns: NS_FLUUX }, notifyLevel))
+    }
+    if (extensionChildren.length > 0) {
+      confChildren.push(xml('extensions', {}, ...extensionChildren))
     }
 
     const iq = xml(
@@ -2125,8 +2517,8 @@ export class MUC extends BaseModule {
           xml('item', { id: roomJid },
             xml('conference', {
               xmlns: NS_BOOKMARKS,
-              name: options.name,
-              autojoin: options.autojoin ? 'true' : 'false',
+              name,
+              autojoin: autojoin ? 'true' : 'false',
             }, ...confChildren)
           )
         )
@@ -2134,18 +2526,98 @@ export class MUC extends BaseModule {
     )
 
     await this.deps.sendIQ(iq)
+    assertBookmarkWriteCurrent(isCurrent)
+    this.confirmBookmark(roomJid, connection)
 
     // SDK event only - binding calls store.setBookmark
     this.deps.emitSDK('room:bookmark', {
       roomJid,
       bookmark: {
-        name: options.name,
-        nick: options.nick,
-        autojoin: options.autojoin,
+        name,
+        // Joins with the account's default nickname when the bookmark stores
+        // none, as a refresh or the server's notification of this publish
+        // would. The store applies it only to a room Fluux is neither in nor
+        // joining.
+        nick: nick ?? this.defaultMucNick(),
+        bookmarkNick: nick,
+        autojoin,
         password: password || undefined,
-        notifyAll: options.notifyAll,
+        notifyLevel,
+        extensions,
       },
     })
+  }
+
+  /** The connection Fluux is on now; each connection attempt has its own. */
+  private currentConnection(): Client | null {
+    return this.deps.getXmpp?.() ?? null
+  }
+
+  /** Whether the current connection has confirmed Fluux's copy of the room's bookmark. */
+  private isBookmarkConfirmed(roomJid: string): boolean {
+    const connection = this.currentConnection()
+    return connection !== null
+      && this.confirmedBookmarks.connection === connection
+      && this.confirmedBookmarks.rooms.has(roomJid)
+  }
+
+  /**
+   * Record that Fluux's copy of the room's bookmark matches the stored one,
+   * after Fluux published it on `connection`. Ignored when Fluux has since
+   * moved to another connection.
+   */
+  private confirmBookmark(roomJid: string, connection: Client | null): void {
+    if (!connection || this.currentConnection() !== connection) return
+    if (this.confirmedBookmarks.connection !== connection) {
+      this.confirmedBookmarks = { connection, rooms: new Set() }
+    }
+    this.confirmedBookmarks.rooms.add(roomJid)
+  }
+
+  /**
+   * Read what a save carries over from the room's stored bookmark: the
+   * password, the notification level, the `<extensions>` children Fluux
+   * does not own, and the name, nickname and autojoin a caller may have left
+   * unchanged. Used when the current connection has not confirmed Fluux's
+   * copy (see confirmedBookmarks). A room with no stored bookmark keeps the
+   * password and level Fluux knows, with no extensions. Rejects when the
+   * server does not answer, so the publish that follows cannot replace what it
+   * did not see.
+   */
+  private async readSavedBookmarkFields(roomJid: string): Promise<SavedBookmarkFields> {
+    const iq = xml('iq', { type: 'get', id: `bookmark_get_${generateUUID()}` },
+      xml('pubsub', { xmlns: NS_PUBSUB },
+        xml('items', { node: NS_BOOKMARKS },
+          xml('item', { id: roomJid })
+        )
+      )
+    )
+
+    const notStored = (): SavedBookmarkFields => {
+      const room = this.deps.stores?.room.getRoom(roomJid)
+      return { password: room?.password, notifyLevel: savedNotifyLevel(room), extensions: [] }
+    }
+
+    let response: Element
+    try {
+      response = await this.deps.sendIQ(iq)
+    } catch (err) {
+      // No bookmark stored under that id, or no bookmarks node at all.
+      if (hasErrorCondition(err, 'item-not-found')) return notStored()
+      throw err
+    }
+
+    const items = response.getChild('pubsub', NS_PUBSUB)?.getChild('items')
+    if (!items) throw new Error(`Bookmark read for ${roomJid} returned no items`)
+    const item = items.getChildren('item').find((i) => i.attrs.id === roomJid)
+    const stored = item ? parseBookmarkItem(item) : null
+    if (!stored) return notStored()
+    return {
+      password: stored.password,
+      notifyLevel: stored.notifyLevel,
+      extensions: stored.extensions,
+      details: { name: stored.name, nick: stored.nick, autojoin: stored.autojoin },
+    }
   }
 
   /**
@@ -2166,20 +2638,25 @@ export class MUC extends BaseModule {
    * - Does not remove the room from the local store
    */
   async removeBookmark(roomJid: string): Promise<void> {
-    const iq = xml(
-      'iq',
-      { type: 'set', id: `bookmark_remove_${generateUUID()}` },
-      xml('pubsub', { xmlns: NS_PUBSUB },
-        xml('retract', { node: NS_BOOKMARKS },
-          xml('item', { id: roomJid })
+    // After any save of the room in progress, so that save cannot publish the
+    // bookmark again once it is removed (see bookmarkWrites).
+    return this.queueBookmarkWrite(roomJid, async (isCurrent) => {
+      const iq = xml(
+        'iq',
+        { type: 'set', id: `bookmark_remove_${generateUUID()}` },
+        xml('pubsub', { xmlns: NS_PUBSUB },
+          xml('retract', { node: NS_BOOKMARKS },
+            xml('item', { id: roomJid })
+          )
         )
       )
-    )
 
-    await this.deps.sendIQ(iq)
+      await this.deps.sendIQ(iq)
+      assertBookmarkWriteCurrent(isCurrent)
 
-    // SDK event only - binding calls store.removeBookmark
-    this.deps.emitSDK('room:bookmark-removed', { roomJid })
+      // SDK event only - binding calls store.removeBookmark
+      this.deps.emitSDK('room:bookmark-removed', { roomJid })
+    })
   }
 
   /**
@@ -2359,7 +2836,7 @@ export class MUC extends BaseModule {
   async queryRoomMembers(
     roomJid: string
   ): Promise<Array<{ jid: string; nick?: string; affiliation: RoomAffiliation }>> {
-    if (this.membersForbiddenRooms.has(roomJid)) return []
+    if (this.membersForbiddenRooms.has(this.membersForbiddenKey(roomJid))) return []
 
     const allMembers: Array<{ jid: string; nick?: string; affiliation: RoomAffiliation }> = []
 
@@ -2399,7 +2876,7 @@ export class MUC extends BaseModule {
           // would lose the member list they ARE entitled to see on every later
           // session (#519).
           if (affiliation === 'member') {
-            this.membersForbiddenRooms.add(roomJid)
+            this.membersForbiddenRooms.add(this.membersForbiddenKey(roomJid))
             logWarn(`Member discovery forbidden for ${roomJid} — skipping for this session`)
           } else {
             logWarn(`Affiliation '${affiliation}' list forbidden for ${roomJid} — stopping at the accessible tiers`)

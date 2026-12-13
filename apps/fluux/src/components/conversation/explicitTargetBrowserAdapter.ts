@@ -1,3 +1,4 @@
+import { noteScrollWrite } from './scrollGestureTelemetry'
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {
   ExplicitTargetExecutor,
@@ -187,6 +188,7 @@ export class ExplicitTargetBrowserAdapter {
     if (element) virtualizer?.retainMessage?.(rowId ?? null)
 
     let wrote = true
+    let held = false
     if (placement === 'keep-visible') {
       if (!element) return { kind: 'unavailable' }
       const viewportTop = scroller.getBoundingClientRect().top + scroller.clientTop
@@ -202,13 +204,20 @@ export class ExplicitTargetBrowserAdapter {
       const before = scroller.scrollTop
       if (correction !== 0) {
         if (virtualizer) virtualizer.scrollToOffset(before + correction, { owner: lease.owner })
-        else scroller.scrollTop = before + correction
+        else {
+          scroller.scrollTop = before + correction
+          noteScrollWrite('navigation')
+        }
       }
       wrote = scroller.scrollTop !== before
     } else if (index !== null && virtualizer) {
-      virtualizer.scrollToIndex(index, { align: 'center', owner: lease.owner })
+      // A released iOS fling holds the jump's write until it ends, and the list keeps moving with
+      // the fling meanwhile.
+      const write = virtualizer.scrollToIndex(index, { align: 'center', owner: lease.owner })
+      held = write.outcome().status === 'queued'
     } else {
       element?.scrollIntoView({ block: 'center' })
+      noteScrollWrite('navigation')
     }
     const scrollTop = scroller.scrollTop
     const distanceFromBottom =
@@ -224,7 +233,8 @@ export class ExplicitTargetBrowserAdapter {
       index,
       scrollTop,
       distanceFromBottom,
+      held,
     })
-    return { kind: 'positioned', scrollTop, wrote }
+    return held ? { kind: 'held' } : { kind: 'positioned', scrollTop, wrote }
   }
 }

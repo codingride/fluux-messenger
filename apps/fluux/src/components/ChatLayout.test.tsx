@@ -4,9 +4,11 @@ import i18n from 'i18next'
 import en from '@/i18n/locales/en.json'
 import { MemoryRouter, NavLink, useLocation, useNavigate } from 'react-router'
 import { ChatLayout } from './ChatLayout'
+import { ModalOverlay } from './ModalOverlay'
 import { ROUTER_USE_TRANSITIONS } from '@/config/routerTransitions'
 import type { Contact, PresenceStatus } from '@fluux/sdk'
 import { setPlatformForTesting } from '@/platform'
+import { useMessageRequestPreviewStore } from '@/stores/messageRequestPreviewStore'
 
 // Use vi.hoisted() so mock functions are available when vi.mock factory runs
 // (vi.mock is hoisted above imports, so regular variables aren't defined yet)
@@ -141,6 +143,7 @@ function ChatLayoutWithProbe({ initialRoute = '/messages' }: { initialRoute?: st
 
 // Mock SDK hooks
 vi.mock('@fluux/sdk', () => ({
+  savedStore: { getState: () => ({ refusals: 0 }), subscribe: () => () => {} },
   useChat: () => ({
     activeConversationId: getMockState().activeConversationId,
     setActiveConversation: mockSetActiveConversation,
@@ -314,6 +317,7 @@ vi.mock('@fluux/sdk/react', async () => {
   // re-render, like the real Zustand subscriptions do.
   const useMockStoreSubscription = () => useSyncExternalStore(subscribeMockState, getMockStateVersion)
   return {
+  usePinnedStore: (select: (s: { pins: unknown[] }) => unknown) => select({ pins: [] }),
   useCacheMigration: () => {
     useMockStoreSubscription()
     return getMockState().cacheMigrationProgress
@@ -428,6 +432,14 @@ vi.mock('@fluux/sdk/react', async () => {
 })
 
 // Mock app hooks
+// Alt+P wiring: whether the bar shows is set per test, and the toggle is observed instead of run.
+const pinHooks = vi.hoisted(() => ({ barShown: false, toggle: vi.fn() }))
+vi.mock('@/hooks/usePinnedConversations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/usePinnedConversations')>()),
+  useAppBarShown: () => pinHooks.barShown,
+  toggleConversationPin: pinHooks.toggle,
+}))
+
 vi.mock('@/hooks/useNotificationBadge', () => ({
   useNotificationBadge: () => {},
 }))
@@ -508,6 +520,7 @@ vi.mock('@/utils/sessionStorage', () => ({
 
 // Mock child components to simplify testing
 // Sidebar now uses useRouteSync internally, so we mock with NavLinks for navigation
+vi.mock('@/hooks/useSavedOpener', () => ({ useSavedOpener: () => ({ problems: {}, open: vi.fn() }) }))
 vi.mock('./Sidebar', () => ({
   Sidebar: ({ onSelectContact, onStartChat, onViewChange }: {
     onSelectContact: (contact: Contact) => void
@@ -594,7 +607,12 @@ vi.mock('./ContactProfileView', () => ({
 }))
 
 vi.mock('./SettingsView', () => ({
-  SettingsView: () => <div data-testid="settings-view">Settings</div>,
+  SettingsView: ({ showOverview, onSubPageBack }: { showOverview?: boolean; onSubPageBack?: () => void }) => (
+    <div data-testid={showOverview ? 'settings-overview' : 'settings-view'}>
+      Settings
+      {!showOverview && <button type="button" data-testid="settings-sub-back" onClick={onSubPageBack}>Back</button>}
+    </div>
+  ),
 }))
 
 vi.mock('./AdminView', () => ({
@@ -757,6 +775,53 @@ describe('ChatLayout - Tab Memory', () => {
       fireEvent.touchEnd(view, { changedTouches: [{ identifier: 1, clientX: 125, clientY: 310 }] })
 
       await waitFor(() => expect(screen.getByTestId('probe-path').textContent).toBe('/settings'))
+    })
+
+    it.each(['omemo', 'openpgp'])('returns from the %s screen to the encryption overview on a left-edge swipe', async (method) => {
+      render(<ChatLayoutWithProbe initialRoute={`/settings/encryption/${method}`} />)
+
+      const view = await screen.findByTestId('settings-view')
+      // The overview stays mounted underneath, so the drag reveals it rather than the settings list.
+      expect(screen.getByTestId('settings-overview')).toBeInTheDocument()
+      fireEvent.touchStart(view, { touches: [{ identifier: 1, clientX: 12, clientY: 300 }] })
+      fireEvent.touchMove(view, { touches: [{ identifier: 1, clientX: 125, clientY: 310 }] })
+      fireEvent.touchEnd(view, { changedTouches: [{ identifier: 1, clientX: 125, clientY: 310 }] })
+
+      await waitFor(() => expect(screen.getByTestId('probe-path').textContent).toBe('/settings/encryption'))
+    })
+
+    it('hides the covered encryption overview from focus and assistive tech', async () => {
+      render(<ChatLayoutWithProbe initialRoute="/settings/encryption/omemo" />)
+
+      await screen.findByTestId('settings-view')
+      const covered = screen.getByTestId('settings-overview').parentElement!
+      expect(covered).toHaveAttribute('inert')
+      expect(covered).toHaveAttribute('aria-hidden', 'true')
+    })
+
+    it('keeps the same settings screen mounted when moving between the overview and a method', async () => {
+      render(
+        <MemoryRouter initialEntries={['/settings/encryption', '/settings/encryption/omemo']} initialIndex={1}>
+          <ChatLayout />
+          <HistoryProbe />
+        </MemoryRouter>,
+      )
+
+      const view = await screen.findByTestId('settings-view')
+      fireEvent.click(screen.getByTestId('probe-back'))
+      await waitFor(() => expect(screen.queryByTestId('settings-overview')).not.toBeInTheDocument())
+      expect(screen.getByTestId('settings-view')).toBe(view)
+    })
+
+    it.each(['omemo', 'openpgp'])('goes back from the %s screen on the first Back after narrowing from a wide window', async (method) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
+      render(<ChatLayoutWithProbe initialRoute={`/settings/encryption/${method}`} />)
+      await screen.findByTestId('settings-view')
+
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+      fireEvent.click(screen.getByTestId('settings-sub-back'))
+
+      await waitFor(() => expect(screen.getByTestId('probe-path').textContent).toBe('/settings/encryption'))
     })
 
     it('keeps the conversation open during a vertical scroll from the edge', () => {
@@ -1308,6 +1373,23 @@ describe('ChatLayout - Session Storage Restore (Dual-Persistence Bug Prevention)
     })
   })
 
+  it('restores the open Encryption method screen after a reload', async () => {
+    vi.mocked(sessionStorage.getSavedViewState).mockReturnValue({
+      sidebarView: 'settings',
+      activeConversationId: null,
+      activeRoomJid: null,
+      selectedContactJid: null,
+      settingsCategory: 'encryption',
+      settingsSubPage: 'omemo',
+    })
+
+    render(<ChatLayoutWithProbe />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('probe-path')).toHaveTextContent('/settings/encryption/omemo')
+    })
+  })
+
   it('should handle session storage with both null correctly (fresh state)', async () => {
     // Scenario: Fresh session, nothing was active
     vi.mocked(sessionStorage.getSavedViewState).mockReturnValue({
@@ -1397,7 +1479,8 @@ describe('ChatLayout - EmptyState visual design', () => {
   })
 
   it('renders the empty-state with an accent mark and a display-font title', () => {
-    render(<ChatLayoutWithRouter initialRoute="/messages" />)
+    // The Rooms view has no first-run welcome, so it shows the plain empty pane.
+    render(<ChatLayoutWithRouter initialRoute="/rooms" />)
     // title carries the display font utility
     const title = screen.getByRole('heading', { level: 2 })
     expect(title.className).toMatch(/font-display/)
@@ -1405,6 +1488,57 @@ describe('ChatLayout - EmptyState visual design', () => {
     const mark = title.parentElement?.querySelector('.rounded-full')
     expect(mark?.className).toMatch(/fluux-brand/)
     expect(mark?.className).not.toMatch(/bg-fluux-sidebar/)
+    expect(screen.queryByText('Welcome to Fluux')).not.toBeInTheDocument()
+  })
+
+  it('welcomes an account with no conversation, offering to start one or browse rooms', () => {
+    setMockState({ conversations: new Map() })
+    render(<ChatLayoutWithRouter initialRoute="/messages" />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Welcome to Fluux' })).toBeInTheDocument()
+    expect(screen.getByTestId('empty-state')).toHaveAttribute('data-first-run')
+    expect(screen.getByRole('button', { name: 'Start a conversation' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Browse Rooms' })).toBeInTheDocument()
+  })
+})
+
+describe('ChatLayout - keyboard focus with a modal open', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(sessionStorage.getSavedViewState).mockReturnValue(null)
+    setMockState({ activeConversationId: null, activeRoomJid: null, isArchivedResult: false })
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // The modal mounts first, as the share window does inside the layout, so its own focus
+  // restore runs before the layout's visibility handler and cannot hide a stolen focus.
+  const renderWithModal = () => render(<>
+    <ModalOverlay onClose={vi.fn()}><input aria-label="Search contacts" /></ModalOverlay>
+    <ChatLayoutWithRouter initialRoute="/rooms" />
+  </>)
+
+  it('leaves focus in a modal that is open when the layout mounts', () => {
+    renderWithModal()
+    const input = screen.getByLabelText('Search contacts')
+    expect(input).toHaveFocus()
+    act(() => { vi.advanceTimersByTime(150) })
+    expect(input).toHaveFocus()
+  })
+
+  it('leaves focus in an open modal when the window becomes visible again', () => {
+    renderWithModal()
+    const input = screen.getByLabelText('Search contacts')
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(input).toHaveFocus()
+  })
+
+  it('still focuses the layout for keyboard shortcuts when no modal is open', () => {
+    const { container } = render(<ChatLayoutWithRouter initialRoute="/rooms" />)
+    act(() => { vi.advanceTimersByTime(150) })
+    expect(container.querySelector('.chrome-shell')).toHaveFocus()
   })
 })
 
@@ -1989,5 +2123,73 @@ describe('ChatLayout - Escape marks the active conversation read (spec §3)', ()
 
     expect(mockMarkChatReadToNewest).not.toHaveBeenCalled()
     expect(mockMarkRoomReadToNewest).not.toHaveBeenCalled()
+  })
+})
+
+// Intent: the captain asked for a keyboard shortcut to pin and unpin the open conversation (Alt+P).
+// These cover ChatLayout's wiring: the handler exists only where the bar shows and acts only on a
+// conversation that is on screen. The key matching itself is in useKeyboardShortcuts.test.tsx.
+describe('ChatLayout - Alt+P pins the conversation on screen', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useMessageRequestPreviewStore.setState({ previewJid: null })
+    setMockState({
+      activeConversationId: null,
+      activeRoomJid: null,
+      chatActivationPending: false,
+      roomActivationPending: false,
+      isArchivedResult: false,
+      conversations: new Map(),
+      rooms: new Map(),
+    })
+  })
+  beforeEach(() => { pinHooks.barShown = true })
+  afterEach(() => {
+    pinHooks.barShown = false
+    useMessageRequestPreviewStore.setState({ previewJid: null })
+  })
+
+  const onTogglePin = () => (lastKeyboardShortcutsOptions.current as { onTogglePin?: () => void } | null)?.onTogglePin
+
+  it('passes no handler where the bar is not shown', async () => {
+    pinHooks.barShown = false
+    setMockState({ activeConversationId: 'alice@example.com' })
+    render(<ChatLayoutWithRouter initialRoute="/messages/alice@example.com" />)
+    expect(await screen.findByTestId('chat-view')).toBeInTheDocument()
+    expect(onTogglePin()).toBeUndefined()
+  })
+
+  it('toggles the displayed chat', async () => {
+    setMockState({ activeConversationId: 'alice@example.com' })
+    render(<ChatLayoutWithRouter initialRoute="/messages/alice@example.com" />)
+    expect(await screen.findByTestId('chat-view')).toBeInTheDocument()
+    onTogglePin()?.()
+    expect(pinHooks.toggle).toHaveBeenCalledExactlyOnceWith('alice@example.com', 'chat')
+  })
+
+  it('toggles the displayed room', async () => {
+    setMockState({ activeRoomJid: 'room@conference.example.com' })
+    render(<ChatLayoutWithRouter initialRoute="/rooms/room@conference.example.com" />)
+    expect(await screen.findByTestId('room-view')).toBeInTheDocument()
+    onTogglePin()?.()
+    expect(pinHooks.toggle).toHaveBeenCalledExactlyOnceWith('room@conference.example.com', 'room')
+  })
+
+  it('does nothing in Settings, where a remembered conversation is not on screen', async () => {
+    setMockState({ activeConversationId: 'alice@example.com' })
+    render(<ChatLayoutWithRouter initialRoute="/settings" />)
+    expect(await screen.findByTestId('settings-view')).toBeInTheDocument()
+    onTogglePin()?.()
+    expect(pinHooks.toggle).not.toHaveBeenCalled()
+  })
+
+  it('does nothing while a message request preview is on screen', async () => {
+    setMockState({ activeConversationId: 'alice@example.com' })
+    render(<ChatLayoutWithRouter initialRoute="/messages/alice@example.com" />)
+    expect(await screen.findByTestId('chat-view')).toBeInTheDocument()
+    // ChatLayout clears a preview when the active view changes, so open it after the first render.
+    await act(async () => useMessageRequestPreviewStore.setState({ previewJid: 'stranger@example.com' }))
+    onTogglePin()?.()
+    expect(pinHooks.toggle).not.toHaveBeenCalled()
   })
 })

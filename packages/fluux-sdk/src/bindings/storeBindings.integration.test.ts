@@ -99,6 +99,10 @@ describe('SDK Event Bindings Integration', () => {
         removeContact: mockStores.roster.removeContact,
         updatePresence: mockStores.roster.updatePresence,
         removePresence: mockStores.roster.removePresence,
+        queuePresence: mockStores.roster.queuePresence,
+        queuePresenceRemoval: mockStores.roster.queuePresenceRemoval,
+        queueAvatar: mockStores.roster.queueAvatar,
+        flushPresence: mockStores.roster.flushPresence,
         setPresenceError: mockStores.roster.setPresenceError,
         updateAvatar: mockStores.roster.updateAvatar,
       } as unknown as StoreRefs['roster'],
@@ -201,7 +205,7 @@ describe('SDK Event Bindings Integration', () => {
       xmppClient['emitSDK']('chat:message', { message, isLiveArrival: true } as any)
 
       // Assert
-      expect(mockStores.chat.addMessage).toHaveBeenCalledWith(message, { isLiveArrival: true })
+      expect(mockStores.chat.addMessage).toHaveBeenCalledWith(message, { isLiveArrival: true, onAccepted: expect.any(Function) })
     })
 
     it('should call store.room.setRoomJoined when emitSDK(room:joined) is called', () => {

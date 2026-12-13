@@ -106,12 +106,12 @@ async function startRun(accounts: Accounts) {
   // The web build: openpgp.js, key in IndexedDB, session passphrase.
   const { setPlatformForTesting } = await import('@/platform')
   const restorePlatform = setPlatformForTesting({ shell: 'web', os: 'macos' })
-  const { setSessionPassphrase, clearSessionPassphrase } = await import('./webPassphraseStore')
+  const { setSessionPassphrase, clearSessionPassphrase } = await import('@fluux/openpgp-plugin')
   setSessionPassphrase('scratch-session-passphrase-flm157')
 
   const { client: xmppClient, xml } = await import('@xmpp/client')
   const { E2EEManager, InMemoryStorageBackend } = await import('@fluux/sdk')
-  const { WebOpenPGPPlugin } = await import('./WebOpenPGPPlugin')
+  const { WebOpenPGPPlugin } = await import('@fluux/openpgp-plugin/web')
   type Primitives = ConstructorParameters<typeof E2EEManager>[0]['xmpp']
   const toElement = (data: XMLElementData): Element =>
     xml(data.name, data.attrs, ...data.children.map((c) => typeof c === 'string' ? c : toElement(c)))
@@ -342,7 +342,7 @@ describe.skipIf(!accountsPath || session !== 'resumed')(`OpenPGP resume replay a
       // The message cache (IndexedDB), where a deferred decrypt repairs a
       // message of a closed conversation. Polled for up to 10 s so the
       // transcript shows whether, and when, the stored text becomes readable.
-      const cachedBodies = async () => Object.fromEntries((await getMessages(accounts.bob.jid))
+      const cachedBodies = async () => Object.fromEntries((await getMessages('chat', accounts.bob.jid))
         .filter((m) => plaintexts.has(m.id)).map((m) => [m.id, m.body]))
       const allReadable = (bodies: Record<string, string | undefined>) => [...plaintexts].every(([id, text]) => bodies[id] === text)
       let cached = await cachedBodies()
@@ -499,7 +499,7 @@ describe.skipIf(!accountsPath || !latePlugin)(`OpenPGP messages stored before th
     // Bob's conversation is not open, so its messages are kept in the message
     // cache; the in-memory store holds only those of a loaded conversation.
     const stored = () => (chatStore.getState().messages.get(accounts.bob.jid) ?? []).filter((m) => plaintexts.has(m.id))
-    const cachedRows = async () => (await getMessages(accounts.bob.jid)).filter((m) => plaintexts.has(m.id))
+    const cachedRows = async () => (await getMessages('chat', accounts.bob.jid)).filter((m) => plaintexts.has(m.id))
     // The body each message was first cached with.
     const firstBody = new Map<string, string | undefined>()
     const cachedBeforePlugin = async () => {

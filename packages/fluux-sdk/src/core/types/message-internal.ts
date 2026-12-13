@@ -16,6 +16,8 @@ import type { RoomMessage } from './room'
 
 export interface MessageImplState {
   reactionTimestamps?: Record<string, number>
+  /** Compatibility masking can hide replayed text but cannot authorize Saved redaction. */
+  retractionMaskOnly?: true
   /**
    * Local persistence opt-out. When true, the message is kept in the in-memory
    * store only — not written to the local IndexedDB cache or the search index.
@@ -56,6 +58,10 @@ export type StoredMessage = Message & MessageImplState
 
 /** A stored room message: the public {@link RoomMessage} plus internal impl-state. */
 export type StoredRoomMessage = RoomMessage & MessageImplState
+
+export function isRetractionMaskOnly(message: Message | RoomMessage): boolean {
+  return message.type === 'chat' && (message as StoredMessage).retractionMaskOnly === true
+}
 
 /**
  * Whether a message is marked local-store-only. Centralizes the read so the
@@ -100,7 +106,7 @@ export function withCorrectionStanzaId(existing: string[] | undefined, stanzaId:
   return existing?.includes(stanzaId) ? existing : [...(existing ?? []), stanzaId]
 }
 
-export type CorrectionAlternative = Partial<Pick<Message, 'body' | 'originalBody' | 'attachment' | 'securityContext' | 'encryptedPayload' | 'unsupportedEncryption' | 'isEdited'>> &
+export type CorrectionAlternative = Partial<Pick<Message, 'references' | 'forwarded' | 'body' | 'originalBody' | 'attachment' | 'securityContext' | 'encryptedPayload' | 'contentAvailability' | 'unsupportedEncryption' | 'isEdited'>> &
   Pick<MessageImplState, 'correctionRevision' | 'correctionTimestamp' | 'correctionTimestampSource' | 'correctionStanzaIds'>
 
 export type CorrectionUpdates = MessageImplState & CorrectionAlternative & { isEdited?: boolean; isRetracted?: boolean; encryptedPayload?: string; from?: string; occupantId?: string }
@@ -200,8 +206,9 @@ function mergeReceiveOrder(a: CorrectionReceiveOrder | undefined, b: CorrectionR
 
 export function correctionContent(message: CorrectionUpdates): CorrectionAlternative {
   return {
+    references: message.references,
     body: message.body, originalBody: message.originalBody, attachment: message.attachment,
-    securityContext: message.securityContext, encryptedPayload: message.encryptedPayload,
+    securityContext: message.securityContext, encryptedPayload: message.encryptedPayload, contentAvailability: message.contentAvailability,
     unsupportedEncryption: message.unsupportedEncryption, isEdited: message.isEdited,
     correctionRevision: message.correctionRevision, correctionTimestamp: message.correctionTimestamp,
     correctionTimestampSource: message.correctionTimestampSource, correctionStanzaIds: message.correctionStanzaIds,

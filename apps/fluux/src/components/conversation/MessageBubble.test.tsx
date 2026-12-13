@@ -4,13 +4,15 @@ import { roomMessageFixture } from '@/test-utils/roomMessages'
 import { messageRowId, findMessageRowElement, messageTargetRowId } from './messageRowIdentity'
 import { MessageTargetProvider } from './messageTargetContext'
 import { pickChromeSampleEl, pickWidthSampleEl } from './useRowMetrics'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
 import { MessageBubble, buildReplyContext, type MessageBubbleProps } from './MessageBubble'
 import type { BaseMessage } from '@fluux/sdk'
 import { useExpandedMessagesStore } from '@/stores/expandedMessagesStore'
 import { useWrappedCodeBlocksStore } from '@/stores/wrappedCodeBlocksStore'
-import { setPeerVerified, clearPeerVerified } from '@/stores/verifiedPeerKeysStore'
+import { createPluginStorage, InMemoryStorageBackend } from '@fluux/sdk'
+import { TrustRecordStore } from '@fluux/openpgp-plugin'
+import { setOpenPGPTrustView } from '@/e2ee/openpgpTrustView'
 import type { DensityMode } from '@/stores/settingsStore'
 import { useRef, type ReactNode } from 'react'
 import { MessageToolbar, type MessageToolbarProps } from './MessageToolbar'
@@ -22,7 +24,8 @@ vi.mock('@/platform/ios/haptics', () => ({ iosHaptic: haptic }))
 // Mock i18next
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    // A closed poll's title is a parameter of its sentence, and copy metadata must carry it.
+    t: (key: string, options?: Record<string, unknown>) => key === 'preview.pollClosed' ? `${key}:${options?.title}` : key,
     i18n: { language: 'en' },
   }),
 }))
@@ -60,7 +63,7 @@ vi.mock('@/stores/settingsStore', () => ({
 }))
 
 // Create a base message for testing
-function createTestMessage(overrides: Partial<BaseMessage> = {}): BaseMessage {
+function createTestMessage(overrides: Partial<BaseMessage> = {}): MessageBubbleProps['message'] {
   return {
     stanzaId: undefined, originId: undefined,
     type: 'chat',
@@ -70,7 +73,7 @@ function createTestMessage(overrides: Partial<BaseMessage> = {}): BaseMessage {
     timestamp: new Date('2024-01-15T14:30:00Z'),
     isOutgoing: false,
     ...overrides,
-  }
+  } as MessageBubbleProps['message']
 }
 
 // Default props for MessageBubble
@@ -79,7 +82,6 @@ function createDefaultProps(overrides: Partial<MessageBubbleProps> = {}): Messag
     message: createTestMessage(),
     showAvatar: true,
     isLastOutgoing: false,
-    isLastMessage: false,
     senderName: 'Alice',
     senderColor: 'rgb(100, 100, 200)',
     avatarIdentifier: 'alice@example.com',
@@ -102,7 +104,10 @@ describe('MessageBubble', () => {
       from: `${roomJid}/Alice`, nick: 'Alice', occupantId: 'alice', stanzaId: '1731490000123456' })
     const props = createDefaultProps({ message, supportsMAM: false })
     const view = render(<MessageBubble {...props} />)
-    expect(screen.getByLabelText('chat.moreOptions')).toBeDisabled()
+    // Without archive support only Save is offered; the link action appears once it is discovered.
+    fireEvent.click(screen.getByLabelText('chat.moreOptions'))
+    expect(screen.queryByText('chat.copyMessageLink')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('chat.moreOptions'))
     view.rerender(<MessageBubble {...props} supportsMAM />)
     const more = screen.getByLabelText('chat.moreOptions')
     expect(more).not.toBeDisabled()
@@ -121,6 +126,19 @@ describe('MessageBubble', () => {
     fireEvent.click(screen.getAllByLabelText('chat.reactWith')[0])
     expect(targets).toEqual([stamped])
   })
+
+  it('FLM-402 highlights the whole find query as it is typed and clears when find closes', () => {
+    const message = createTestMessage({ body: 'Here is the final poster for the launch night' })
+    const props = createDefaultProps({ message })
+    const view = render(<MessageBubble {...props} highlightTerms={['po']} />)
+    const marks = () => Array.from(view.container.querySelectorAll('mark'), (mark) => mark.textContent)
+    expect(marks()).toEqual(['po'])
+    view.rerender(<MessageBubble {...props} highlightTerms={['poster']} />)
+    expect(marks()).toEqual(['poster'])
+    view.rerender(<MessageBubble {...props} highlightTerms={[]} />)
+    expect(marks()).toEqual([])
+  })
+
   it('expands only the selected chat twin', () => {
     const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(700)
     useExpandedMessagesStore.getState().clear()
@@ -142,6 +160,48 @@ describe('MessageBubble', () => {
   })
 
   describe('Touch actions', () => {
+    // Issue #61 preserves retraction eligibility across every Reply surface.
+    it.each(['chat', 'groupchat'] as const)('closes an open %s touch sheet when its target retracts', type => {
+      vi.useFakeTimers()
+      try {
+        const props = createDefaultProps({ message: createTestMessage({ type }) })
+        const view = render(<MessageBubble {...props} />)
+        fireEvent.touchStart(screen.getByText('Hello, world!').closest('[data-msg-chrome]')!)
+        act(() => vi.advanceTimersByTime(500))
+        expect(screen.getByRole('dialog', { name: 'chat.moreOptions' })).toBeInTheDocument()
+        view.rerender(<MessageBubble {...props} message={{ ...props.message, isRetracted: true, body: '' }} />)
+        expect(screen.queryByRole('dialog', { name: 'chat.moreOptions' })).not.toBeInTheDocument()
+        expect(props.onReply).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('updates Reply eligibility on every surface when the composer is occupied', () => {
+      vi.useFakeTimers()
+      try {
+        const props = createDefaultProps()
+        const view = render(<MessageBubble {...props} />)
+        expect(screen.getByRole('button', { name: 'chat.reply' })).toBeInTheDocument()
+        view.rerender(<MessageBubble {...props} replyDisabled />)
+        expect(screen.queryByRole('button', { name: 'chat.reply' })).not.toBeInTheDocument()
+        fireEvent.contextMenu(screen.getByText('Hello, world!'))
+        const menu = screen.getByRole('menu', { name: 'chat.moreOptions' })
+        expect(menu).toBeInTheDocument()
+        expect(within(menu).queryByRole('button', { name: 'chat.reply' })).not.toBeInTheDocument()
+        fireEvent.keyDown(menu, { key: 'Escape' })
+        expect(screen.queryByRole('menu', { name: 'chat.moreOptions' })).not.toBeInTheDocument()
+        fireEvent.touchStart(screen.getByText('Hello, world!').closest('[data-msg-chrome]')!)
+        act(() => vi.advanceTimersByTime(500))
+        const sheet = screen.getByRole('dialog', { name: 'chat.moreOptions' })
+        expect(sheet).toBeInTheDocument()
+        expect(within(sheet).queryByRole('button', { name: 'chat.reply' })).not.toBeInTheDocument()
+        expect(props.onReply).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it.each([
       { isOutgoing: false, showAvatar: true },
       { isOutgoing: true, showAvatar: true },
@@ -241,7 +301,7 @@ describe('MessageBubble', () => {
         fireEvent.touchStart(screen.getByRole('button', { name: '👍1' }))
         act(() => vi.advanceTimersByTime(500))
         expect(screen.getByRole('dialog', { name: 'chat.reactions' })).toBeInTheDocument()
-        const hiddenMessage: BaseMessage = change === 'removed' ? { ...message, reactions: {} }
+        const hiddenMessage: MessageBubbleProps['message'] = change === 'removed' ? { ...message, reactions: {} }
           : change === 'empty' ? { ...message, reactions: { '👍': [] } }
           : change === 'retracted' ? { ...message, isRetracted: true }
           : { ...message, poll: { title: 'Vote', options: [{ emoji: '👍', label: 'Yes' }], settings: { allowMultiple: false, hideResultsBeforeVote: false } } }
@@ -609,9 +669,8 @@ describe('MessageBubble', () => {
       })
       render(<MessageBubble {...props} />)
 
-      // The reaction picker would need to be opened first
-      // This test verifies the callback is wired up correctly
-      expect(onReaction).not.toHaveBeenCalled()
+      fireEvent.click(screen.getAllByLabelText('chat.reactWith')[0])
+      expect(onReaction).toHaveBeenCalledExactlyOnceWith('👍')
     })
   })
 
@@ -621,11 +680,10 @@ describe('MessageBubble', () => {
         message: createTestMessage({ isOutgoing: false }),
         canModerate: true,
       })
-      const { container } = render(<MessageBubble {...props} />)
-
-      // The toolbar should be present (not hidden by retracted check)
-      // canDelete is true because canModerate is true
-      expect(container.querySelector('[data-message-id="msg-1"]')).toBeInTheDocument()
+      render(<MessageBubble {...props} />)
+      fireEvent.contextMenu(screen.getByText('Hello, world!'))
+      const menu = screen.getByRole('menu', { name: 'chat.moreOptions' })
+      expect(within(menu).getByRole('button', { name: 'chat.deleteMessage' })).toBeInTheDocument()
     })
 
     it('does not show delete button for non-outgoing messages without canModerate', () => {
@@ -633,10 +691,11 @@ describe('MessageBubble', () => {
         message: createTestMessage({ isOutgoing: false }),
         canModerate: false,
       })
-      const { container } = render(<MessageBubble {...props} />)
-
-      // canDelete should be false (not outgoing and canModerate is false)
-      expect(container.querySelector('[data-message-id="msg-1"]')).toBeInTheDocument()
+      render(<MessageBubble {...props} />)
+      fireEvent.contextMenu(screen.getByText('Hello, world!'))
+      const menu = screen.getByRole('menu', { name: 'chat.moreOptions' })
+      expect(within(menu).getByRole('button', { name: 'chat.copyMessage' })).toBeInTheDocument()
+      expect(within(menu).queryByRole('button', { name: 'chat.deleteMessage' })).not.toBeInTheDocument()
     })
   })
 
@@ -677,64 +736,137 @@ describe('MessageBubble', () => {
       ).toBeNull()
     })
 
-    it('upgrades a tofu lock to verified once the peer is verified out-of-band', () => {
-      // Frozen-color regression: verifying a peer must recolor their already-
-      // decrypted `tofu` messages to `verified` live — the stored
-      // securityContext.trust does NOT change, so the bubble must derive the
-      // displayed trust from the live verification store.
-      const peer = 'verifytest@example.com'
-      const fingerprint = 'AAAA1111BBBB2222CCCC3333DDDD4444EEEE5555'
-      clearPeerVerified(peer)
-      const props = createDefaultProps({
-        message: createTestMessage({
-          from: peer,
-          // The message carries its signing fingerprint; the live upgrade keys
-          // on a MATCH against the verified one, not mere JID existence.
-          securityContext: { protocolId: 'openpgp', trust: 'tofu', fingerprint },
-        }),
-      })
-      const { container } = render(<MessageBubble {...props} />)
-      expect(
-        container.querySelector('[aria-label="Encrypted with openpgp, trust tofu"]'),
-      ).not.toBeNull()
+    describe('continuation trust cue', () => {
+      const cue = (container: HTMLElement) => container.querySelector('[data-msg-trust-cue]')
 
-      // User confirms the peer's fingerprint out-of-band — a store update only,
-      // no prop/securityContext change on the message.
-      act(() => {
-        setPeerVerified(peer, fingerprint)
+      it('shows no gutter cue when the row matches its group header', () => {
+        const ctx = { protocolId: 'openpgp', trust: 'tofu' as const }
+        const props = createDefaultProps({
+          message: createTestMessage({ securityContext: ctx }),
+          showAvatar: false,
+          groupSecurityContext: ctx,
+        })
+        const { container } = render(<MessageBubble {...props} />)
+        expect(cue(container)).toBeNull()
       })
 
-      expect(
-        container.querySelector('[aria-label="Encrypted with openpgp, trust verified"]'),
-      ).not.toBeNull()
-      expect(
-        container.querySelector('[aria-label="Encrypted with openpgp, trust tofu"]'),
-      ).toBeNull()
-      clearPeerVerified(peer)
+      it('shows the row trust in the gutter when it differs from its group header', () => {
+        const props = createDefaultProps({
+          message: createTestMessage({ securityContext: { protocolId: 'openpgp', trust: 'untrusted' } }),
+          showAvatar: false,
+          groupSecurityContext: { protocolId: 'openpgp', trust: 'tofu' },
+        })
+        const { container } = render(<MessageBubble {...props} />)
+        const gutterCue = cue(container)
+        expect(gutterCue).not.toBeNull()
+        expect(gutterCue!.querySelector('[aria-label="Encrypted with openpgp, trust untrusted"]')).not.toBeNull()
+      })
+
+      it('shows no gutter cue on a header row', () => {
+        const props = createDefaultProps({
+          message: createTestMessage({ securityContext: { protocolId: 'openpgp', trust: 'untrusted' } }),
+          showAvatar: true,
+          groupSecurityContext: { protocolId: 'openpgp', trust: 'tofu' },
+        })
+        const { container } = render(<MessageBubble {...props} />)
+        expect(cue(container)).toBeNull()
+      })
     })
 
-    it('downgrades a verified lock back to tofu when verification is cleared', () => {
-      const peer = 'verifytest2@example.com'
-      const fingerprint = 'FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000'
-      setPeerVerified(peer, fingerprint)
-      const props = createDefaultProps({
-        message: createTestMessage({
-          from: peer,
-          securityContext: { protocolId: 'openpgp', trust: 'verified', fingerprint },
-        }),
+    describe('live key decisions', () => {
+      // The plugin keeps the user's decision about each key in its trust
+      // records; the bubble reads them through the plugin's trust view.
+      let records: TrustRecordStore
+      beforeEach(async () => {
+        records = new TrustRecordStore()
+        await records.attach(createPluginStorage(new InMemoryStorageBackend(), 'e2ee/openpgp'))
+        setOpenPGPTrustView({
+          getTrustState: () => ({ status: 'sealed' }),
+          getOwnKeyConflict: () => null,
+          getKeyDecisions: (peer) => records.decisionsView(peer),
+          subscribeTrustView: (listener) => records.subscribe((change) => listener(change.peers)),
+        }, { onConversationSecurityChanged: () => () => {} })
       })
-      const { container } = render(<MessageBubble {...props} />)
-      expect(
-        container.querySelector('[aria-label="Encrypted with openpgp, trust verified"]'),
-      ).not.toBeNull()
+      afterEach(() => setOpenPGPTrustView(null))
 
-      act(() => {
-        clearPeerVerified(peer)
+      it('upgrades a tofu lock to verified once the signing key is verified out-of-band', () => {
+        // Frozen-color regression: verifying a key must recolor the already-
+        // decrypted `tofu` messages it signed to `verified` live — the stored
+        // securityContext.trust does NOT change, so the bubble must derive the
+        // displayed trust from the live decisions.
+        const peer = 'verifytest@example.com'
+        const fingerprint = 'AAAA1111BBBB2222CCCC3333DDDD4444EEEE5555'
+        const props = createDefaultProps({
+          message: createTestMessage({
+            from: peer,
+            // The message carries its signing fingerprint; the live upgrade keys
+            // on that key's decision, not on the contact having any verified key.
+            securityContext: { protocolId: 'openpgp', trust: 'tofu', fingerprint },
+          }),
+        })
+        const { container } = render(<MessageBubble {...props} />)
+        expect(
+          container.querySelector('[aria-label="Encrypted with openpgp, trust tofu"]'),
+        ).not.toBeNull()
+
+        // User confirms the key out-of-band — a decision only, no
+        // prop/securityContext change on the message.
+        act(() => {
+          records.setDecision(peer, fingerprint, 'verified')
+        })
+
+        expect(
+          container.querySelector('[aria-label="Encrypted with openpgp, trust verified"]'),
+        ).not.toBeNull()
+        expect(
+          container.querySelector('[aria-label="Encrypted with openpgp, trust tofu"]'),
+        ).toBeNull()
       })
 
-      expect(
-        container.querySelector('[aria-label="Encrypted with openpgp, trust tofu"]'),
-      ).not.toBeNull()
+      it('raises a gutter cue when verifying one key splits a group whose stored trust is identical', () => {
+        const peer = 'splitkeys@example.com'
+        const headerKey = '1111AAAA1111AAAA1111AAAA1111AAAA1111AAAA'
+        const rowKey = '2222BBBB2222BBBB2222BBBB2222BBBB2222BBBB'
+        const props = createDefaultProps({
+          message: createTestMessage({ from: peer, securityContext: { protocolId: 'openpgp', trust: 'tofu', fingerprint: rowKey } }),
+          showAvatar: false,
+          groupSecurityContext: { protocolId: 'openpgp', trust: 'tofu', fingerprint: headerKey },
+        })
+        const { container } = render(<MessageBubble {...props} />)
+        expect(container.querySelector('[data-msg-trust-cue]')).toBeNull()
+
+        act(() => {
+          records.setDecision(peer, rowKey, 'verified')
+        })
+
+        expect(
+          container.querySelector('[data-msg-trust-cue] [aria-label="Encrypted with openpgp, trust verified"]'),
+        ).not.toBeNull()
+      })
+
+      it('downgrades a verified lock back to tofu when verification is removed', () => {
+        const peer = 'verifytest2@example.com'
+        const fingerprint = 'FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000'
+        records.setDecision(peer, fingerprint, 'verified')
+        const props = createDefaultProps({
+          message: createTestMessage({
+            from: peer,
+            securityContext: { protocolId: 'openpgp', trust: 'verified', fingerprint },
+          }),
+        })
+        const { container } = render(<MessageBubble {...props} />)
+        expect(
+          container.querySelector('[aria-label="Encrypted with openpgp, trust verified"]'),
+        ).not.toBeNull()
+
+        act(() => {
+          records.setDecision(peer, fingerprint, 'tofu')
+        })
+
+        expect(
+          container.querySelector('[aria-label="Encrypted with openpgp, trust tofu"]'),
+        ).not.toBeNull()
+      })
     })
 
     it('re-renders the tooltip when only the security notes change', () => {
@@ -912,7 +1044,7 @@ describe('MessageBubble', () => {
       const { container, rerender } = render(<MessageBubble {...props} />)
 
       const messageDiv = container.firstChild as HTMLElement
-      expect(messageDiv.getAttribute('data-message-body')).toBe('📊 Poll closed: Lunch where?')
+      expect(messageDiv.getAttribute('data-message-body')).toBe('📊 preview.pollClosed:Lunch where?')
 
       rerender(
         <MessageBubble
@@ -949,19 +1081,32 @@ describe('MessageBubble', () => {
     })
 
     it('shows the reply button on the last message when it is a whisper', () => {
-      render(<MessageBubble {...whisperProps({ isLastMessage: true })} />)
+      render(<MessageBubble {...whisperProps()} />)
 
       expect(screen.getByRole('button', { name: 'chat.reply' })).toBeInTheDocument()
     })
 
-    it('keeps the reply button hidden on the last message when it is public', () => {
-      render(<MessageBubble {...createDefaultProps({ isLastMessage: true })} />)
+    // Issue #61: row position must not suppress Reply in direct chats or rooms;
+    // this owns toolbar availability and callback wiring, not send serialization.
+    it.each([
+      ['chat', false], ['chat', true],
+      ['groupchat', false], ['groupchat', true],
+    ] as const)('offers Reply for %s outgoing=%s', (type, isOutgoing) => {
+      const onReply = vi.fn()
+      render(<MessageBubble {...createDefaultProps({
+        message: createTestMessage({ type, isOutgoing }),
+        isLastOutgoing: isOutgoing,
+        onReply,
+      })} />)
 
-      expect(screen.queryByRole('button', { name: 'chat.reply' })).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'chat.reply' }))
+      expect(onReply).toHaveBeenCalledTimes(1)
+      if (isOutgoing) expect(screen.getByRole('button', { name: 'chat.editMessage' })).toBeInTheDocument()
+      else expect(screen.queryByRole('button', { name: 'chat.editMessage' })).not.toBeInTheDocument()
     })
 
     it('hides the reply button on a whisper when the counterpart left the room', () => {
-      render(<MessageBubble {...whisperProps({ isLastMessage: true, counterpartPresent: false })} />)
+      render(<MessageBubble {...whisperProps({ counterpartPresent: false })} />)
 
       expect(screen.queryByRole('button', { name: 'chat.reply' })).not.toBeInTheDocument()
     })
@@ -975,6 +1120,20 @@ describe('MessageBubble', () => {
       fireEvent.click(header!)
 
       expect(onReply).toHaveBeenCalledTimes(1)
+    })
+
+    // Issue #61's eligibility guards apply to the private-thread header as well as Reply buttons.
+    it.each([
+      ['composer or membership blocks Reply', { replyDisabled: true }],
+      ['read-only preview', { readOnlyActions: true }],
+      ['retracted target', { message: createTestMessage({ isRetracted: true, body: '' }) }],
+    ] as const)('renders the private-thread header as a plain label for %s', (_state, overrides) => {
+      const props = whisperProps(overrides)
+      render(<MessageBubble {...props} />)
+      const label = screen.getByText('rooms.whisperThread')
+      expect(label).toBeInTheDocument()
+      expect(label.closest('button')).toBeNull()
+      expect(props.onReply).not.toHaveBeenCalled()
     })
 
     it('renders the thread header as plain text when the counterpart left the room', () => {
@@ -991,7 +1150,6 @@ describe('MessageBubble', () => {
       render(<MessageBubble {...whisperProps({
         message: createTestMessage({ isOutgoing: true }),
         isLastOutgoing: true,
-        isLastMessage: true,
       })} />)
 
       expect(screen.getByRole('button', { name: 'chat.editMessage' })).toBeInTheDocument()
@@ -1002,7 +1160,7 @@ describe('MessageBubble', () => {
 
     it('shows react but hides edit and delete on an incoming whisper', () => {
       render(<MessageBubble {...whisperProps({
-        message: createTestMessage({ isOutgoing: false }),
+        message: createTestMessage({ isOutgoing: false, isPrivate: true } as Partial<BaseMessage>),
       })} />)
 
       expect(screen.getByRole('button', { name: 'chat.moreReactions' })).toBeInTheDocument()
@@ -1015,7 +1173,6 @@ describe('MessageBubble', () => {
       render(<MessageBubble {...whisperProps({
         message: createTestMessage({ isOutgoing: true }),
         isLastOutgoing: true,
-        isLastMessage: true,
         counterpartPresent: false,
       })} />)
 
@@ -1036,7 +1193,7 @@ describe('buildReplyContext', () => {
       id: 'shared', occupantId: 'peer', stanzaId: 'first', body: 'First row' })
     const second = roomMessageFixture({ ...first, stanzaId: 'second', body: 'Second row' })
     const reply = createTestMessage({ type: 'groupchat', id: 'reply', body: 'Reply body', replyTo: { id: second.stanzaId } })
-    const context = buildReplyContext(reply, second, () => 'Peer', () => 'black', () => ({ avatarIdentifier: 'peer' }))
+    const context = buildReplyContext(reply, second, () => 'Peer', () => 'black', () => ({ avatarIdentifier: 'peer' }), (key) => key)
     let reached: HTMLElement | null = null
     const { container } = render(<MessageTargetProvider value={ref => { reached = findMessageRowElement(container, messageTargetRowId(ref)) }}>
       <div data-message-id={first.id} data-message-row-id={messageRowId(first)} data-testid="first-row" />
@@ -1056,7 +1213,8 @@ describe('buildReplyContext', () => {
       undefined,
       () => 'Unknown',
       () => 'rgb(0, 0, 0)',
-      () => ({ avatarUrl: undefined, avatarIdentifier: 'unknown' })
+      () => ({ avatarUrl: undefined, avatarIdentifier: 'unknown' }),
+      (key) => key
     )
 
     expect(result).toBeUndefined()
@@ -1078,7 +1236,8 @@ describe('buildReplyContext', () => {
       originalMessage,
       (msg) => msg ? 'Bob' : 'Unknown',
       () => 'rgb(100, 100, 100)',
-      (msg) => ({ avatarUrl: msg ? 'http://example.com/bob.jpg' : undefined, avatarIdentifier: 'bob@example.com' })
+      (msg) => ({ avatarUrl: msg ? 'http://example.com/bob.jpg' : undefined, avatarIdentifier: 'bob@example.com' }),
+      (key) => key
     )
 
     expect(result).toEqual({
@@ -1099,6 +1258,7 @@ describe('buildReplyContext', () => {
     })
     const context = (target: BaseMessage) => buildReplyContext(
       reply, target, () => 'Spammer', () => 'rgb(0, 0, 0)', () => ({ avatarIdentifier: 'spammer' }),
+      (key) => key,
     )
     const props = createDefaultProps({ message: reply })
     const { rerender } = render(<MessageBubble {...props} replyContext={context(original)} />)
@@ -1122,7 +1282,7 @@ describe('buildReplyContext', () => {
   ])('retains reply context for messages outside the Spam policy: %j', moderation => {
     const original = createTestMessage({ id: 'original', ...moderation })
     const reply = createTestMessage({ replyTo: { id: original.id } })
-    expect(buildReplyContext(reply, original, () => 'Alice', () => 'black', () => ({ avatarIdentifier: 'alice' })))
+    expect(buildReplyContext(reply, original, () => 'Alice', () => 'black', () => ({ avatarIdentifier: 'alice' }), (key) => key))
       .toMatchObject({ messageId: original.id })
   })
 
@@ -1141,7 +1301,8 @@ describe('buildReplyContext', () => {
       undefined,
       (msg, fallbackId) => msg ? 'Found' : (fallbackId ? 'Charlie' : 'Unknown'),
       () => 'rgb(50, 50, 50)',
-      (_msg, fallbackId) => ({ avatarUrl: undefined, avatarIdentifier: fallbackId || 'unknown' })
+      (_msg, fallbackId) => ({ avatarUrl: undefined, avatarIdentifier: fallbackId || 'unknown' }),
+      (key) => key
     )
 
     expect(result).toEqual({
@@ -1176,7 +1337,8 @@ describe('buildReplyContext', () => {
       originalMessage,
       (msg) => msg ? 'Bob' : 'Unknown',
       () => 'rgb(100, 100, 100)',
-      () => ({ avatarUrl: 'http://example.com/bob.jpg', avatarIdentifier: 'bob@example.com' })
+      () => ({ avatarUrl: 'http://example.com/bob.jpg', avatarIdentifier: 'bob@example.com' }),
+      (key) => key
     )
 
     // The messageId should be the client-generated ID (used in DOM),
@@ -1192,175 +1354,32 @@ describe('buildReplyContext', () => {
   })
 })
 
-describe('Own-message tint', () => {
-  it('applies the own-tint class to outgoing messages', () => {
-    const props = createDefaultProps({ message: createTestMessage({ isOutgoing: true }) })
-    const { container } = render(<MessageBubble {...props} />)
-    expect(container.querySelector('.message-own-tint')).toBeInTheDocument()
-  })
-
-  it('does not apply the own-tint class to incoming messages', () => {
-    const props = createDefaultProps({ message: createTestMessage({ isOutgoing: false }) })
-    const { container } = render(<MessageBubble {...props} />)
-    expect(container.querySelector('.message-own-tint')).not.toBeInTheDocument()
-  })
-
-  // Inside a whisper thread the rows already share one bounded "private with X"
-  // container (bg-fluux-private-soft + border-x). The own-tint sets its own
-  // `background` (overriding the purple fill) and widens the row via
-  // margin-inline: -0.5rem, so an outgoing whisper row would render with a
-  // mismatched blue fill and side-borders 8px out of alignment with the
-  // incoming rows — visually shattering the single card. The name header
-  // ("You" vs the counterpart) already carries the sender identity, so the
-  // tint must be suppressed in-thread.
-  it('does not apply the own-tint class to an outgoing whisper-thread row', () => {
-    const props = createDefaultProps({
-      message: createTestMessage({ isOutgoing: true }),
-      whisperThread: 'start',
-      whisperWith: 'Emma',
-      counterpartPresent: true,
-    })
-    const { container } = render(<MessageBubble {...props} />)
-    expect(container.querySelector('.message-own-tint')).not.toBeInTheDocument()
-  })
-
-  // The tint renders a run of own messages as one continuous surface: the group
-  // start (showAvatar) rounds the top, the group end (isGroupEnd) rounds the
-  // bottom, interior rows stay square so the run reads as a single panel under
-  // the group's lock indicator.
-  it('rounds both corners of a solo own message (group start and end)', () => {
-    const props = createDefaultProps({
-      message: createTestMessage({ isOutgoing: true }),
-      showAvatar: true,
-      isGroupEnd: true,
-    })
-    const { container } = render(<MessageBubble {...props} />)
-    const tint = container.querySelector('.message-own-tint')!
-    expect(tint.className).toContain('message-own-tint-start')
-    expect(tint.className).toContain('message-own-tint-end')
-  })
-
-  it('rounds only the top of an own group-start row that continues below', () => {
-    const props = createDefaultProps({
-      message: createTestMessage({ isOutgoing: true }),
-      showAvatar: true,
-      isGroupEnd: false,
-    })
-    const { container } = render(<MessageBubble {...props} />)
-    const tint = container.querySelector('.message-own-tint')!
-    expect(tint.className).toContain('message-own-tint-start')
-    expect(tint.className).not.toContain('message-own-tint-end')
-  })
-
-  it('rounds only the bottom of an own group-end continuation row', () => {
-    const props = createDefaultProps({
-      message: createTestMessage({ isOutgoing: true }),
-      showAvatar: false,
-      isGroupEnd: true,
-    })
-    const { container } = render(<MessageBubble {...props} />)
-    const tint = container.querySelector('.message-own-tint')!
-    expect(tint.className).not.toContain('message-own-tint-start')
-    expect(tint.className).toContain('message-own-tint-end')
-  })
-
-  it('leaves an interior own continuation row square (neither corner rounded)', () => {
-    const props = createDefaultProps({
-      message: createTestMessage({ isOutgoing: true }),
-      showAvatar: false,
-      isGroupEnd: false,
-    })
-    const { container } = render(<MessageBubble {...props} />)
-    const tint = container.querySelector('.message-own-tint')!
-    expect(tint.className).not.toContain('message-own-tint-start')
-    expect(tint.className).not.toContain('message-own-tint-end')
-  })
-
-  // Interior junctions of an own group are tightened so the merged surface reads
-  // as one block: the row pulls toward neighbouring own messages, but the
-  // group's outer top (group-start separation) and bottom are left alone.
-  it('tightens an own group-start row only at the bottom (toward the continuation)', () => {
-    const props = createDefaultProps({
-      message: createTestMessage({ isOutgoing: true }),
-      showAvatar: true,
-      isGroupEnd: false,
-    })
-    const { container } = render(<MessageBubble {...props} />)
-    const row = container.firstChild as HTMLElement
-    expect(row.className).toContain('message-own-cont-bottom')
-    expect(row.className).not.toContain('message-own-cont-top')
-  })
-
-  it('tightens an interior own continuation row on both edges', () => {
-    const props = createDefaultProps({
-      message: createTestMessage({ isOutgoing: true }),
-      showAvatar: false,
-      isGroupEnd: false,
-    })
-    const { container } = render(<MessageBubble {...props} />)
-    const row = container.firstChild as HTMLElement
-    expect(row.className).toContain('message-own-cont-top')
-    expect(row.className).toContain('message-own-cont-bottom')
-  })
-
-  it('tightens an own group-end row only at the top (toward the previous message)', () => {
-    const props = createDefaultProps({
-      message: createTestMessage({ isOutgoing: true }),
-      showAvatar: false,
-      isGroupEnd: true,
-    })
-    const { container } = render(<MessageBubble {...props} />)
-    const row = container.firstChild as HTMLElement
-    expect(row.className).toContain('message-own-cont-top')
-    expect(row.className).not.toContain('message-own-cont-bottom')
-  })
-
-  it('leaves a solo own message untightened (keeps normal outer spacing)', () => {
-    const props = createDefaultProps({
-      message: createTestMessage({ isOutgoing: true }),
-      showAvatar: true,
-      isGroupEnd: true,
-    })
-    const { container } = render(<MessageBubble {...props} />)
-    const row = container.firstChild as HTMLElement
-    expect(row.className).not.toContain('message-own-cont-top')
-    expect(row.className).not.toContain('message-own-cont-bottom')
+describe('Own messages', () => {
+  // Own and incoming rows share one flat layout: the own name colour carries the
+  // distinction, with no tinted surface or hug-width content box.
+  it('lays out an outgoing row like an incoming one', () => {
+    const own = render(<MessageBubble {...createDefaultProps({ message: createTestMessage({ isOutgoing: true }) })} />)
+    const ownChrome = own.container.querySelector('[data-msg-chrome]')!
+    const incoming = render(<MessageBubble {...createDefaultProps({ message: createTestMessage({ id: 'msg-2', isOutgoing: false }) })} />)
+    const incomingChrome = incoming.container.querySelector('[data-msg-chrome]')!
+    expect(ownChrome.className).toBe(incomingChrome.className)
+    expect(ownChrome).toHaveClass('w-full')
+    expect(ownChrome.hasAttribute('data-msg-own')).toBe(false)
   })
 })
 
 describe('Hover toolbar anchoring', () => {
-  // The content-hugging own tint cannot own the toolbar's horizontal anchor;
-  // row padding cannot own its vertical anchor. Both edges belong to the row.
-  it('renders the toolbar OUTSIDE the hugging own-tint box (not a descendant of it)', () => {
-    const props = createDefaultProps({ message: createTestMessage({ isOutgoing: true }) })
-    const { container } = render(<MessageBubble {...props} />)
-
-    const toolbar = container.querySelector('[data-message-toolbar]')
-    expect(toolbar).not.toBeNull()
-    // If someone re-nests the toolbar inside the w-fit tint, this fails.
-    expect(toolbar!.closest('.message-own-tint')).toBeNull()
-  })
-
+  // Row padding cannot own the toolbar's vertical anchor, and the content box is
+  // not the row: both edges belong to the full message row.
   it('anchors the toolbar to the full message row outside the content column', () => {
     const props = createDefaultProps({ message: createTestMessage({ isOutgoing: true }) })
     const { container } = render(<MessageBubble {...props} />)
 
-    const row = container.querySelector('[data-message-toolbar]')!.parentElement!
+    const toolbar = container.querySelector('[data-message-toolbar]')!
+    const row = toolbar.parentElement!
     expect(row).toBe(container.firstChild)
     expect(row).toHaveClass('relative')
-    const tint = row.querySelector('.message-own-tint')
-    expect(tint).not.toBeNull()
-    expect(tint!.className).toContain('w-fit')
-  })
-
-  it('keeps incoming content full-width (w-full)', () => {
-    const props = createDefaultProps({ message: createTestMessage({ isOutgoing: false }) })
-    const { container } = render(<MessageBubble {...props} />)
-
-    // Incoming rows have no tint; their content fills the column.
-    expect(container.querySelector('.message-own-tint')).toBeNull()
-    const content = container.querySelector('[data-msg-chrome]')!
-    expect(content.className).toContain('w-full')
+    expect(toolbar.closest('[data-msg-chrome]')).toBeNull()
   })
 })
 
@@ -1450,7 +1469,7 @@ it('FLM-245 updates only old/new held rows and preserves the toolbar handler ide
     const initial = props.map(p => renders.mock.calls.find(([value]) => value.myReactions === p.myReactions)![0])
     renders.mockClear()
     fireEvent.mouseMove(document.body, { clientX: 0, clientY: 0 })
-    fireEvent.mouseMove(screen.getByTestId('held-a'), { clientX: 100, clientY: 200 })
+    fireEvent.mouseDown(screen.getByTestId('held-a'), { button: 0, buttons: 1, clientX: 100, clientY: 200 })
     expect(screen.getByTestId('held-a').parentElement).toHaveAttribute('data-held', 'held-a')
     const count = (p: MessageBubbleProps) => renders.mock.calls.filter(([value]) => value.myReactions === p.myReactions).length
     const firstCounts = props.map(count)
@@ -1460,7 +1479,8 @@ it('FLM-245 updates only old/new held rows and preserves the toolbar handler ide
     expect(current.onEdit).toBe(initial[0].onEdit)
     expect(current.onDelete).toBe(initial[0].onDelete)
     renders.mockClear()
-    fireEvent.mouseMove(screen.getByTestId('held-b'), { clientX: 120, clientY: 250 })
+    fireEvent.mouseUp(screen.getByTestId('held-a'), { button: 0, buttons: 0 })
+    fireEvent.mouseDown(screen.getByTestId('held-b'), { button: 0, buttons: 1, clientX: 120, clientY: 250 })
     const secondCounts = props.map(count)
     expect(secondCounts).toEqual([1, 1, 0])
     console.info('FLM-245 actual row renders', JSON.stringify({ firstCounts, secondCounts }))

@@ -2,6 +2,7 @@ import { roomMessageFixture } from '@/test-utils/roomMessages'
 import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useState, type ComponentProps, type ReactElement } from 'react'
+import { flushSync } from 'react-dom'
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 // Count MessageComposer renders via a spy module mock.
@@ -57,7 +58,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
 
 import { RoomMessageInput } from './RoomView'
 import type { RoomMessage, FileAttachment, MentionReference } from '@fluux/sdk'
-import { clearAllMessages, saveRoomMessage, getRoomMessage } from '@fluux/sdk/cache'
+import { clearAllMessages, saveMessage, getMessage } from '@fluux/sdk/cache'
 import { roomStore } from '@fluux/sdk/stores'
 import type { PendingAttachment, ReplyInfo } from './MessageComposer'
 
@@ -216,6 +217,32 @@ describe('ordinary room sends', () => {
   })
 })
 
+// Typing in a joined room must not raise "Maximum update depth exceeded", however
+// quickly the keys arrive. Each key is a discrete update, as the editor's input event
+// is, and no task runs between keys, as when keys arrive back to back: work React
+// defers to an idle moment never runs. React's limit is 50 nested updates, so the
+// message is longer than that.
+describe('typing', () => {
+  const NESTED_UPDATE_LIMIT = 50
+  const MESSAGE = 'first message in the room, typed with no pause between the keys'
+
+  it('takes a long message typed with no pause between keys', () => {
+    expect(MESSAGE.length).toBeGreaterThan(NESTED_UPDATE_LIMIT)
+    roomStore.setState({ drafts: new Map() })
+    render(<RoomMessageInput {...STABLE} />)
+    const actEnvironment = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
+    try {
+      for (let typed = 1; typed <= MESSAGE.length; typed++) {
+        flushSync(() => capturedComposer.props!.onValueChange!(MESSAGE.slice(0, typed)))
+      }
+    } finally {
+      ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = actEnvironment
+    }
+    expect(capturedComposer.props!.value).toBe(MESSAGE)
+  })
+})
+
 describe('staged Spam replies', () => {
   beforeEach(async () => {
     await clearAllMessages()
@@ -268,7 +295,7 @@ describe('staged Spam replies', () => {
     expect(capturedComposer.props?.replyingTo?.body).toBe(stagedOriginal.body)
     await act(async () => { await capturedComposer.props?.onSend?.('Legitimate reply') })
     expect(sendMessage).toHaveBeenCalledWith(STABLE.roomJid, 'Legitimate reply', expect.objectContaining({
-      replyTo: { id: stagedOriginal.id, stanzaId: stagedOriginal.stanzaId, to: stagedOriginal.from, fallback: { author: stagedOriginal.nick, body: stagedOriginal.body } },
+      replyTo: { message: expect.objectContaining({ id: stagedOriginal.id, stanzaId: stagedOriginal.stanzaId, from: stagedOriginal.from, body: stagedOriginal.body }) },
     }))
   })
 })
@@ -278,13 +305,13 @@ describe('evicted staged replies', () => {
   beforeEach(async () => {
     await clearAllMessages()
     roomStore.setState({ messages: new Map([[STABLE.roomJid, [stagedOriginal]]]), drafts: new Map(), pendingRetractions: new Map() })
-    await saveRoomMessage(stagedOriginal)
+    await saveMessage('room', stagedOriginal)
   })
 
   it('omits a stale legacy quotation when its confirmed Spam row is cached behind an unrelated wire-ID hit', async () => {
     const legacy = { ...stagedOriginal, stanzaId: 'foreign' }
     await clearAllMessages()
-    await saveRoomMessage({ ...stagedOriginal, localRowRef: { id: legacy.id, occupantId: legacy.occupantId, stanzaId: legacy.stanzaId, unconfirmed: true } })
+    await saveMessage('room', { ...stagedOriginal, localRowRef: { id: legacy.id, occupantId: legacy.occupantId, stanzaId: legacy.stanzaId, unconfirmed: true } })
     roomStore.setState({ messages: new Map([[STABLE.roomJid, [legacy]]]) })
     let finish!: (attachment: FileAttachment) => void
     const uploadFile = vi.fn(() => new Promise<FileAttachment>(resolve => { finish = resolve }))
@@ -294,9 +321,9 @@ describe('evicted staged replies', () => {
     let sending!: Promise<boolean>
     act(() => { sending = capturedComposer.props!.onSend!('Preserved draft') })
     await act(async () => {
-      await saveRoomMessage(stagedOriginal)
-      await saveRoomMessage({ ...stagedOriginal, isRetracted: true, isModerated: true, moderationReason: 'Spam' })
-      await saveRoomMessage(roomMessageFixture({ ...stagedOriginal, id: 'other-client', stanzaId: 'foreign', body: 'Keep B', timestamp: new Date(+stagedOriginal.timestamp + 1000) }))
+      await saveMessage('room', stagedOriginal)
+      await saveMessage('room', { ...stagedOriginal, isRetracted: true, isModerated: true, moderationReason: 'Spam' })
+      await saveMessage('room', roomMessageFixture({ ...stagedOriginal, id: 'other-client', stanzaId: 'foreign', body: 'Keep B', timestamp: new Date(+stagedOriginal.timestamp + 1000) }))
       roomStore.setState({ messages: new Map(), pendingRetractions: new Map() })
       finish(uploadedAttachment)
       await sending
@@ -335,7 +362,7 @@ describe('evicted staged replies', () => {
     act(() => { sending = capturedComposer.props!.onSend!('Draft with photo') })
     act(() => roomStore.setState({ messages: new Map() }))
     if (source === 'pending') act(() => moderateNonresident())
-    else await act(async () => { await saveRoomMessage({ ...stagedOriginal, isRetracted: true, isModerated: true, moderationReason: 'Spam' }) })
+    else await act(async () => { await saveMessage('room', { ...stagedOriginal, isRetracted: true, isModerated: true, moderationReason: 'Spam' }) })
     await act(async () => { finishUpload(uploadedAttachment); await sending })
     expect(sendMessage).toHaveBeenCalledWith(STABLE.roomJid, 'Draft with photo', expect.objectContaining({
       replyTo: undefined, attachment: uploadedAttachment,
@@ -347,14 +374,14 @@ describe('evicted staged replies', () => {
     render(<RoomMessageInput {...STABLE} replyingTo={stagedOriginal} sendMessage={sendMessage} />)
     act(() => roomStore.setState({ messages: new Map() }))
     if (kind === 'occupant-collision') {
-      await act(async () => { await saveRoomMessage({ ...stagedOriginal, stanzaId: 'another-archive', occupantId: 'another-occupant',
+      await act(async () => { await saveMessage('room', { ...stagedOriginal, stanzaId: 'another-archive', occupantId: 'another-occupant',
         isRetracted: true, isModerated: true, moderationReason: 'Spam' }) })
     } else act(() => moderateNonresident(kind === 'ordinary' ? 'Off topic' : 'Spam',
       kind === 'client-collision' ? stagedOriginal.id : stagedOriginal.stanzaId!,
       kind === 'other-room' ? 'other@conference.example.com' : STABLE.roomJid))
     await act(async () => { await capturedComposer.props?.onSend?.('Legitimate reply') })
     expect(sendMessage).toHaveBeenCalledWith(STABLE.roomJid, 'Legitimate reply', expect.objectContaining({
-      replyTo: { id: stagedOriginal.id, stanzaId: stagedOriginal.stanzaId, to: stagedOriginal.from, fallback: { author: stagedOriginal.nick, body: stagedOriginal.body } },
+      replyTo: { message: expect.objectContaining({ id: stagedOriginal.id, stanzaId: stagedOriginal.stanzaId, from: stagedOriginal.from, body: stagedOriginal.body }) },
     }))
   })
 })
@@ -363,7 +390,7 @@ describe('evicted staged replies', () => {
 it.each(['display', 'upload'])('retains a staged ordinary quotation after cache scrubbing during %s', async mode => {
   await clearAllMessages()
   roomStore.setState({ messages: new Map([[STABLE.roomJid, [stagedOriginal]]]), drafts: new Map(), pendingRetractions: new Map() })
-  await saveRoomMessage(stagedOriginal)
+  await saveMessage('room', stagedOriginal)
   let finishUpload!: (attachment: FileAttachment) => void
   const uploadFile = vi.fn(() => new Promise<FileAttachment>(resolve => { finishUpload = resolve }))
   const sendMessage = vi.fn().mockResolvedValue('sent')
@@ -376,7 +403,7 @@ it.each(['display', 'upload'])('retains a staged ordinary quotation after cache 
   act(() => roomStore.setState({ messages: new Map() }))
   act(() => roomStore.getState().recordPendingRetraction(STABLE.roomJid, stagedOriginal.stanzaId!, STABLE.roomJid,
     undefined, { isModerated: true, moderationReason: 'Off topic' }))
-  await waitFor(async () => expect((await getRoomMessage(STABLE.roomJid, stagedOriginal.id, stagedOriginal.from, stagedOriginal.occupantId))?.body).toBe(''))
+  await waitFor(async () => expect((await getMessage('room', STABLE.roomJid, stagedOriginal.id, stagedOriginal.from, stagedOriginal.occupantId))?.body).toBe(''))
   await waitFor(() => expect(roomStore.getState().pendingRetractions.get(STABLE.roomJid)).toBeUndefined())
   await act(async () => {})
   if (mode === 'display') {
@@ -388,7 +415,7 @@ it.each(['display', 'upload'])('retains a staged ordinary quotation after cache 
   }
   await act(async () => { finishUpload(uploadedAttachment); await sending })
   expect(sendMessage).toHaveBeenCalledWith(STABLE.roomJid, 'Retained draft', expect.objectContaining({
-    replyTo: { id: stagedOriginal.id, stanzaId: stagedOriginal.stanzaId, to: stagedOriginal.from, fallback: { author: stagedOriginal.nick, body: stagedOriginal.body } },
+    replyTo: { message: expect.objectContaining({ id: stagedOriginal.id, stanzaId: stagedOriginal.stanzaId, from: stagedOriginal.from, body: stagedOriginal.body }) },
     attachment: uploadedAttachment,
   }))
 })
@@ -419,8 +446,7 @@ describe('selected reply archive identity', () => {
     expect(sendMessage).toHaveBeenCalledWith(STABLE.roomJid, 'Keep my draft', expect.objectContaining({
       attachment: uploadedAttachment,
       replyTo: moderated === 'target' ? undefined : {
-        id: selected.id, stanzaId: selected.stanzaId, to: selected.from,
-        fallback: { author: selected.nick, body: selected.body },
+        message: expect.objectContaining({ id: selected.id, stanzaId: selected.stanzaId, from: selected.from, body: selected.body }),
       },
     }))
     expect(JSON.stringify(sendMessage.mock.calls)).not.toContain(sibling.body)

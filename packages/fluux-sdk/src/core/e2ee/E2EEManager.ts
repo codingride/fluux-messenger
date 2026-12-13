@@ -1,22 +1,28 @@
 import { getDomain } from '../jid'
 import { CapabilityCache, type CapabilityCacheOptions } from './CapabilityCache'
-import { isE2EEPluginError } from './errors'
+import { isE2EEPluginError, E2EEPluginError } from './errors'
 import { createPluginStorage, type StorageBackend } from './PluginStorage'
 import type {
   AccountInfo,
   ArchiveDecryptItem,
   BareJID,
+  ConversationSecurity,
   ConversationTarget,
   DecryptResult,
   E2EEPlugin,
   E2EEProtocolDescriptor,
   E2EEReconnectInfo,
   EncryptedPayload,
+  IdentityTrustDecision,
   InboundDecryptContext,
   Logger,
   PluginConfiguration,
+  PeerIdentity,
+  PeerIdentityGroup,
   PluginContext,
+  SecurityContext,
   SecurityContextUpdate,
+  TrustState,
   XMLElementData,
   XMPPPrimitives,
 } from './types'
@@ -42,6 +48,14 @@ export interface E2EEManagerOptions {
    * every unclaimed message as not ready until the first plugin registers.
    */
   expectedPlugins?: readonly string[]
+  /**
+   * Per-plugin backend overrides, keyed by plugin id. A plugin id present
+   * here receives its own backend at {@link E2EEManager.register} time
+   * instead of the shared `storage` default — used to give a plugin an
+   * independent store (separate sealed file, no write contention). Ids
+   * absent from this map fall back to `storage`.
+   */
+  storageByPlugin?: ReadonlyMap<string, StorageBackend>
 }
 
 /** Listener for plugin-driven security-context upgrades. See {@link E2EEManager.onSecurityContextUpdated}. */
@@ -94,6 +108,13 @@ export class E2EEManager {
   // refill the capability cache the new session just emptied.
   private capabilitySession = 0
   private storage: StorageBackend
+  /**
+   * Per-plugin backend overrides. A plugin id present here receives its own
+   * backend at {@link register} time instead of the shared default — used to
+   * give a plugin an independent store (separate sealed file, no write
+   * contention). Absent ids fall back to {@link storage}.
+   */
+  private readonly storageByPlugin = new Map<string, StorageBackend>()
   private readonly xmpp: XMPPPrimitives
   private readonly account: AccountInfo
   private readonly logger: Logger
@@ -105,6 +126,7 @@ export class E2EEManager {
   private pluginUnregisteredCallback: ((pluginId: string) => void) | null = null
   private peerKeysChangedCallback: ((peer: BareJID) => void) | null = null
   private keyUnlockedCallback: (() => void) | null = null
+  private readonly conversationSecurityListeners = new Set<(peer: BareJID | null) => void>()
   // PEP key-change notifications can race plugin registration: the server
   // bursts headline pushes immediately on stream open, but plugins finish
   // their async init (IndexedDB hydration, key unwrap) seconds later. We
@@ -121,6 +143,9 @@ export class E2EEManager {
     this.logger = options.logger ?? silentLogger
     this.capabilityCache = new CapabilityCache(options.capabilityCache)
     this.expectedPlugins = options.expectedPlugins ? new Set(options.expectedPlugins) : null
+    if (options.storageByPlugin) {
+      for (const [id, backend] of options.storageByPlugin) this.storageByPlugin.set(id, backend)
+    }
   }
 
   /**
@@ -152,9 +177,18 @@ export class E2EEManager {
    * The primary use case is injecting a persistent backend (e.g.
    * IndexedDB on web) after the manager has been constructed but before
    * plugins are wired in.
+   *
+   * Pass `pluginId` to scope the backend to a single plugin instead of
+   * replacing the shared default — e.g. giving one plugin its own
+   * dedicated store. Omitting it keeps the original meaning: replace the
+   * default backend used by every plugin without an override.
    */
-  setStorage(backend: StorageBackend): void {
-    this.storage = backend
+  setStorage(backend: StorageBackend, pluginId?: string): void {
+    if (pluginId === undefined) {
+      this.storage = backend
+      return
+    }
+    this.storageByPlugin.set(pluginId, backend)
   }
 
   /**
@@ -166,19 +200,29 @@ export class E2EEManager {
     if (this.plugins.has(id)) {
       throw new Error(`E2EE plugin already registered: ${id}`)
     }
+    const backend = this.storageByPlugin.get(id) ?? this.storage
     const ctx: PluginContext = {
-      storage: createPluginStorage(this.storage, `e2ee/${id}`),
+      // NOTE: the `e2ee/${id}` prefix is retained even for a dedicated
+      // backend — existing plugin data (e.g. OMEMO's) is stored under these
+      // prefixed keys, so dropping it would orphan it.
+      storage: createPluginStorage(backend, `e2ee/${id}`),
       xmpp: this.xmpp,
       logger: this.logger,
       account: this.account,
       reportSecurityContextUpdate: (update) => this.dispatchSecurityContextUpdate(update),
-      notifyKeyUnlocked: () => this.keyUnlockedCallback?.(),
+      notifyKeyUnlocked: () => {
+        this.keyUnlockedCallback?.()
+        this.dispatchConversationSecurityChanged(null)
+      },
+      reportPeerIdentitiesChanged: (peer) => this.dispatchConversationSecurityChanged(peer),
+      reportLocalKeyStateChanged: () => this.dispatchConversationSecurityChanged(null),
     }
     await plugin.init(ctx)
     this.plugins.set(id, plugin)
     this.logger.info(`E2EE plugin registered: ${id}`)
     this.drainPendingPeerKeyChanges(id, plugin)
     this.pluginRegisteredCallback?.(id)
+    this.dispatchConversationSecurityChanged(null)
   }
 
   /**
@@ -210,6 +254,7 @@ export class E2EEManager {
     await plugin.shutdown()
     this.logger.info(`E2EE plugin unregistered: ${id}`)
     this.pluginUnregisteredCallback?.(id)
+    this.dispatchConversationSecurityChanged(null)
   }
 
   /** Descriptors for every registered plugin, sorted by securityLevel desc. */
@@ -231,6 +276,43 @@ export class E2EEManager {
   /** Get a specific plugin by id, or `null`. */
   getPlugin(id: string): E2EEPlugin | null {
     return this.plugins.get(id) ?? null
+  }
+
+  /**
+   * The state of sealing text to the account's own key: the best state any
+   * plugin that can seal reports (`ready` over `locked` over `unavailable`).
+   */
+  selfSealState(): 'unavailable' | 'locked' | 'ready' {
+    let best: 'unavailable' | 'locked' | 'ready' = 'unavailable'
+    for (const plugin of this.plugins.values()) {
+      if (!plugin.sealToSelf || !plugin.selfSealState) continue
+      let state: 'unavailable' | 'locked' | 'ready'
+      try { state = plugin.selfSealState() } catch { continue }
+      if (state === 'ready') return 'ready'
+      if (state === 'locked') best = 'locked'
+    }
+    return best
+  }
+
+  private sealingPlugin(): E2EEPlugin | null {
+    for (const plugin of this.plugins.values()) {
+      if (plugin.sealToSelf && plugin.openFromSelf && plugin.selfSealState?.() === 'ready') return plugin
+    }
+    return null
+  }
+
+  /** Seal text to the account's own key. Throws `key-locked` when no plugin can now. */
+  async sealToSelf(plaintext: string): Promise<string> {
+    const plugin = this.sealingPlugin()
+    if (!plugin?.sealToSelf) throw new E2EEPluginError('transient', 'key-locked', 'no plugin can seal to the account key now')
+    return plugin.sealToSelf(plaintext)
+  }
+
+  /** Open sealed text: the text, or `null` when the account's own key did not sign it. Throws `key-locked` when no plugin can now. */
+  async openFromSelf(armored: string): Promise<string | null> {
+    const plugin = this.sealingPlugin()
+    if (!plugin?.openFromSelf) throw new E2EEPluginError('transient', 'key-locked', 'no plugin can open sealed text now')
+    return plugin.openFromSelf(armored)
   }
 
   /** True when at least one plugin is registered. */
@@ -281,8 +363,10 @@ export class E2EEManager {
   /** Force all outbound sends to this target to skip encryption entirely. Inbound decryption is unaffected. */
   setForcedPlaintext(target: ConversationTarget, forced: boolean): void {
     const key = targetKey(target)
+    if (forced === this.forcedPlaintextConversations.has(key)) return
     if (forced) this.forcedPlaintextConversations.add(key)
     else this.forcedPlaintextConversations.delete(key)
+    this.dispatchConversationSecurityChanged(target.kind === 'direct' ? target.peer : null)
   }
 
   /** Returns true if encryption has been explicitly disabled for this target. */
@@ -293,8 +377,10 @@ export class E2EEManager {
   /** Pin a conversation to a specific plugin (or clear with `null`). */
   setPinnedStrategy(target: ConversationTarget, pin: PinnedStrategy): void {
     const key = targetKey(target)
+    if ((this.pins.get(key) ?? null) === pin) return
     if (pin === null) this.pins.delete(key)
     else this.pins.set(key, pin)
+    this.dispatchConversationSecurityChanged(target.kind === 'direct' ? target.peer : null)
   }
 
   getPinnedStrategy(target: ConversationTarget): PinnedStrategy {
@@ -338,14 +424,13 @@ export class E2EEManager {
 
   /**
    * True if any registered plugin reports an *established* trust state for
-   * this peer — `verified`, `introduced`, or `tofu`. These all mean "we hold
-   * a pinned key for this peer", so plaintext is an implicit per-peer downgrade
-   * and must be blocked even under the opportunistic global policy. `untrusted`
-   * and `unknown` are excluded: the former is a deliberate not-trusted marker
-   * (forward-looking — the current OpenPGP plugin never reports `untrusted` for
-   * peer trust, so key-changed peers do not rely on this exclusion: they still
-   * report `tofu` from the cached old key and encrypt() throws pin-mismatch),
-   * the latter means we have never seen a key (legitimate first contact).
+   * this peer: `verified`, `introduced`, `tofu` or `untrusted`. All mean "we
+   * hold a key for this peer", so plaintext is an implicit per-peer downgrade
+   * and must be blocked even under the opportunistic global policy. For OMEMO
+   * a contact with a usable device reads `tofu` from first contact, and one
+   * with a refused or waiting device reads `untrusted`; neither may fall back
+   * to plaintext when no strategy is selected. Only `unknown` is excluded: we have never seen a usable key
+   * (legitimate first contact, or a device whose bundle cannot be fetched).
    *
    * Plugin trust-check errors are treated as not-established (fail-open) so a
    * transient plugin fault never permanently blocks the send path.
@@ -354,7 +439,7 @@ export class E2EEManager {
     for (const plugin of this.plugins.values()) {
       try {
         const trust = await plugin.getPeerTrust(peer)
-        if (trust === 'verified' || trust === 'introduced' || trust === 'tofu') {
+        if (trust === 'verified' || trust === 'introduced' || trust === 'tofu' || trust === 'untrusted') {
           return true
         }
       } catch {
@@ -375,8 +460,8 @@ export class E2EEManager {
    * Priority order:
    * 1. Forced-plaintext override always passes — explicit user consent.
    * 2. Strict global send policy blocks all plaintext.
-   * 3. A direct peer with established trust (verified / introduced / tofu) blocks plaintext (implicit per-peer strict).
-   * 4. Opportunistic policy with an unverified peer → allowed.
+   * 3. A direct peer with established trust (verified / introduced / tofu / untrusted) blocks plaintext (implicit per-peer strict), for every plugin.
+   * 4. Opportunistic policy with a peer whose trust is unknown → allowed.
    */
   async assertPlaintextPermitted(target: ConversationTarget): Promise<void> {
     if (this.isForcedPlaintext(target)) return
@@ -750,6 +835,167 @@ export class E2EEManager {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Conversation security: one answer built from the registered plugins
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Every registered plugin's identities for `peer`, one group per plugin
+   * that lists them, highest `securityLevel` first. `inUse` marks the group
+   * of the protocol a direct chat with `peer` would use. A plugin that fails
+   * or lists nothing is left out.
+   */
+  async listPeerIdentities(peer: BareJID): Promise<PeerIdentityGroup[]> {
+    const chosen = await this.selectStrategy({ kind: 'direct', peer }).catch(() => null)
+    const groups: PeerIdentityGroup[] = []
+    for (const plugin of this.sortedPlugins()) {
+      const identities = await this.pluginIdentities(plugin, peer)
+      if (!identities || identities.length === 0) continue
+      const { id, displayName } = plugin.descriptor
+      groups.push({ protocolId: id, displayName, inUse: chosen?.descriptor.id === id, identities })
+    }
+    return groups
+  }
+
+  /** The encryption state of a conversation. Group chats report `unsupported` until a plugin lists identities for them. */
+  async getConversationSecurity(target: ConversationTarget): Promise<ConversationSecurity> {
+    if (this.isForcedPlaintext(target)) return { kind: 'plaintextForced' }
+    if (target.kind !== 'direct') return { kind: 'unsupported' }
+    const peer = target.peer
+    const chosen = await this.selectStrategy(target).catch(() => null)
+    if (chosen) return this.securityFor(chosen, peer)
+    // No protocol is mutually supported. A plugin may still know keys it cannot use.
+    for (const plugin of this.sortedPlugins()) {
+      const identities = await this.pluginIdentities(plugin, peer)
+      if (!identities || identities.length === 0) continue
+      const { id, displayName } = plugin.descriptor
+      return { kind: 'unusable', protocolId: id, displayName, problems: problemsOf(identities) }
+    }
+    return { kind: 'unsupported' }
+  }
+
+  private async securityFor(plugin: E2EEPlugin, peer: BareJID): Promise<ConversationSecurity> {
+    const { id: protocolId, displayName } = plugin.descriptor
+    if (plugin.isLocked?.()) return { kind: 'locked', protocolId, displayName }
+    // Only a plugin that lists no identities falls back to its aggregate trust. A failed or
+    // empty listing is not encryption: report what the plugin could not give.
+    if (!plugin.listPeerIdentities) {
+      const trust = await plugin.getPeerTrust(peer).catch((): TrustState => 'unknown')
+      return { kind: 'encrypted', protocolId, displayName, trust, used: 1, verified: trust === 'verified' ? 1 : 0, waiting: 0, pending: 0 }
+    }
+    const identities = await this.pluginIdentities(plugin, peer)
+    if (identities === null) {
+      return { kind: 'unusable', protocolId, displayName, problems: [{ id: '', code: 'listing-failed', detail: '' }] }
+    }
+    if (identities.length === 0) return { kind: 'unusable', protocolId, displayName, problems: [] }
+    const used = identities.filter((i) => i.usedForEncryption)
+    // A key whose trust data is still being prepared waits like one awaiting the user's
+    // decision: it may receive messages once that is done, so nothing falls back.
+    const pending = identities.filter((i) => !i.usedForEncryption && i.notUsedReason === 'trust-pending').length
+    const waiting =
+      identities.filter((i) => !i.usedForEncryption && i.notUsedReason === 'awaiting-decision').length + pending
+    if (used.length === 0) {
+      if (waiting > 0) return { kind: 'needsDecision', protocolId, displayName, waiting, pending }
+      return { kind: 'unusable', protocolId, displayName, problems: problemsOf(identities) }
+    }
+    const verified = used.filter((i) => i.trust === 'verified').length
+    const trust: TrustState =
+      verified === used.length ? 'verified' : used.some((i) => i.trust === 'introduced') ? 'introduced' : 'tofu'
+    const partlyVerified = verified < used.length && identities.some((i) => i.trust === 'verified')
+    return {
+      kind: 'encrypted',
+      protocolId,
+      displayName,
+      trust,
+      ...(used.length === 1 && used[0].fingerprint ? { fingerprint: used[0].fingerprint } : {}),
+      used: used.length,
+      verified,
+      waiting,
+      pending,
+      ...(partlyVerified ? { partlyVerified: true as const } : {}),
+      // A key replacing a verified one is the partly verified case, not a new contact.
+      ...(verified === 0 && !partlyVerified && used.some((i) => i.isNew) ? { isNew: true as const } : {}),
+    }
+  }
+
+  /** `null` when the plugin does not list identities or fails; the failure is logged. */
+  private async pluginIdentities(plugin: E2EEPlugin, peer: BareJID): Promise<PeerIdentity[] | null> {
+    if (!plugin.listPeerIdentities) return null
+    try {
+      return await plugin.listPeerIdentities(peer)
+    } catch (err) {
+      this.logger.warn(`E2EE plugin ${plugin.descriptor.id} listPeerIdentities(${getDomain(peer)}) threw`, err)
+      return null
+    }
+  }
+
+  private sortedPlugins(): E2EEPlugin[] {
+    return [...this.plugins.values()].sort((a, b) => b.descriptor.securityLevel - a.descriptor.securityLevel)
+  }
+
+  /**
+   * Display trust for stored content, without decrypting it again. For an
+   * authenticated device, only a current decision about the original device
+   * and fingerprint can confer trust. Re-read when {@link onConversationSecurityChanged}
+   * reports that device's JID or `null` (all conversations, including plugin registration).
+   * Other messages keep their decrypt-time assessment.
+   */
+  async getMessageTrust(context: SecurityContext): Promise<SecurityContext['trust']> {
+    const device = context.authenticatedDevice
+    if (!device || context.trust === 'rejected') return context.trust
+    const plugin = this.plugins.get(context.protocolId)
+    if (!plugin?.getStoredDeviceTrust) return 'untrusted'
+    try {
+      const trust = await plugin.getStoredDeviceTrust(device)
+      if (this.plugins.get(context.protocolId) !== plugin || trust === 'unknown') return 'untrusted'
+      return trust
+    } catch (err) {
+      this.logger.warn(`E2EE plugin ${context.protocolId} could not read stored device trust`, err)
+      return 'untrusted'
+    }
+  }
+
+  /** Record a trust decision for one identity of `protocolId`'s plugin. */
+  async setIdentityTrust(protocolId: string, peer: BareJID, id: string, decision: IdentityTrustDecision): Promise<void> {
+    const plugin = this.plugins.get(protocolId)
+    if (!plugin?.setIdentityTrust) throw new Error(`E2EE protocol ${protocolId} does not accept trust decisions`)
+    await plugin.setIdentityTrust(peer, id, decision)
+    this.dispatchConversationSecurityChanged(peer)
+  }
+
+  /** The account's own fingerprint under `protocolId`, or `null` when there is none. */
+  async getOwnFingerprint(protocolId: string): Promise<string | null> {
+    const plugin = this.plugins.get(protocolId)
+    if (!plugin?.getOwnFingerprint) return null
+    try {
+      return (await plugin.getOwnFingerprint()) ?? null
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Subscribe to conversation-security changes. The listener gets the peer
+   * whose identities changed, or `null` when every conversation may have
+   * changed (a plugin registered or left, the own key locked or unlocked).
+   */
+  onConversationSecurityChanged(cb: (peer: BareJID | null) => void): () => void {
+    this.conversationSecurityListeners.add(cb)
+    return () => {
+      this.conversationSecurityListeners.delete(cb)
+    }
+  }
+
+  private dispatchConversationSecurityChanged(peer: BareJID | null): void {
+    for (const listener of this.conversationSecurityListeners) {
+      try {
+        listener(peer)
+      } catch (err) {
+        this.logger.warn('E2EEManager: conversation security listener threw', err)
+      }
+    }
+  }
+
   /** Tear everything down — e.g. on account switch or logout. */
   async shutdown(): Promise<void> {
     const ids = [...this.plugins.keys()]
@@ -759,6 +1005,7 @@ export class E2EEManager {
     this.pins.clear()
     this.capabilityCache.clear()
     this.securityContextListeners.clear()
+    this.conversationSecurityListeners.clear()
     this.forcedPlaintextConversations.clear()
   }
 }
@@ -774,4 +1021,11 @@ function targetLabel(target: ConversationTarget): string {
 
 function targetKey(target: ConversationTarget): string {
   return target.kind === 'direct' ? `direct\u0000${target.peer}` : `muc\u0000${target.room}`
+}
+
+/** The identities that receive nothing, each with the reason the plugin gave. */
+function problemsOf(identities: PeerIdentity[]): { id: string; code: string; detail: string }[] {
+  return identities
+    .filter((i) => !i.usedForEncryption)
+    .map((i) => ({ id: i.id, code: i.problem?.code ?? i.notUsedReason ?? 'unknown', detail: i.problem?.detail ?? '' }))
 }

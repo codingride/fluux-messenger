@@ -1,11 +1,11 @@
 /**
  * StrangerRequestPreviewView - Read-only message-request preview.
  *
- * Shows the full thread from a stranger (non-contact) in the main content pane,
- * with a bottom action banner (Accept / Ignore / Block) and no composer.
+ * Shows the newest messages (up to PREVIEW_MESSAGE_LIMIT) of a stranger's
+ * (non-contact) thread in the main content pane, with a bottom action banner (Accept / Ignore / Block) and no composer.
  * Modelled on ActivityContextView / SearchContextView.
  */
-import { useRef, useMemo } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   useEvents,
@@ -17,6 +17,7 @@ import {
 import { useConnectionStore } from '@fluux/sdk/react'
 import { SearchContextMessageList } from './SearchContextView'
 import { Avatar } from './Avatar'
+import { PREVIEW_MESSAGE_LIMIT } from '@/utils/previewMessageLimit'
 import { useWindowDrag, useMode } from '@/hooks'
 import { ArrowLeft } from 'lucide-react'
 
@@ -50,14 +51,12 @@ export function StrangerRequestPreviewView({
   // Contact identities for sender resolution
   const contactsByJid = useContactIdentities()
 
-  // Scroll refs
-  const scrollRef = useRef<HTMLElement>(null)
-  const isAtBottomRef = useRef(false)
-
   // Map StrangerMessage → Message for SearchContextMessageList
-  const messages = useMemo<Message[]>(() => {
-    const strangerMessages = strangerConversations[strangerJid] ?? []
-    return strangerMessages.map((msg) => ({
+  // The cap lives here, not in eventsStore: accepting copies the whole store list into the chat.
+  const { messages, hiddenCount } = useMemo(() => {
+    const all = strangerConversations[strangerJid] ?? []
+    const strangerMessages = all.slice(-PREVIEW_MESSAGE_LIMIT)
+    const mapped: Message[] = strangerMessages.map((msg) => ({
       type: 'chat' as const,
       id: msg.id,
       stanzaId: undefined,
@@ -68,6 +67,7 @@ export function StrangerRequestPreviewView({
       timestamp: msg.timestamp,
       isOutgoing: false,
     }))
+    return { messages: mapped, hiddenCount: all.length - strangerMessages.length }
   }, [strangerConversations, strangerJid])
 
   // Display name: local part of JID
@@ -77,7 +77,7 @@ export function StrangerRequestPreviewView({
     <div className="flex flex-col h-full bg-fluux-surface/50">
       {/* Header */}
       <header
-        className="h-14 px-4 flex items-center border-b border-fluux-bg shadow-sm gap-3"
+        className="pane-header px-4 flex items-center border-b border-fluux-bg shadow-sm gap-3"
         {...dragRegionProps}
       >
         {/* Back button — mobile */}
@@ -85,7 +85,7 @@ export function StrangerRequestPreviewView({
           <button
             type="button"
             onClick={onBack}
-            className="p-1 -ms-1 rounded hover:bg-fluux-hover md:hidden tap-target"
+            className="p-1 -ms-1 rounded hover:bg-fluux-hover multi-pane:hidden tap-target"
             aria-label={t('common.back', 'Back')}
           >
             <ArrowLeft className="size-5 text-fluux-muted rtl-mirror" />
@@ -102,7 +102,7 @@ export function StrangerRequestPreviewView({
 
         {/* Conversation info */}
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium text-fluux-text truncate">
+          <div className="type-view-title text-fluux-text truncate !leading-tight">
             {displayName}
           </div>
           <div className="text-xs text-fluux-muted">
@@ -112,6 +112,11 @@ export function StrangerRequestPreviewView({
       </header>
 
       {/* Message list (read-only) */}
+      {hiddenCount > 0 && (
+        <div className="px-4 py-2 border-b border-fluux-hover text-xs text-fluux-muted">
+          {t('conversations.messageRequestCapNotice', { limit: PREVIEW_MESSAGE_LIMIT })}
+        </div>
+      )}
       <div className="flex-1 flex flex-col min-h-0 p-1">
         <SearchContextMessageList
           messages={messages}
@@ -126,10 +131,8 @@ export function StrangerRequestPreviewView({
           ownNickname={ownNickname}
           isDarkMode={isDarkMode}
           highlightTerms={[]}
-          scrollerRef={scrollRef}
-          isAtBottomRef={isAtBottomRef}
           isLoading={false}
-          isHistoryComplete={true}
+          isHistoryComplete={hiddenCount === 0}
         />
       </div>
 

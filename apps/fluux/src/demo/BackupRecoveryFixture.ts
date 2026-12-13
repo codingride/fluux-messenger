@@ -8,22 +8,22 @@ import { xml, type Element } from '@fluux/sdk/xmpp'
 import type { XMPPPrimitives, PEPItem } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { chatStore } from '@fluux/sdk/stores'
-import { SequoiaPgpPlugin, type InvokeFn } from '@/e2ee/SequoiaPgpPlugin'
-import type { KeyBundle } from '@/e2ee/OpenPGPPluginBase'
-import { parseSecretKeysFromBackupPayload } from '@/e2ee/backupKeyMaterial'
-import { withPassphraseFormatHeader } from '@/e2ee/passphraseFormatHeader'
+import { createAppDesktopHost } from '@/e2ee/appDesktopHost'
+import { SequoiaPgpPlugin, type InvokeFn } from '@fluux/openpgp-plugin'
+import type { KeyBundle } from '@fluux/openpgp-plugin'
+import { parseSecretKeysFromBackupPayload, withPassphraseFormatHeader } from '@fluux/openpgp-plugin'
 import { platform, setPlatformForTesting } from '@/platform'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
-import backup from '@/e2ee/fixtures/sequoia_alice_backup.asc?raw'
-import meta from '@/e2ee/fixtures/sequoia_meta.json'
+import backup from '../../../../packages/openpgp-plugin/src/fixtures/sequoia_alice_backup.asc?raw'
+import meta from '../../../../packages/openpgp-plugin/src/fixtures/sequoia_meta.json'
 
 export function createBackupRecoveryFixture() {
   const params = new URLSearchParams(location.search)
   const failure = params.get('recoveryFailure')
-  const desync = failure === 'desync' || failure === 'desync-refused'
-  // FLM-304: a refusal is held for the launch, of the protected storage or,
-  // with desync-refused, of the old item that may hold this key's passphrase.
-  let refusalHeld = failure !== 'desync'
+  const desync = failure === 'desync'
+  // A stale readable bundle is not an authorization refusal; only a refused
+  // current bundle can offer the Settings keychain retry.
+  let refusalHeld = !desync
   const backupAbsent = params.get('recoveryBackup') === 'absent'
   // FLM-304: the user refuses the first macOS prompt the explicit retry opens.
   let retryReads = 0
@@ -224,5 +224,5 @@ export function createBackupRecoveryFixture() {
       },
     }
   }
-  return { attachPepReader, attachTransitions, seedPending, plugin: new FixturePlugin({ invoke }) as SequoiaPgpPlugin, xmpp, meta, audit }
+  return { attachPepReader, attachTransitions, seedPending, plugin: new FixturePlugin({ invoke, ...createAppDesktopHost() }) as SequoiaPgpPlugin, xmpp, meta, audit }
 }

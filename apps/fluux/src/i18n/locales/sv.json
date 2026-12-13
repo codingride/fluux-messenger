@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Visar {{shown}} av {{total}}. Skriv mer för att begränsa",
         "cancel": "Avbryt",
         "save": "Spara",
         "saving": "Sparar...",
@@ -22,6 +23,29 @@
         "dismiss": "Avfärda"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Ange SHA-256-fingeravtrycket du fick av serveradministratören, inte det som visas här.",
+            "administratorFingerprint": "Fingeravtryck från serveradministratören",
+            "review": "Granska certifikatet",
+            "intro": "Fluux kunde inte kontrollera vem som har utfärdat certifikatet. Om serveradministratören gav dig dess SHA-256-fingeravtryck kan du kontrollera det nedan. Ditt lösenord skickas först när du har valt att lita på certifikatet och anslutningen har kontrollerats.",
+            "account": "Konto",
+            "domain": "Server",
+            "address": "Adress",
+            "validity": "Giltigt från {{from}} till {{to}}",
+            "fingerprint": "SHA-256-fingeravtryck",
+            "paste": "Fingeravtryck från serveradministratören (valfritt)",
+            "risk": "Om du lämnar fältet tomt litar du på det visade certifikatet utan att kontrollera det. Den som kan avlyssna den här anslutningen skulle kunna visa ett annat certifikat.",
+            "mismatch": "Fingeravtrycket stämmer inte.",
+            "trust": "Lita på det och försök igen",
+            "cancel": "Avbryt",
+            "changedTitle": "Certifikatet har ändrats",
+            "trusted": "Certifikat du litade på",
+            "sent": "Certifikat som servern skickade",
+            "forget": "Glöm certifikatet",
+            "forgotten": "Certifikatet är glömt. Nästa inloggning använder de vanliga certifikatkontrollerna.",
+            "notReviewable": "Certifikatet har gått ut eller utfärdats för ett annat namn, så det kan inte betraktas som tillförlitligt.",
+            "failed": "Det gick inte att slutföra det här steget: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Anslut till din XMPP-server",
         "jidLabel": "JID (Jabber-ID)",
@@ -58,7 +82,8 @@
                 "expired": "Serverns certifikat har löpt ut. Kontakta serveradministratören. Om adressen är fel, redigera serverfältet nedan.",
                 "nameMismatch": "Serverns certifikat har utfärdats för ett annat värdnamn. Kontrollera serveradressen nedan eller kontakta serveradministratören.",
                 "untrusted": "Serverns certifikat är självsignerat eller utfärdat av en okänd instans, så det kan inte betraktas som tillförlitligt. Kontrollera serveradressen eller kontakta serveradministratören.",
-                "generic": "Det gick inte att verifiera serverns säkerhetscertifikat. Kontrollera serveradressen nedan eller kontakta serveradministratören."
+                "generic": "Det gick inte att verifiera serverns säkerhetscertifikat. Kontrollera serveradressen nedan eller kontakta serveradministratören.",
+                "changed": "Servern skickade ett annat certifikat än det du litade på för det här kontot, så inloggningen stoppades. Kontrollera med serveradministratören innan du litar på det nya."
             }
         },
         "advancedMode": "Avancerat läge"
@@ -77,7 +102,8 @@
         "viewProfile": "Visa profil",
         "resizeHint": "Dra för att ändra storlek, dubbelklicka för att återställa",
         "dismiss": "Avfärda",
-        "search": "Sök"
+        "search": "Sök",
+        "saved": "Sparade"
     },
     "newMessage": {
         "title": "Nytt meddelande",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Vad händer?",
         "active": "Aktiv",
         "activeNow": "Aktiv nu",
-        "idle": "Inaktiv",
+        "idleMinutes": "Inaktiv {{count}}m",
+        "idleHours": "Inaktiv {{count}}t",
+        "idleDays": "Inaktiv {{count}}d",
         "lastSeen": "Senast sedd {{time}}",
         "justNow": "just nu",
         "minutesAgo": "{{count}}m sedan",
@@ -131,6 +159,7 @@
         "deleteConfirmMessage": "Meddelandehistoriken kommer att tas bort permanent.",
         "draft": "Utkast",
         "messageRequestPreview": "Meddelandeförfrågan",
+        "messageRequestCapNotice": "Visar de {{limit}} nyaste meddelandena. Resten flyttas till chatten när du accepterar.",
         "messageRequestsHeading": "Meddelandeförfrågningar"
     },
     "contacts": {
@@ -142,6 +171,7 @@
         "rename": "Byt namn",
         "removeContact": "Ta bort kontakt",
         "removeFromRoster": "Ta bort från mina kontakter",
+        "removeFromSelection": "Ta bort {{name}} från urvalet",
         "addContact": "Lägg till kontakt",
         "renameContact": "Byt namn på kontakt",
         "displayName": "Visningsnamn",
@@ -160,6 +190,7 @@
         "contact": "Kontakt",
         "startConversation": "Starta konversation",
         "addToContacts": "Lägg till i kontakter",
+        "copyAddress": "Kopiera adress",
         "connectedDevices": "Anslutna enheter",
         "about": "Om",
         "groups": "Grupper",
@@ -172,7 +203,7 @@
         "manage": "Hantera",
         "searchContacts": "Sök kontakter...",
         "addMoreContacts": "Lägg till fler kontakter...",
-        "keyboardHint": "Tab/↑↓ för att navigera, Enter för att välja",
+        "keyboardHint": "Tab/↑↓ för att navigera, Enter för att välja, Esc för att stänga",
         "noContactsFound": "Inga kontakter hittades",
         "pressEnterToAdd": "Tryck Enter för att lägga till",
         "blockUser": "Blockera användare",
@@ -201,7 +232,38 @@
             "glanceEncrypted": "Krypterat, ej verifierat",
             "glanceNotEncrypted": "Inte krypterat",
             "glanceDisabled": "Kryptering av",
-            "glanceLocked": "Krypterat, låst"
+            "glanceLocked": "Krypterat, låst",
+            "methodInUse": "Används",
+            "receivesMessages": "Tar emot dina meddelanden",
+            "receivesNoMessages": "Tar inte emot dina meddelanden",
+            "wouldReceiveMessages": "Skulle ta emot med den här metoden",
+            "listErrorTitle": "Nycklarna kunde inte läsas in",
+            "listErrorDescription": "Kontaktens nycklar kunde inte läsas. Försök igen.",
+            "tryAgain": "Försök igen",
+            "needsDecisionTitle": "Väntar på ditt beslut",
+            "needsDecisionDescription": "Meddelanden till den här kontakten kan inte krypteras förrän du har bestämt dig för en nyckel.",
+            "trustPendingTitle": "Väntar på dina tidigare förtroendebeslut",
+            "trustPendingDescription": "Meddelanden till den här kontakten kan inte krypteras förrän den här enheten har dina förtroendebeslut från en tidigare version eller från dina andra enheter. Det försöks igen automatiskt.",
+            "distrustedTitle": "Inga betrodda nycklar",
+            "distrustedDescription": "Meddelanden kan inte skickas till den här kontakten förrän du litar på en av dess nycklar.",
+            "receivesWhenUnlocked": "Tar emot dina meddelanden när du låser upp",
+            "keyTrust": {
+                "verified": "Verifierad",
+                "introduced": "Introducerad",
+                "tofu": "Betrodd, inte verifierad",
+                "unknown": "Väntar på ditt beslut",
+                "untrusted": "Inte betrodd"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "väntar på ditt beslut",
+                "distrusted": "du litar inte på den",
+                "no-key": "kontakten publicerar den inte längre",
+                "invalid-key": "ogiltigt certifikat",
+                "over-limit": "för många enheter, den här hoppas över",
+                "trust-pending": "väntar på dina förtroendebeslut från en tidigare version eller från dina andra enheter"
+            },
+            "trustButton": "Lita på den här nyckeln",
+            "distrustButton": "Lita inte på den här nyckeln"
         },
         "actionsMenu": "Fler åtgärder",
         "requestsHeading": "Förfrågningar"
@@ -247,6 +309,7 @@
         "nicknamePlaceholder": "Ditt visningsnamn i rummet",
         "pleaseEnterNickname": "Ange ett smeknamn",
         "failedToSaveBookmark": "Kunde inte spara bokmärke",
+        "failedToRemoveBookmark": "Kunde inte ta bort bokmärke",
         "autoJoinLabel": "Auto-anslut",
         "autoJoinDescription": "Anslut automatiskt till detta rum vid anslutning",
         "joinRoomTitle": "Gå med i rum",
@@ -282,6 +345,7 @@
         "allMessages": "Alla meddelanden",
         "thisSessionOnly": "Endast denna session",
         "alwaysSavedToBookmark": "Alltid (sparas i bokmärke)",
+        "notificationsOff": "Av",
         "showMembers": "Visa medlemmar",
         "hideMembers": "Dölj medlemmar",
         "members": "Medlemmar",
@@ -385,6 +449,7 @@
         "invitingTo": "Bjud in kontakter till {{room}}",
         "selectContacts": "Välj kontakter",
         "searchContactsToInvite": "Sök kontakter att bjuda in...",
+        "alreadyInRoom": "Redan i rummet",
         "inviteReason": "Anledning (valfritt)",
         "inviteReasonPlaceholder": "Varför bjuder du in dem?",
         "inviteError": "Kunde inte skicka inbjudningar",
@@ -413,6 +478,95 @@
         "destroyRoomConfirm": "Detta kommer permanent radera rummet och ta bort alla medlemmar. Denna åtgärd kan inte ångras.",
         "destroyRoomError": "Kunde inte radera rummet.",
         "dangerZone": "Riskzon",
+        "settings": {
+            "sectionsLabel": "Avsnitt i rumsinställningar",
+            "unsaved": "Osparade ändringar",
+            "footer": "Rumsinställningar gäller alla när de sparats. Aviseringar gäller bara dig, direkt.",
+            "currentTopic": "Nuvarande ämne",
+            "noTopic": "Inget ämne angivet",
+            "topicHint": "Visas under rummets namn i rubriken. En ändring publicerar ett meddelande i rummet.",
+            "membersDesc": "Ge eller återkalla medlemskap, befordra administratörer och bannlys adresser.",
+            "bulkModerationDesc": "Ta bort många meddelanden på en gång.",
+            "destroyTitle": "Radera det här rummet",
+            "sections": {
+                "general": {
+                    "label": "Allmänt",
+                    "description": "Namn, beskrivning och ämne som alla ser."
+                },
+                "notifications": {
+                    "label": "Aviseringar",
+                    "description": "Påverkar bara dig och gäller direkt."
+                },
+                "access": {
+                    "label": "Åtkomst och integritet",
+                    "description": "Vem som kan hitta och gå med i rummet, och vad de kan se."
+                },
+                "permissions": {
+                    "label": "Behörigheter",
+                    "description": "Vad deltagare får göra."
+                },
+                "moderation": {
+                    "label": "Moderering",
+                    "description": "Talrätt, besökare och de som sköter rummet."
+                },
+                "advanced": {
+                    "label": "Historik och avancerat",
+                    "description": "Arkivering och serverspecifika alternativ."
+                },
+                "danger": {
+                    "label": "Riskzon",
+                    "description": "Oåterkalleliga åtgärder."
+                }
+            },
+            "groups": {
+                "identity": "Identitet",
+                "notifyMe": "Avisera mig om",
+                "visibility": "Synlighet",
+                "joining": "Anslutning",
+                "participantsCan": "Deltagare kan",
+                "privateMessages": "Privata meddelanden",
+                "memberList": "Medlemslista",
+                "voice": "Talrätt",
+                "visitors": "Besökare",
+                "people": "Personer",
+                "history": "Historik",
+                "features": "Funktioner",
+                "other": "Andra serveralternativ"
+            },
+            "fields": {
+                "roomName": "Rummets namn",
+                "roomDesc": "Beskrivning",
+                "lang": "Språk",
+                "publicRoom": "Visa i den publika katalogen",
+                "persistentRoom": "Behåll rummet när det är tomt",
+                "publicList": "Alla kan se vilka som är i rummet",
+                "whois": "Riktiga adresser synliga för",
+                "membersOnly": "Endast medlemmar",
+                "passwordProtected": "Kräv lösenord",
+                "roomSecret": "Lösenord",
+                "captchaProtected": "Kräv CAPTCHA",
+                "captchaWhitelist": "Hoppa över CAPTCHA för dessa adresser",
+                "maxUsers": "Max antal deltagare",
+                "allowSubscription": "Tillåt prenumeration utan att gå med",
+                "changeSubject": "Ändra ämnet",
+                "allowInvites": "Bjuda in andra",
+                "allowQueryUsers": "Fråga om andra deltagare",
+                "allowPm": "Vem kan skicka privata meddelanden",
+                "allowPmFromVisitors": "Besökare kan skriva till",
+                "getMemberList": "Vem kan hämta medlemslistan",
+                "presenceBroadcast": "Meddela när dessa går med och lämnar",
+                "moderatedRoom": "Modererat rum",
+                "membersByDefault": "Nya användare får talrätt",
+                "allowVoiceRequests": "Besökare kan begära talrätt",
+                "voiceRequestMinInterval": "Sekunder mellan begäranden om talrätt",
+                "allowVisitorStatus": "Besökare kan ange statusmeddelande",
+                "allowVisitorNickChange": "Besökare kan byta smeknamn",
+                "mam": "Arkivera meddelanden (MAM)",
+                "enableLogging": "Offentlig loggning",
+                "enableHats": "Rollmärken (hats)",
+                "pubsub": "Kopplad PubSub-nod"
+            }
+        },
         "createRoom": "Skapa rum",
         "roomName": "Rumsnamn",
         "roomNamePlaceholder": "t.ex., Teamchatt",
@@ -514,6 +668,26 @@
         "reply": "Svara",
         "copyMessage": "Kopiera text",
         "replyQuoteHiddenEncrypted": "Citat dolt: originalet var krypterat",
+        "forwardMessageLink": "Vidarebefordra meddelande",
+        "forwardLinkOnly": "Skickar din kommentar, en citerad kopia av meddelandet och en länk till originalet. Alla på mottagarsidan kan läsa citatet.",
+        "forwardQuotedCopy": "Citerad kopia av ett vidarebefordrat meddelande",
+        "forwardedCopyUnknownAuthor": "en okänd avsändare",
+        "forwardedFromLabel": "Vidarebefordrat från",
+        "forwardedCopyDirectChat": "Direktchatt",
+        "forwardedCopyOpen": "Öppna originalmeddelandet",
+        "forwardedCopyUnknownSource": "ett okänt rum",
+        "forwardedCopyDiffers": "Den vidarebefordrade kopian skiljer sig från originalmeddelandet",
+        "forwardedCopyClaimed": "Kopia som skickades med vidarebefordran:",
+        "forwardedOriginNotFound": "Originalmeddelandet finns inte i din historik",
+        "forwardQuoteOnly": "Skickar din kommentar och en citerad kopia av meddelandet. Alla på mottagarsidan kan läsa citatet.",
+        "forwardEncryptedOnly": "Det här meddelandet kommer från en krypterad chatt och kan därför bara vidarebefordras till en krypterad chatt.",
+        "forwardDestination": "Chatt eller rum",
+        "forwardChoose": "Välj en chatt eller ett rum",
+        "forwardUnavailable": "Mottagaren är inte tillgänglig",
+        "forwardComment": "Kommentar (valfri)",
+        "forwardSend": "Skicka",
+        "forwardSending": "Skickar…",
+        "forwardFailed": "Det gick inte att skicka meddelandet. Ditt val och din kommentar har sparats.",
         "forwardMessage": "Vidarebefordra meddelande (kommer snart)",
         "moreReactions": "Fler reaktioner",
         "reactions": "Reaktioner",
@@ -536,14 +710,18 @@
         "scrollToBottom": "Scrolla till botten",
         "edited": "(redigerat)",
         "originalMessage": "Original: {{body}}",
+        "originalMessageNotFound": "Det ursprungliga meddelandet hittades inte",
         "messageWasEdited": "Meddelandet redigerades",
         "audioFile": "Ljudfil",
         "audio": "Ljud",
         "file": "Fil",
+        "fileTypeText": "Textfil",
         "loadingPreview": "Laddar förhandsgranskning...",
         "previewUnavailable": "Förhandsgranskning ej tillgänglig",
         "truncated": "avkortat",
         "messageDeleted": "Meddelande borttaget",
+        "joinRoomToSeeMessage": "Gå med i rummet för att se meddelandet",
+        "linkedMessagePreview": "Öppna meddelandet i rummet",
         "messageModerated": "Meddelande borttaget av {{moderator}}",
         "deleteMessage": "Ta bort meddelande",
         "deleteMessageConfirm": "Detta kommer att ta bort detta meddelande. Denna åtgärd kan inte ångras.",
@@ -558,6 +736,22 @@
         "copyMessageLink": "Kopiera länk till meddelandet",
         "linkedMessageUnavailable": "Det här meddelandet är inte längre tillgängligt",
         "linkedMessageLoadFailed": "Det gick inte att läsa in det här meddelandet",
+        "jumpToDate": {
+            "title": "Gå till datum",
+            "date": "Datum",
+            "go": "Gå",
+            "searching": "Söker...",
+            "today": "Idag",
+            "weekAgo": "För en vecka sedan",
+            "monthAgo": "För en månad sedan",
+            "yearAgo": "För ett år sedan",
+            "none": "Inga meddelanden den {{date}} eller senare",
+            "failed": "Det gick inte att nå meddelandearkivet. Försök igen när du är online.",
+            "showingLater": "Inga meddelanden den {{date}}. Visar {{shown}}.",
+            "invalid": "Välj en dag som inte ligger i framtiden.",
+            "fromPill": "{{date}}. Gå till datum",
+            "showingLatest": "Inga meddelanden den {{date}} eller senare. Visar det senaste meddelandet."
+        },
         "copyLinkChoose": "Vilken länk vill du kopiera?",
         "openInBrowser": "Öppna i webbläsare",
         "saveImage": "Spara bild",
@@ -587,19 +781,34 @@
             "verifiedTooltip": "Verifierad OpenPGP-nyckel",
             "tofuNewTooltip": "Ny kontakt. Verifiera fingeravtryck för fullt förtroende",
             "unverifiedKeysetTooltip": "Den här kontakten har en ny nyckel som inte har verifierats.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Kryptering pausad",
+            "blockedTooltip": "Kontaktens nyckel har ändrats. Lös det för att återuppta krypteringen",
             "sendBlockedEncryptionRequired": "Meddelandet skickades inte. Kryptering krävs för den här konversationen men är inte tillgänglig just nu.",
             "sendBlockedKeyChanged": "Meddelandet skickades inte. Den här kontaktens krypteringsnyckel har ändrats. Granska nyckeländringen innan du skickar.",
             "sendBlockedKeyLocked": "Meddelandet skickades inte. Lås upp din krypteringsnyckel för att skicka det här meddelandet.",
             "sendBlockedKeyConflict": "Meddelandet skickades inte. Lös konflikten med din krypteringsnyckel innan du skickar.",
             "sendBlockedGeneric": "Meddelandet skickades inte. Krypteringen misslyckades.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Meddelandet skickades inte. Du litar inte på någon av den här kontaktens nycklar. Lita på en av dem innan du skickar.",
+            "sendBlockedTrustPending": "Meddelandet skickades inte. Den här kontaktens nycklar väntar på dina förtroendebeslut från en tidigare version eller från dina andra enheter. Försök igen om en stund.",
+            "heldKeys": {
+                "partial": "{{name}} har lagt till en ny nyckel efter att du verifierade kontakten. Den tar inte emot några meddelanden förrän du litar på den eller verifierar den.",
+                "all": "{{name}} har lagt till en ny nyckel efter att du verifierade kontakten. Den tar inte emot några meddelanden förrän du litar på den eller verifierar den. Fram till dess kan du inte skicka meddelanden.",
+                "distrusted": "Du litar inte på någon av nycklarna för {{name}}. Du kan inte skicka meddelanden förrän du litar på en av dem.",
+                "pendingPartial": "Vissa av nycklarna för {{name}} tar inte emot några meddelanden förrän den här enheten har dina förtroendebeslut från en tidigare version eller från dina andra enheter. Det försöks igen automatiskt.",
+                "pendingAll": "Nycklarna för {{name}} tar inte emot några meddelanden förrän den här enheten har dina förtroendebeslut från en tidigare version eller från dina andra enheter. Fram till dess kan du inte skicka meddelanden. Det försöks igen automatiskt.",
+                "review": "Granska nycklar"
+            },
+            "plaintextForced": "Kryptering inaktiverad",
+            "plaintextForcedTooltip": "Du har inaktiverat krypteringen för den här konversationen, så meddelanden skickas i klartext",
             "keyLocked": "Kryptering låst",
             "keyLockedTooltip": "Kryptering låst. Klicka för att låsa upp",
             "encryptedClickToUnlock": "Krypterat meddelande. Klicka för att låsa upp",
             "encryptedCouldNotDecrypt": "Kunde inte dekryptera detta meddelande",
+            "previewDecrypting": "Dekrypterar…",
+            "previewWaiting": "Krypterat meddelande · väntar",
+            "previewLocked": "Krypterat meddelande · låst",
+            "previewDisabled": "Krypterat meddelande · inaktiverat",
+            "previewVerification": "Krypterat meddelande · väntar på verifiering",
             "encryptedDecrypting": "Krypterat meddelande, dekrypterar...",
             "encryptedDisabled": "Kryptering inaktiverad. Aktivera den i inställningarna",
             "unsupportedMethodTooltip": "Krypterat med {{method}}, en metod som den här enheten inte stöder ännu",
@@ -613,8 +822,8 @@
                 "fingerprint_mismatch": "Fingeravtrycket matchar inte det angivna värdet",
                 "uid_mismatch": "Certifikatets identitet matchar inte samtalspartnerns adress"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Inaktivera kryptering för den här konversationen",
+            "enableEncryption": "Återaktivera kryptering",
             "tooltip": {
                 "header": "Krypterat",
                 "protocol": {
@@ -656,22 +865,15 @@
             "confirmSuccess": "Fingeravtryck verifierat",
             "revokeAction": "Ta bort verifiering"
         },
-        "keyChangeBanner": {
-            "title": "{{name}}s krypteringsnyckel har ändrats",
-            "body": "Det verkar som att denna kontakt har roterat sin krypteringsnyckel. Du kan verifiera det nya fingeravtrycket för att återställa fullt förtroende, eller acceptera det utan verifiering för att fortsätta med grundläggande förtroende.",
-            "reVerify": "Verifiera igen",
-            "encryptionBlocked": "Kryptering är pausad för den här konversationen tills du löser ändringen.",
-            "acceptWithoutVerifying": "Acceptera utan verifiering",
-            "acceptedWithoutVerifying": "Ny nyckel accepterad. Motparten är overifierad",
-            "acceptFailed": "Kunde inte acceptera den nya nyckeln. Försök igen"
-        },
         "offlinePlaceholder": "Offline. Du kan skicka så fort anslutningen är återupprättad.",
         "loadImage": "Läs in bild",
         "loadVideo": "Läs in video",
         "loadAudio": "Läs in ljud",
         "loadFilePreview": "Läs in förhandsgranskning",
         "showLinkImage": "Visa bild",
-        "emojiSuggestions": "Emoji-förslag"
+        "emojiSuggestions": "Emoji-förslag",
+        "saveMessage": "Spara meddelande",
+        "removeFromSaved": "Ta bort från sparade"
     },
     "dates": {
         "today": "Idag",
@@ -692,6 +894,9 @@
     "oxNotificationPreviewNeedsPassword": "Ange ditt lösenord så att aviseringstillägget kan hämta krypterade meddelanden.",
     "oxNotificationPreviewKeyUnavailable": "Din OpenPGP-nyckel kan inte användas för förhandsvisningar. Kontrollera att OpenPGP är upplåst och att nyckeln har en krypteringsundernyckel som inte har gått ut.",
     "oxNotificationPreviewServerUnreachable": "Det gick inte att nå din server för att konfigurera förhandsvisningar. Kontrollera anslutningen och försök igen.",
+    "oxNotificationPreviewPolicyRefused": "Din server kunde inte uppfylla den lägsta anslutningsnivå du valt, så förhandsvisningar ställdes inte in. Aviseringarna förblir generella.",
+    "oxNotificationPreviewPolicyUnsupported": "Den här enheten kan inte erbjuda din lägsta anslutningsnivå, så förhandsvisningar ställdes inte in. Aviseringar förblir generiska.",
+    "oxNotificationPreviewCertificateUntrusted": "Serverns certifikat avvisades, så förhandsvisningar ställdes inte in. Aviseringar förblir generiska.",
     "oxNotificationPreviewPasswordRefused": "Servern avvisade det här lösenordet.",
     "oxNotificationPreviewPasswordSubmit": "Slå på förhandsvisningar",
         "title": "Inställningar",
@@ -708,6 +913,20 @@
             "privacy": "Sekretess",
             "mcp": "Claude-integration",
             "advanced": "Avancerat"
+        },
+        "categoryDescriptions": {
+            "profile": "Din profil, ditt konto och anslutna enheter.",
+            "appearance": "Tema, läge, visningstäthet och accentfärg.",
+            "accessibility": "Textstorlek, läsbredd, rörelse och genomskinlighet.",
+            "language": "Gränssnittets språk och regionala format.",
+            "notifications": "Välj hur och när Fluux meddelar dig.",
+            "encryption": "Nycklar för end-to-end-kryptering av dina konversationer.",
+            "privacy": "Arkivering av meddelanden på servern och automatisk nedladdning av media.",
+            "blocked": "Personer som inte kan skriva till dig eller se din status.",
+            "storage": "Media som cachats på den här enheten och utrymmet de tar.",
+            "updates": "Håll Fluux uppdaterat.",
+            "mcp": "Inställningar för den lokala Claude-bryggan.",
+            "advanced": "Utvecklarverktyg och diagnostik."
         },
         "groups": {
             "general": "Allmänt",
@@ -800,6 +1019,17 @@
         "notificationStatus": "Skrivbordsaviseringar",
         "notificationStatusWeb": "Aviseringar",
         "notificationEnabled": "Aktiverat. Du kommer att få aviseringar",
+        "notificationDeniedMac": "Notiser blockerade i macOS. Aktivera dem i systeminställningarna.",
+        "notificationUnknownMac": "Kunde inte läsa notisbehörigheten i macOS. Återvänd till den här sidan för att kontrollera igen.",
+        "notificationUnsupportedMac": "Notisbehörighet stöds inte i den här miljön.",
+        "badgesEnabled": "Appikonmärken aktiverade",
+        "badgesDisabledMac": "Appikonmärken inaktiverade i macOS. Aktivera dem i systeminställningarna.",
+        "badgesUnsupported": "Appikonmärken stöds inte.",
+        "badgesUnknown": "Behörigheten för appikonmärken är okänd.",
+        "alertsEnabledMac": "Varningar aktiverade i macOS",
+        "alertsDisabledMac": "Varningar inaktiverade i macOS",
+        "alertsUnsupported": "Varningar stöds inte",
+        "alertsUnknown": "Varningsinställningarna i macOS är okända",
         "notificationDenied": "Inaktiverat. Aktivera i systeminställningar",
         "notificationDefault": "Ej konfigurerat. Klicka för att aktivera",
         "notificationUnavailable": "Ej tillgängligt i denna webbläsare",
@@ -865,10 +1095,55 @@
             "indexRebuilt": "{{count}} meddelanden indexerade",
             "logs": "Loggar",
             "logsDescription": "Öppna mappen med Fluux diagnostikloggar.",
-            "openLogs": "Öppna loggmappen"
+            "openLogs": "Öppna loggmappen",
+            "saveDiagnostics": "Spara diagnostik…",
+            "saveDiagnosticsDescription": "Sparar en textfil med dina systemuppgifter och loggens senaste 7 dagar. Chattadresser ersätts och inget laddas upp. Rumsnamn och smeknamn kan finnas kvar. Granska den innan du delar den.",
+            "diagnosticsSaved": "Diagnostik sparad",
+            "diagnosticsSaveFailed": "Det gick inte att spara diagnostiken"
         },
         "encryption": {
-            "experimental": "Experimentellt",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Varje chatt använder en krypteringsmetod. När båda finns tillgängliga föredras OMEMO framför OpenPGP, om inte en chatt är inställd på en viss metod.",
+                "stateOff": "Av",
+                "stateOn": "På",
+                "stateLocked": "Låst",
+                "stateOnBackedUp": "På, säkerhetskopierad",
+                "stateOnNoBackup": "På, ingen säkerhetskopia än",
+                "stateOnBackupUnconfirmed": "På, säkerhetskopia ej bekräftad",
+                "stateOnBackupChanged": "På, säkerhetskopia ändrad",
+                "stateOnBackupOutOfDate": "På, säkerhetskopia föråldrad",
+                "stateWaiting": "På, väntar på anslutning",
+                "stateNeedsAttention": "Behöver åtgärd",
+                "omemoNotUsed": "Används inte ännu",
+                "omemoNotUsedDevices": "Används inte ännu · enheter på ditt konto: {{devices}}",
+                "omemoDescription": "Granska och ta bort OMEMO-enheter som är registrerade på ditt konto."
+            },
+            "omemoDevices": {
+                "title": "Dina OMEMO-enheter",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP end-to-end-kryptering",
             "openpgpDescription": "Publicera en offentlig nyckel på din server och kryptera 1:1-meddelanden till kontakter som också har en.",
             "statusLabel": "Status",
@@ -908,6 +1183,11 @@
             "backupLabel": "Nyckelsäkerhetskopia",
             "backupDescription": "Publicera en krypterad kopia av din nyckel på din XMPP-server. Skyddad av en lösenfras som bara du känner till och endast läsbar av ditt konto (access_model: whitelist). Låter dig läsa krypterad historik på en ny enhet efter inloggning och inmatning av lösenfrasen.",
             "backupAction": "Säkerhetskopiera till server",
+            "backupCheckAction": "Kontrollera med kod",
+            "backupCheckDialogTitle": "Kontrollera serverns säkerhetskopia",
+            "backupCheckDialogBody": "Ange säkerhetskopians kod. Den öppnas bara för kontroll: inget återställs, ersätts eller publiceras.",
+            "backupCheckConfirm": "Kontrollera",
+            "backupCheckSuccess": "Säkerhetskopian bekräftad",
             "backupDialogTitle": "Säkerhetskopiera din OpenPGP-nyckel",
             "backupDialogBody": "En lösenfras har genererats för att skydda din nyckel. Skriv ner den eller spara den i en lösenordshanterare. Du behöver den för att återställa nyckeln på en annan enhet.",
             "backupDialogWarning": "Om du tappar bort denna lösenfras kan säkerhetskopian inte återställas och din krypterade historik blir oläslig på en ny enhet. Spara den nu.",
@@ -929,6 +1209,8 @@
             "backupStatusInSync": "Denna nyckel är säkerhetskopierad på servern.",
             "backupStatusMismatch": "En säkerhetskopia finns på servern, men den matchar inte enhetens nyckel.",
             "backupStatusUnconfirmed": "Det finns en säkerhetskopia på den här servern, men det är inte bekräftat att den innehåller den här nyckeln.",
+            "backupStatusChanged": "Säkerhetskopian är ändrad. Ange dess kod för att bekräfta den.",
+            "backupStatusOutOfDate": "Säkerhetskopian är föråldrad. Den saknar en del av den här nyckeln. Säkerhetskopiera igen för att uppdatera den.",
             "backupStatusUnknown": "Det gick inte att kontrollera om det finns en säkerhetskopia på den här servern.",
             "backupStatusRetry": "Kontrollera igen",
             "statusRecoveryNeeded": "Den lokala nyckeln kunde inte låsas upp. Återställ en säkerhetskopia för att återfå kontots krypteringsidentitet.",
@@ -996,7 +1278,7 @@
             "rotatePluginUnavailable": "OpenPGP-modul ej tillgänglig",
             "trustStateCompromised": {
                 "title": "Integritetskontroll av förtroendetillstånd misslyckades",
-                "description": "Lokala förtroendedata kan ha manipulerats. Tyst omfästning av nyckel är blockerad för att förhindra nyckelsubstitution.",
+                "description": "Lokala förtroendedata kan ha manipulerats. Kontrollera dina kontakters nycklar innan du fortsätter.",
                 "reestablishButton": "Verifiera igen och fortsätt"
             },
             "ownKeyConflict": {
@@ -1111,6 +1393,7 @@
             "toolLocations": "Var finns dessa verktyg?",
             "consoleLocation": "Öppna konsolen från kommandopaletten när detta läge har aktiverats.",
             "serverLocation": "Fältet för en egen server visas på inloggningsskärmen.",
+            "minimumLocation": "Den lägsta anslutningsnivån visas på inloggningsskärmen och, efter inloggning, under Anslutning i Profil › Konto.",
             "title": "Avancerat",
             "warning": "Dessa inställningar är för avancerade användare. Att ändra dem kan bryta anslutningen eller försvaga säkerheten.",
             "empty": "Avancerade inställningar visas här.",
@@ -1151,6 +1434,7 @@
         "whatsNew": "Nyheter",
         "keyboardShortcuts": "Kortkommandon",
         "about": "Om",
+        "helpAndInfo": "Hjälp och info",
         "reportIssue": "Rapportera ett problem",
         "logOut": "Logga ut",
         "logoutConfirm": "Är du säker på att du vill koppla från?",
@@ -1162,7 +1446,8 @@
         "added": "Tillagt",
         "changed": "Ändrat",
         "fixed": "Fixat",
-        "removed": "Borttaget"
+        "removed": "Borttaget",
+        "viewFull": "Visa hela ändringsloggen"
     },
     "about": {
         "title": "Om",
@@ -1176,6 +1461,8 @@
         "copyVersionInfo": "Kopiera versionsinformation"
     },
     "profile": {
+        "trustedCertificate": "Betrott certifikat",
+        "trustedCertificateDescription": "Du litade på det här servercertifikatet för {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Autentisering",
         "deviceDetails": "Enhetsinformation",
         "sessionId": "Sessions-ID",
@@ -1205,6 +1492,38 @@
         "priority": "Prioritet",
         "offlineNotice": "Profilredigering är inte tillgänglig offline",
         "connection": "Anslutning",
+        "tls": {
+            "level0": "Nivå 0 · Krypterad med föråldrad algoritm",
+            "level1": "Nivå 1 · Klassisk TLS 1.2",
+            "level2": "Nivå 2 · Klassisk TLS 1.3",
+            "level3": "Nivå 3 · Hybrid postkvant-TLS 1.3",
+            "unknown": "Krypterad · okänd nivå",
+            "outside-defined-levels": "Krypterad · utanför definierade nivåer",
+            "plaintext": "Inte krypterad",
+            "encrypted": "Krypterat",
+            "identity-unverified": "Serverns identitet har inte verifierats",
+            "checking": "Kontrollerar anslutningen",
+            "disconnected": "Inte ansluten",
+            "details": "Anslutningssäkerhet",
+            "unavailable": "Inte tillgängligt",
+            "route": "Transport",
+            "route_websocket": "Webbläsarhanterad WebSocket",
+            "route_direct-tls": "Inbyggd TCP · direkt TLS",
+            "route_starttls": "Inbyggd TCP · STARTTLS",
+            "version": "TLS-version",
+            "suite": "Krypteringssvit",
+            "group": "Nyckelutbytesgrupp",
+            "identity": "Serverns identitet",
+            "identity_pinned": "Certifikat du litade på",
+            "identity_verified": "Verifierad",
+            "identity_bypassed": "Kringgången",
+            "identity_unknown": "Inte tillgängligt",
+            "identity_browser": "Hanteras av webbläsaren",
+            "retired-draft": "Tillbakadraget utkast för nyckelutbyte; inte nödvändigtvis knäckt",
+            "prohibited-rc4": "RC4-svit förbjuden enligt RFC 7465",
+            "hybridNote": "Nivå 3 gäller nyckelutbyte, inte postkvantautentisering av servern.",
+            "reportingOnly": "Den aktiva anslutningens nivå är skild från valt minimum."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Webbnotiser",
@@ -1251,6 +1570,10 @@
             "description": "Välj en konversation från sidofältet eller skapa en från din kontaktlista.",
             "action": "Starta ett samtal"
         },
+        "welcome": {
+            "title": "Välkommen till Fluux",
+            "description": "Starta en konversation med någon av dina kontakter, eller hitta en gruppchatt att gå med i."
+        },
         "rooms": {
             "title": "Chattrum",
             "description": "Gå med i ett rum från dina bokmärken eller skapa en ny gruppchatt för att börja chatta.",
@@ -1267,7 +1590,7 @@
         },
         "search": {
             "title": "Sökresultat",
-            "description": "Välj ett resultat i sidofältet för att visa konversationen."
+            "description": "Förhandsvisningar av meddelanden visas här."
         }
     },
     "avatar": {
@@ -1289,6 +1612,18 @@
         "chooseDifferentSource": "Välj annan källa",
         "takePhoto": "Ta foto"
     },
+    "pins": {
+        "group": "Fästa konversationer",
+        "pinChat": "Fäst chatt",
+        "unpinChat": "Lossa chatt",
+        "pinRoom": "Fäst rum",
+        "unpinRoom": "Lossa rum",
+        "pinned": "Fäst",
+        "unpin": "Lossa",
+        "moveLeft": "Flytta åt vänster",
+        "moveRight": "Flytta åt höger",
+        "more": "Fler fästa konversationer"
+    },
     "shortcuts": {
         "title": "Kortkommandon",
         "navigation": "Navigering",
@@ -1300,12 +1635,15 @@
         "toggleLightDarkMode": "Växla ljust/mörkt läge",
         "javascriptConsole": "JavaScript-konsol (om aktiverad)",
         "nextUnread": "Nästa olästa konversation",
+        "openPinned": "Öppna fäst konversation",
+        "togglePin": "Fäst eller lossa konversationen",
         "messagesView": "Meddelanden",
         "roomsView": "Rum",
         "connectionsView": "Kontakter",
         "archiveView": "Arkiv",
         "eventsView": "Händelser",
         "adminView": "Administration",
+        "closeConversation": "Stäng konversationen",
         "findInConversation": "Sök i konversation",
         "nextMatch": "Nästa träff",
         "previousMatch": "Föregående träff",
@@ -1326,6 +1664,9 @@
         "notSupported": "Filuppladdning stöds inte av denna server",
         "fileTooLarge": "Filen är för stor (max {{max}}MB)",
         "failed": "Uppladdning misslyckades",
+        "uploadingFile": "Laddar upp {{name}}",
+        "cancelUpload": "Avbryt uppladdning",
+        "timedOut": "Uppladdningen tog för lång tid",
         "dropToUpload": "Släpp fil för att ladda upp"
     },
     "admin": {
@@ -1441,6 +1782,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Utkast",
+        "searchDrafts": "Hitta ett utkast…",
+        "confirmResumeTitle": "Öppna utkast?",
+        "confirmResumeEdit": "Om du öppnar utkastet förkastas osparade ändringar i det här meddelandet.",
+        "confirmResumeWhisper": "Om du öppnar rummets utkast förkastas privat text som inte har skickats.",
+        "confirmResumeWhisperFile": "Om du öppnar rummets utkast förkastas privat text som inte har skickats och den bifogade filen.",
+        "confirmResumeAction": "Förkasta och öppna utkast",
+        "moreMatches": "Fler träffar",
         "open": "Öppna kommandopaletten",
         "placeholder": "Gå till...",
         "noResults": "Inga resultat hittades",
@@ -1484,11 +1833,11 @@
         "members_by_default": "Nya användare får automatiskt deltagarrollen, vilket låter dem tala i modererade rum.",
         "allow_private_messages_from_visitors": "Styr om besökare (användare utan talerätt) kan skicka privata meddelanden.",
         "allow_query_users": "Tillåt användare att skicka informationsförfrågningar (tjänsteupptäckt) till andra deltagare.",
-        "allow_visitor_status": "Tillåt besökare att inkludera ett statusmeddelande med sin närvaro.",
-        "allow_visitor_nickchange": "Tillåt besökare att ändra sitt smeknamn i rummet.",
-        "allow_voice_requests": "Tillåt besökare i ett modererat rum att begära talerätt.",
+        "muc#roomconfig_allowvisitorstatus": "Tillåt besökare att inkludera ett statusmeddelande med sin närvaro.",
+        "muc#roomconfig_allowvisitornickchange": "Tillåt besökare att ändra sitt smeknamn i rummet.",
+        "muc#roomconfig_allowvoicerequests": "Tillåt besökare i ett modererat rum att begära talerätt.",
         "allow_subscription": "Tillåt användare att prenumerera på rumsmeddelanden utan att vara närvarande. Prenumeranter tar emot meddelanden utan att gå med i rummet, användbart för mobilklienter eller notifieringar.",
-        "voice_request_min_interval": "Minsta väntetid (i sekunder) mellan talerättsbegäranden från samma besökare.",
+        "muc#roomconfig_voicerequestmininterval": "Minsta väntetid (i sekunder) mellan talerättsbegäranden från samma besökare.",
         "enable_hats": "Aktivera visning av märken bredvid deltagarnamn som visar speciella roller eller tillhörigheter.",
         "mam": "Aktivera meddelandearkiv (MAM) så att klienter kan hämta tidigare meddelanden vid anslutning eller återanslutning. Detta är historiken som deltagare ser i sin chattapp."
     },
@@ -1536,7 +1885,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} reagerade på '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} reagerade på ditt meddelande",
         "see": "Visa"
     },
     "commands": {
@@ -1621,6 +1970,65 @@
         "sent": "Meddelandet har skickats. Du kan ta bort det importerade objektet."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Sök avsändare…",
+            "noSenders": "Inga matchande avsändare",
+            "title": "Filter",
+            "from": "Från",
+            "anyone": "Alla",
+            "me": "Jag",
+            "date": "Datum",
+            "anyTime": "Alla tider",
+            "custom": "Eget intervall",
+            "start": "Första dagen",
+            "end": "Sista dagen",
+            "contains": "Innehåller",
+            "image": "Bilder",
+            "link": "Länkar",
+            "file": "Filer",
+            "poll": "Omröstningar",
+            "clear": "Rensa filter",
+            "apply": "Tillämpa",
+            "localEmpty": "Inga träffar i historiken på den här enheten.",
+            "archiveEmpty": "Inga andra träffar i serverarkivet.",
+            "pageEmpty": "Inga andra träffar på den här sidan. Läs in fler för att kontrollera äldre meddelanden.",
+            "invalidRange": "Den första dagen får inte vara efter den sista.",
+            "invalidFilters": "Fyll i eller rätta filtren innan du söker.",
+            "incomplete": "Vissa äldre träffar kan saknas eftersom uppgifter om innehållet inte är tillgängliga på den här enheten.",
+            "unavailable": "Fluux kunde inte förbereda sökfiltren på den här enheten."
+        },
+        "filtersBuilding": "Fluux förbereder avsändar- och innehållsfilter för historiken på den här enheten. Resultaten visas när allt är klart.",
+        "needsWords": "Lägg till ett ord eller välj en avsändare eller innehåll under Filter för att söka inom dessa datum",
+        "values": {
+            "mine": "Dina egna meddelanden",
+            "link": "Meddelanden med en länk",
+            "image": "Meddelanden med en bild",
+            "file": "Meddelanden med en fil",
+            "poll": "Meddelanden med en omröstning"
+        },
+        "chip": {
+            "from": "Från {{name}}",
+            "mine": "Skickat av mig",
+            "link": "Med länk",
+            "image": "Med bild",
+            "file": "Med fil",
+            "poll": "Med omröstning",
+            "list": "Sökfilter",
+            "after": "Efter {{date}}",
+            "before": "Före {{date}}",
+            "on": "Datum: {{date}}",
+            "invalid": "Fluux förstår inte {{filter}}",
+            "remove": "Ta bort {{label}}"
+        },
+        "dates": {
+            "today": "I dag",
+            "yesterday": "I går",
+            "thisMonth": "Den här månaden",
+            "thisYear": "I år"
+        },
+        "operators": {
+            "label": "Filter"
+        },
         "filter": {
             "all": "Alla",
             "conversations": "Chattar",
@@ -1640,7 +2048,9 @@
         "previewBanner": "Du ser en förhandsvisning av ett sökresultat",
         "goToMessage": "Gå till meddelandet",
         "loadingContext": "Laddar meddelanden…",
+        "previewCapNotice": "Förhandsvisningen är begränsad till {{limit}} meddelanden. Äldre meddelanden finns i konversationen.",
         "errors": {
+            "serverNeedsWords": "Serverarkivet behöver ord att söka efter, utom i en konversation mellan två",
             "failed": "Sökningen misslyckades",
             "archiveRooms": "Servern stöder inte arkivsökning för rum",
             "archiveUnsupported": "Servern stöder inte arkivsökning. Försök söka inom en konversation.",
@@ -1653,5 +2063,149 @@
         "edit": "{{nickname}} (redigerat): {{text}}",
         "retraction": "{{nickname}} raderade ett meddelande",
         "messages": "{{nickname}}: {{count}} nya meddelanden"
+    },
+    "saved": {
+        "title": "Sparade meddelanden",
+        "marker": "Sparat",
+        "empty": "Inga sparade meddelanden",
+        "emptyHint": "Öppna menyn Mer för ett meddelande och välj Spara meddelande för att behålla det här.",
+        "remove": "Ta bort från sparade",
+        "encrypted": "Krypterat meddelande",
+        "deleted": "Meddelandet har tagits bort",
+        "tryAgain": "Försök igen",
+        "full": "Listan över sparade meddelanden är full ({{count}}). Ta bort ett för att spara ett annat.",
+        "refused": "Din server vägrade lagra det här meddelandet.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Sparade i den här konversationen ({{count}}). Bara du ser dem.",
+        "scopeLabel": "I {{name}}",
+        "clearScope": "Visa alla sparade meddelanden",
+        "onlyYou": "Bara du ser dina sparade meddelanden",
+        "zeroTitle": "Behåll de meddelanden som betyder något",
+        "factPrivate": "Bara du ser dem, även i rum",
+        "factDevices": "Tillgängliga på alla dina enheter",
+        "factOriginal": "Ett klick tillbaka till originalet",
+        "paneSavedOn": "Sparat {{date}}",
+        "panePosition": "{{index}} av {{total}}",
+        "copyOnly": "Konversationens historik finns inte på den här enheten, så detta är kopian du sparade."
+    },
+    "errorBoundary": {
+        "title": "Något gick fel",
+        "description": "Den här delen av Fluux kunde inte visas. Resten av appen fungerar som vanligt.",
+        "panel": "Den här panelen kunde inte visas.",
+        "message": "Det här meddelandet kunde inte visas.",
+        "retry": "Försök igen",
+        "appDescription": "Fluux stötte på ett oväntat fel. Att läsa in igen brukar lösa det.",
+        "renderLoopTitle": "Fluux stoppade en renderingsloop",
+        "renderLoopDescription": "Fluux upptäckte en renderingsloop och stoppade den innan appen frös. Det är en bugg. Diagnosinformationen hjälper oss att åtgärda den.",
+        "recentStateChanges": "Senaste tillståndsändringar ({{count}})",
+        "technicalDetails": "Tekniska detaljer",
+        "copyDiagnostic": "Kopiera diagnosinformation",
+        "copyFailed": "Kopieringen misslyckades",
+        "reloadApp": "Läs in Fluux igen",
+        "forceReloadHint": "Om det fortsätter att hända, tryck på Cmd+Shift+R (Ctrl+Shift+R i Windows och Linux) för att tvinga fram en omladdning."
+    },
+    "storageOutdated": {
+        "title": "Fluux har uppdaterats i en annan flik",
+        "description": "Läs in fliken igen för att använda den nya versionen. Tills dess kan historik och sökning vara långsammare.",
+        "reload": "Läs in igen"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Villkor för delning",
+        "shareInRoom": "Dela min läsposition",
+        "roomDescription": "Skicka endast i verifierade, olistade, icke-anonyma rum enbart för medlemmar, med färre än 20 närvarande med stabila rumsidentiteter. Krypterade meddelanden är undantagna.",
+        "offHidesReaders": "Att stänga av delning döljer andras läspositioner och stoppar nya uppdateringar, men raderar inte arkiverade positioner.",
+        "metadata": "Rummet tar emot din läsposition och kan arkivera den. Personer i rummet kan se den.",
+        "readThroughHere": "Läst hit:",
+        "others_one": "+{{count}} annan",
+        "others_other": "+{{count}} andra",
+        "readerCount_one": "{{count}} läsare",
+        "readerCount_other": "{{count}} läsare",
+        "exactPosition": "Personer med senare läspositioner ingår inte i den här listan.",
+        "readThrough": "Läst till och med detta meddelande",
+        "readers": "Läst till och med detta meddelande: {{names}}",
+        "saveFailed": "Valet kunde inte sparas på enheten. Delning är av här, men kan återupptas när appen öppnas igen. Kontrollera åtkomsten till lagringen.",
+        "sharedChoice": "Inställningen synkas mellan uppdaterade appar på det här kontot. Äldre appar kan använda sin lokala inställning.",
+        "syncFailed": "Delning är av på den här enheten. Kontots val eller den senaste ändringen kunde inte bekräftas. Andra enheter kan fortfarande dela."
+    },
+    "connectionMinimum": {
+        "label": "Lägsta anslutningsnivå",
+        "none": "Inget minimum",
+        "atLeast": "Nivå {{level}} eller högre",
+        "only": "Endast nivå 3",
+        "saveReconnect": "Spara och anslut igen",
+        "description": "Gäller det här kontot på den här enheten.",
+        "invalid": "Sparat minimum är ogiltigt eller stöds inte",
+        "notSaved": "Den valda nivån sparades inte, så den tidigare gäller fortfarande. Försök igen.",
+        "accountAddress": "Det går inte att spara en nivå för den här kontoadressen. Ange den som name@example.com utan port eller sökväg.",
+        "refusal": {
+            "server": {
+                "title": "Servern uppfyller inte din lägsta nivå",
+                "body": "Inga inloggningsuppgifter skickades. Anslut igen eller redigera serveradressen för att behålla ditt minimum. Välj en lägre nivå för att ändå använda den här servern."
+            },
+            "unavailable": {
+                "title": "Lägsta nivån är inte tillgänglig på den här enheten",
+                "body": "Den här enheten kan inte erbjuda den lägsta nivå som sparats för kontot, så inga inloggningsuppgifter skickades. Välj en annan nivå och anslut sedan."
+            },
+            "endpoint": {
+                "title": "Lägsta nivån kräver en direkt anslutning",
+                "body": "En lägsta nivå fungerar bara över en direkt TLS- eller STARTTLS-anslutning, inte via en WebSocket-adress, så inga inloggningsuppgifter skickades. Lämna serveradressen tom, ange en tls://- eller tcp://-adress eller välj ”Inget minimum”."
+            },
+            "changed": {
+                "title": "Lägsta nivån ändrades under inloggningen",
+                "body": "Inloggningen avbröts innan några inloggningsuppgifter skickades. Anslut igen för att använda den nivå som nu är vald."
+            },
+            "notSaved": {
+                "title": "Lägsta nivån sparades inte",
+                "body": "Din senaste ändring av lägsta nivån kunde inte sparas, så den tidigare nivån gäller fortfarande. Inga inloggningsuppgifter skickades. Välj nivån igen eller anslut för att logga in med den tidigare nivån."
+            },
+            "invalid": {
+                "title": "Det gick inte att läsa din lägsta nivå",
+                "body": "Den lägsta nivå som sparats för kontot kunde inte läsas, så inga inloggningsuppgifter skickades. Välj en nivå och anslut sedan."
+            },
+            "setup": {
+                "title": "Det gick inte att förbereda anslutningen",
+                "body": "Appen kunde inte förbereda en anslutning på din lägsta nivå, så inga inloggningsuppgifter skickades. Anslut igen. Starta om appen om det fortsätter att misslyckas."
+            },
+            "account": {
+                "title": "Kontrollera din kontoadress",
+                "body": "Den här kontoadressen kan inte användas för inloggning, så inga inloggningsuppgifter skickades. Ange den som name@example.com utan port eller sökväg och anslut sedan."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "Om TLS-nivåer",
+        "minimumTitle": "Om miniminivåer",
+        "rule": "Om du anger ett minimum blockerar Fluux inloggning när anslutningen inte uppfyller det.",
+        "scope": "Dessa nivåer beskriver TLS mellan Fluux och din server, inte totalsträckskryptering av meddelanden eller anslutningar mellan servrar.",
+        "requirements": "Nivå 1–3 kräver en verifierad serveridentitet, en godkänd chiffersvit och en godkänd metod för nyckelutbyte. I datorappen räknas även ett certifikat som du litade på för kontot, även om du inte jämförde dess fingeravtryck.",
+        "requirementsMobile": "Nivå 1–3 kräver en verifierad serveridentitet, en godkänd chiffersvit och en godkänd metod för nyckelutbyte. Ett certifikat som du litar på för det här kontot efter att dess fingeravtryck matchat det du fick från serveradministratören räknas som verifierad identitet. Anslutningen måste fortfarande uppfylla nivåns krypteringskrav.",
+        "level": "Nivå {{level}}",
+        "level1": "TLS 1.2 med klassiskt nyckelutbyte.",
+        "level2": "TLS 1.3 med klassiskt nyckelutbyte.",
+        "level3": "TLS 1.3 med hybrid postkvantnyckelutbyte (klassiskt och ML-KEM).",
+        "level0": "Nivå 0 varnar för en föråldrad algoritm; den kan inte väljas som minimum.",
+        "none": "Behåller normal förhandling utan att lägga till ett krav på TLS-nivå.",
+        "accept1": "Godtar nivå 1, 2 och 3.",
+        "accept2": "Godtar nivå 2 och 3.",
+        "accept3": "Godtar endast nivå 3.",
+        "availability": "Nya val beror på vad den här appversionen kan genomdriva, inte på den aktuella anslutningsnivån."
+    },
+    "preview": {
+        "pollClosed": "Omröstningen stängd: {{title}}",
+        "photo": "Foto",
+        "video": "Video",
+        "audio": "Ljud",
+        "code": "Kod",
+        "text": "Text",
+        "pdf": "PDF",
+        "book": "Bok",
+        "spreadsheet": "Kalkylark",
+        "presentation": "Presentation",
+        "document": "Dokument",
+        "archive": "Arkiv",
+        "file": "Fil"
     }
 }

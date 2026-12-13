@@ -1,3 +1,5 @@
+import type { ConnectionErrorKind } from '../modules/transportErrors'
+import type { NotifyLevel } from '../notifyLevel'
 import type { ArchiveSignal } from '../../utils/archiveSignal'
 import type { ChatMessageTarget } from './chat'
 import type { GapInterval } from './pagination'
@@ -20,6 +22,7 @@ import type { GapInterval } from './pagination'
  * @module Types/StoreBindings
  */
 
+import type { ConnectionSecurity } from './proxy'
 import type { ConnectionStatus, ConnectionMethod } from './connection'
 import type { ServerInfo } from './discovery'
 import type { HttpUploadService } from './upload'
@@ -57,10 +60,11 @@ export interface ConnectionBindings {
   setStatus: (status: ConnectionStatus) => void
   setIsVerifying: (isVerifying: boolean) => void
   setJid: (jid: string | null) => void
-  setError: (error: string | null) => void
+  setError: (error: string | null, kind?: ConnectionErrorKind) => void
   setReconnectState: (attempt: number, reconnectTargetTime: number | null) => void
   setServerInfo: (info: ServerInfo | null) => void
   setConnectionMethod: (method: ConnectionMethod | null) => void
+  setConnectionSecurity?: (report: ConnectionSecurity | null) => void
   setAuthMechanism: (mechanism: string | null) => void
   setAuthMethod: (method: 'fast-token' | 'password' | null) => void
 
@@ -122,10 +126,14 @@ export interface ChatBindings {
    * Reconcile a non-active conversation's unread count against the durable
    * archive: a coverage-gated cursor count from the effective read
    * boundary, plus the transient (`noLocalStore`) overlay, capped at 999 —
-   * never a bounded resident/cache slice. Commits only on an exact
-   * derivation; every uncertain case (un-migrated/pending read state,
-   * pointerless-with-count, incomplete coverage) leaves the last TRUSTED
-   * count untouched rather than writing a provisional one. `mentionsCount` is
+   * never a bounded resident/cache slice. Commits only a derivation that is
+   * exact for the history it covers; every uncertain case (un-migrated/pending
+   * read state, a pointerless derivation below the shown count, incomplete
+   * coverage) leaves the last TRUSTED count untouched rather than writing a
+   * provisional one. With a read pointer the committed count is exact. Without
+   * one it is a lower bound: the derivation sees history from the floor only,
+   * and a higher one replaces unread from before the floor rather than adding
+   * to it (see `pointerlessDefers`). `mentionsCount` is
    * never written here (see `readState.ts`'s `RecomputeOutcome` doc). Latest-
    * wins across concurrent recounts for the same conversation.
    *
@@ -174,6 +182,7 @@ export interface ChatBindings {
   setMAMLoading: (conversationId: string, isLoading: boolean, requestId?: string) => void
   setMAMError: (conversationId: string, error: string | null, requestId?: string) => void
   resolveCorrectionReferences?: (conversationId: string, targetId: string, actor: MessageActor) => Promise<CorrectionReferences | null | undefined>
+  saveDateLookupPage?: (conversationId: string, messages: Message[], reachesLive: boolean) => Promise<boolean>
   reconcileHistoryMessages?: (messages: Message[]) => Promise<Message[]>
 
   /**
@@ -238,8 +247,10 @@ export interface ChatBindings {
   archiveConversation: (id: string) => void
   unarchiveConversation: (id: string) => void
 
+  /** Collect explicit archive edits during the reconnect read. Ending capture does not confirm pending edits. */
+  beginReconnectArchiveCapture?: () => { isCurrent: () => boolean; finish: () => void }
   /** Batch-add/update conversations from server sync in a single state update. */
-  mergeServerConversations: (convs: Array<{ id: string; name: string; type: 'chat' | 'groupchat'; archived: boolean }>) => void
+  mergeServerConversations: (convs: Array<{ id: string; name: string; type: 'chat' | 'groupchat'; archived: boolean }>, readback?: true) => void
 
   // ----- Composite getters -----
 
@@ -384,12 +395,15 @@ export interface RoomBindings {
     incrementUnread?: boolean
     incrementMentions?: boolean
   }) => void
-  waitForMessageArrivals?: (roomJid: string) => Promise<boolean> | undefined
+  waitForMessageArrivals?: (roomJid: string, discard?: () => void) => Promise<boolean> | undefined
   updateReactions: (roomJid: string, messageId: string, reactorNick: string, emojis: string[]) => void
   resolveCorrectionReferences?: (roomJid: string, targetId: string, actor: MessageActor) => Promise<CorrectionReferences | null | undefined>
+  saveDateLookupPage?: (roomJid: string, messages: RoomMessage[], reachesLive: boolean) => Promise<boolean>
   reconcileHistoryMessages?: (messages: RoomMessage[], options?: { retractionsOnly?: boolean }) => Promise<RoomMessage[]>
   /** Lookup by the room's archive id without hydrating its resident window. */
   getMessageByArchiveId?: (roomJid: string, stanzaId: string) => Promise<RoomMessage | null>
+  /** Resolve the highest identity tier across resident, cached and detached copies; qualify sender ids by from. */
+  getMessageByReference?: (roomJid: string, reference: string, additional: readonly RoomMessage[], from: string) => Promise<RoomMessage | null>
   /** Cache a bounded message-link context without advancing live coverage or read state. */
   saveMessageLinkContext?: (roomJid: string, messages: RoomMessage[]) => Promise<boolean>
   updateMessage: (roomJid: string, messageId: string, updates: Partial<RoomMessage>) => void
@@ -411,9 +425,13 @@ export interface RoomBindings {
    * Reconcile a non-active room's unread count against the durable archive
    *: a coverage-gated cursor count from the effective read boundary,
    * plus the transient (`noLocalStore`) overlay, capped at 999 — never a
-   * bounded resident/cache slice. Commits only on an exact derivation; every
-   * uncertain case (pointerless-with-count, incomplete coverage) leaves the
-   * last TRUSTED count untouched rather than writing a provisional one.
+   * bounded resident/cache slice. Commits only a derivation that is exact for
+   * the history it covers; every uncertain case (a pointerless derivation
+   * below the shown count, incomplete coverage) leaves the last TRUSTED count
+   * untouched rather than writing a provisional one. With a read pointer the
+   * committed count is exact. Without one it is a lower bound: the derivation
+   * sees history from the floor only, and a higher one replaces unread from
+   * before the floor rather than adding to it (see `pointerlessDefers`).
    * Mentions stay on the live `+1` path, but a proven zero unread count
    * clears `mentionsCount` too. Latest-wins across concurrent recounts
    * for the same room.
@@ -439,7 +457,7 @@ export interface RoomBindings {
   setTyping: (roomJid: string, nick: string, isTyping: boolean) => void
 
   // Bookmark actions
-  setBookmark: (roomJid: string, bookmark: { name: string; nick: string; autojoin?: boolean; password?: string; notifyAll?: boolean }) => void
+  setBookmark: (roomJid: string, bookmark: { name: string; nick: string; bookmarkNick?: string; autojoin?: boolean; password?: string; notifyLevel?: NotifyLevel; extensions?: string[] }) => void
   removeBookmark: (roomJid: string) => void
 
   /** Whether the user has already acknowledged this room's real-JID exposure. */
@@ -447,6 +465,7 @@ export interface RoomBindings {
 
   // Notification settings
   setNotifyAll: (roomJid: string, notifyAll: boolean, persistent?: boolean) => void
+  setNotifyLevel: (roomJid: string, level: NotifyLevel, persistent?: boolean) => void
 
   // Computed
   joinedRooms: () => Room[]
@@ -496,6 +515,12 @@ export interface RoomBindings {
 
   /** Reset joined/isJoining for all rooms (called on fresh session after reconnect) */
   markAllRoomsNotJoined: () => void
+
+  /**
+   * Record that the store holds the account's bookmarked rooms: the session
+   * read its bookmarks, or resumed a stream with the rooms it already had.
+   */
+  markBookmarksLoaded: () => void
 
   /** Update only the lastMessage preview without affecting message history */
   updateLastMessagePreview: (roomJid: string, lastMessage: RoomMessage) => void

@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "{{shown}} / {{total}} találat látható. Gépeljen tovább a szűkítéshez",
         "cancel": "Mégse",
         "save": "Mentés",
         "saving": "Mentés...",
@@ -22,6 +23,29 @@
         "dismiss": "Elutasítás"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "A kiszolgáló rendszergazdájától kapott SHA-256-ujjlenyomatot adja meg, ne az itt láthatót.",
+            "administratorFingerprint": "A kiszolgáló rendszergazdájától kapott ujjlenyomat",
+            "review": "Tanúsítvány áttekintése",
+            "intro": "A Fluux nem tudta ellenőrizni, ki állította ki ezt a tanúsítványt. Ha a szerver adminisztrátora megadta az SHA-256 ujjlenyomatát, ellenőrizheti lentebb. A jelszó csak azután kerül elküldésre, hogy megbízik a tanúsítványban, és a kapcsolat ellenőrzése megtörtént.",
+            "account": "Fiók",
+            "domain": "Szerver",
+            "address": "Cím",
+            "validity": "Érvényes: {{from}} – {{to}}",
+            "fingerprint": "SHA-256 ujjlenyomat",
+            "paste": "Ujjlenyomat a szerver adminisztrátorától (nem kötelező)",
+            "risk": "Ha üresen hagyja, ellenőrzés nélkül megbízik a megjelenített tanúsítványban. Bárki, aki képes elfogni ezt a kapcsolatot, más tanúsítványt mutathatna be.",
+            "mismatch": "Az ujjlenyomat nem egyezik.",
+            "trust": "Megbízás és újrapróbálás",
+            "cancel": "Mégse",
+            "changedTitle": "A tanúsítvány megváltozott",
+            "trusted": "Tanúsítvány, amelyben megbízott",
+            "sent": "A szerver által küldött tanúsítvány",
+            "forget": "Tanúsítvány elfelejtése",
+            "forgotten": "A tanúsítvány elfelejtve. A következő bejelentkezés a szokásos tanúsítvány-ellenőrzéseket használja.",
+            "notReviewable": "Ez a tanúsítvány lejárt, vagy más névre állították ki, ezért nem megbízható.",
+            "failed": "Ezt a lépést nem sikerült befejezni: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Csatlakozás az XMPP szerverhez",
         "jidLabel": "JID (Jabber ID)",
@@ -58,7 +82,8 @@
                 "expired": "A szerver tanúsítványa lejárt. Vegye fel a kapcsolatot a szerver adminisztrátorával. Ha a cím hibás, szerkessze az alábbi szerver mezőt.",
                 "nameMismatch": "A szerver tanúsítványát más gazdagépnévre állították ki. Ellenőrizze az alábbi szerver címét, vagy vegye fel a kapcsolatot a szerver adminisztrátorával.",
                 "untrusted": "A szerver tanúsítványa önaláírt vagy ismeretlen hatóság által kiállított, ezért nem megbízható. Ellenőrizze a szerver címét, vagy vegye fel a kapcsolatot a szerver adminisztrátorával.",
-                "generic": "A szerver biztonsági tanúsítványa nem ellenőrizhető. Ellenőrizze az alábbi szerver címét, vagy vegye fel a kapcsolatot a szerver adminisztrátorával."
+                "generic": "A szerver biztonsági tanúsítványa nem ellenőrizhető. Ellenőrizze az alábbi szerver címét, vagy vegye fel a kapcsolatot a szerver adminisztrátorával.",
+                "changed": "A szerver más tanúsítványt küldött, mint amelyben ennél a fióknál megbízott, ezért a bejelentkezés leállt. Az új tanúsítványban való megbízás előtt egyeztessen a szerver adminisztrátorával."
             }
         },
         "advancedMode": "Speciális mód"
@@ -77,7 +102,8 @@
         "viewProfile": "Profil megtekintése",
         "resizeHint": "Húzza az átméretezéshez, dupla kattintás a visszaállításhoz",
         "dismiss": "Elvetés",
-        "search": "Keresés"
+        "search": "Keresés",
+        "saved": "Mentettek"
     },
     "newMessage": {
         "title": "Új üzenet",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Mi történik?",
         "active": "Aktív",
         "activeNow": "Most aktív",
-        "idle": "Tétlen",
+        "idleMinutes": "Tétlen {{count}} p",
+        "idleHours": "Tétlen {{count}} ó",
+        "idleDays": "Tétlen {{count}} n",
         "lastSeen": "Utoljára látva: {{time}}",
         "justNow": "épp most",
         "minutesAgo": "{{count}} perce",
@@ -131,6 +159,7 @@
         "deleteConfirmMessage": "Az üzenetelőzmények véglegesen törlődnek.",
         "draft": "Piszkozat",
         "messageRequestPreview": "Üzenetkérés",
+        "messageRequestCapNotice": "A legújabb {{limit}} üzenet látható. A többi az elfogadáskor átkerül a csevegésbe.",
         "messageRequestsHeading": "Üzenetkérések"
     },
     "contacts": {
@@ -142,6 +171,7 @@
         "rename": "Átnevezés",
         "removeContact": "Névjegy eltávolítása",
         "removeFromRoster": "Eltávolítás a névjegyeimből",
+        "removeFromSelection": "{{name}} eltávolítása a kijelölésből",
         "addContact": "Névjegy hozzáadása",
         "renameContact": "Névjegy átnevezése",
         "displayName": "Megjelenített név",
@@ -160,6 +190,7 @@
         "contact": "Névjegy",
         "startConversation": "Beszélgetés indítása",
         "addToContacts": "Hozzáadás a névjegyekhez",
+        "copyAddress": "Cím másolása",
         "connectedDevices": "Csatlakozott eszközök",
         "about": "Névjegy",
         "groups": "Csoportok",
@@ -172,7 +203,7 @@
         "manage": "Kezelés",
         "searchContacts": "Névjegyek keresése...",
         "addMoreContacts": "További névjegyek hozzáadása...",
-        "keyboardHint": "Tab/↑↓ a navigáláshoz, Enter a kiválasztáshoz",
+        "keyboardHint": "Tab/↑↓ a navigáláshoz, Enter a kiválasztáshoz, Esc a bezáráshoz",
         "noContactsFound": "Nem található névjegy",
         "pressEnterToAdd": "Nyomja meg az Entert a hozzáadáshoz",
         "blockUser": "Felhasználó tiltása",
@@ -201,7 +232,38 @@
             "glanceEncrypted": "Titkosított, nem ellenőrzött",
             "glanceNotEncrypted": "Nem titkosított",
             "glanceDisabled": "Titkosítás kikapcsolva",
-            "glanceLocked": "Titkosított, zárolt"
+            "glanceLocked": "Titkosított, zárolt",
+            "methodInUse": "Használatban",
+            "receivesMessages": "Megkapja az üzeneteit",
+            "receivesNoMessages": "Nem kapja meg az üzeneteit",
+            "wouldReceiveMessages": "Ezzel a módszerrel megkapná",
+            "listErrorTitle": "A kulcsok nem tölthetők be",
+            "listErrorDescription": "A partner kulcsait nem sikerült beolvasni. Próbálja újra.",
+            "tryAgain": "Újrapróbálás",
+            "needsDecisionTitle": "Az Ön döntésére vár",
+            "needsDecisionDescription": "Az ehhez a partnerhez küldött üzenetek nem titkosíthatók, amíg nem dönt egy kulcsról.",
+            "trustPendingTitle": "A korábbi bizalmi döntéseire vár",
+            "trustPendingDescription": "Az ehhez a partnerhez küldött üzenetek nem titkosíthatók, amíg ez az eszköz meg nem kapja a korábbi verzióból vagy a többi eszközéről származó bizalmi döntéseit. Az alkalmazás automatikusan újra megpróbálja.",
+            "distrustedTitle": "Nincs megbízható kulcs",
+            "distrustedDescription": "Ennek a partnernek nem küldhető üzenet, amíg meg nem bízik az egyik kulcsában.",
+            "receivesWhenUnlocked": "Feloldás után megkapja az üzeneteit",
+            "keyTrust": {
+                "verified": "Ellenőrzött",
+                "introduced": "Bemutatott",
+                "tofu": "Megbízott, nem ellenőrzött",
+                "unknown": "Az Ön döntésére vár",
+                "untrusted": "Nem megbízott"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "az Ön döntésére vár",
+                "distrusted": "Ön nem bízik benne",
+                "no-key": "a partner már nem teszi közzé",
+                "invalid-key": "érvénytelen tanúsítvány",
+                "over-limit": "túl sok eszköz, ez ki lesz hagyva",
+                "trust-pending": "a korábbi verzióból vagy a többi eszközéről származó bizalmi döntéseire vár"
+            },
+            "trustButton": "Megbízás ebben a kulcsban",
+            "distrustButton": "Nem bízom ebben a kulcsban"
         },
         "actionsMenu": "További műveletek",
         "requestsHeading": "Kérések"
@@ -247,6 +309,7 @@
         "nicknamePlaceholder": "Az Ön megjelenítési neve a szobában",
         "pleaseEnterNickname": "Kérem, adjon meg egy becenevet",
         "failedToSaveBookmark": "Nem sikerült menteni a könyvjelzőt",
+        "failedToRemoveBookmark": "Nem sikerült eltávolítani a könyvjelzőt",
         "autoJoinLabel": "Automatikus csatlakozás",
         "autoJoinDescription": "Automatikus csatlakozás ehhez a szobához kapcsolódáskor",
         "joinRoomTitle": "Csatlakozás szobához",
@@ -282,6 +345,7 @@
         "allMessages": "Minden üzenet",
         "thisSessionOnly": "Csak ebben a munkamenetben",
         "alwaysSavedToBookmark": "Mindig (könyvjelzőbe mentve)",
+        "notificationsOff": "Ki",
         "showMembers": "Tagok megjelenítése",
         "hideMembers": "Tagok elrejtése",
         "members": "Tagok",
@@ -385,6 +449,7 @@
         "invitingTo": "Névjegyek meghívása ide: {{room}}",
         "selectContacts": "Névjegyek kiválasztása",
         "searchContactsToInvite": "Meghívandó névjegyek keresése...",
+        "alreadyInRoom": "Már a szobában van",
         "inviteReason": "Indok (nem kötelező)",
         "inviteReasonPlaceholder": "Miért hívja meg őket?",
         "inviteError": "Nem sikerült elküldeni a meghívókat",
@@ -413,6 +478,95 @@
         "destroyRoomConfirm": "Ez véglegesen megsemmisíti a szobát és eltávolítja az összes tagot. Ez a művelet nem vonható vissza.",
         "destroyRoomError": "A szoba megsemmisítése sikertelen.",
         "dangerZone": "Veszélyes zóna",
+        "settings": {
+            "sectionsLabel": "Szobabeállítások szakaszai",
+            "unsaved": "Mentetlen módosítások",
+            "footer": "A szobabeállítások mentés után mindenkire vonatkoznak. Az értesítések csak önre vonatkoznak, és azonnal érvénybe lépnek.",
+            "currentTopic": "Jelenlegi téma",
+            "noTopic": "Nincs téma beállítva",
+            "topicHint": "A fejlécben, a szoba neve alatt jelenik meg. A módosításáról értesítés jelenik meg a szobában.",
+            "membersDesc": "Tagság megadása vagy visszavonása, adminisztrátorok kinevezése és címek kitiltása.",
+            "bulkModerationDesc": "Sok üzenet eltávolítása egyszerre.",
+            "destroyTitle": "A szoba megsemmisítése",
+            "sections": {
+                "general": {
+                    "label": "Általános",
+                    "description": "Mindenki számára látható név, leírás és téma."
+                },
+                "notifications": {
+                    "label": "Értesítések",
+                    "description": "Csak önre vonatkozik, és azonnal érvénybe lép."
+                },
+                "access": {
+                    "label": "Hozzáférés és adatvédelem",
+                    "description": "Ki találhatja meg a szobát és ki csatlakozhat hozzá, és mit láthat."
+                },
+                "permissions": {
+                    "label": "Jogosultságok",
+                    "description": "Mit tehetnek a résztvevők."
+                },
+                "moderation": {
+                    "label": "Moderálás",
+                    "description": "Szólási jog, látogatók és a szoba vezetői."
+                },
+                "advanced": {
+                    "label": "Előzmények és speciális",
+                    "description": "Archiválás és szerverspecifikus beállítások."
+                },
+                "danger": {
+                    "label": "Veszélyes zóna",
+                    "description": "Visszafordíthatatlan műveletek."
+                }
+            },
+            "groups": {
+                "identity": "Azonosítás",
+                "notifyMe": "Értesítést kérek",
+                "visibility": "Láthatóság",
+                "joining": "Csatlakozás",
+                "participantsCan": "A résztvevők számára engedélyezett",
+                "privateMessages": "Privát üzenetek",
+                "memberList": "Taglista",
+                "voice": "Szólási jog",
+                "visitors": "Látogatók",
+                "people": "Személyek",
+                "history": "Előzmények",
+                "features": "Funkciók",
+                "other": "Egyéb szerverbeállítások"
+            },
+            "fields": {
+                "roomName": "Szoba neve",
+                "roomDesc": "Leírás",
+                "lang": "Nyelv",
+                "publicRoom": "Megjelenítés a nyilvános könyvtárban",
+                "persistentRoom": "Szoba megtartása, ha üres",
+                "publicList": "Bárki láthatja, ki van a szobában",
+                "whois": "Ki láthatja a valódi címeket",
+                "membersOnly": "Csak tagoknak",
+                "passwordProtected": "Jelszó megkövetelése",
+                "roomSecret": "Jelszó",
+                "captchaProtected": "CAPTCHA megkövetelése",
+                "captchaWhitelist": "CAPTCHA kihagyása ezeknél a címeknél",
+                "maxUsers": "Résztvevők maximális száma",
+                "allowSubscription": "Feliratkozás csatlakozás nélkül",
+                "changeSubject": "A téma módosítása",
+                "allowInvites": "Mások meghívása",
+                "allowQueryUsers": "Más résztvevők lekérdezése",
+                "allowPm": "Ki küldhet privát üzenetet",
+                "allowPmFromVisitors": "A látogatók írhatnak",
+                "getMemberList": "Ki kérheti le a taglistát",
+                "presenceBroadcast": "Belépések és távozások bejelentése",
+                "moderatedRoom": "Moderált szoba",
+                "membersByDefault": "Az új felhasználók szólási jogot kapnak",
+                "allowVoiceRequests": "A látogatók szólási jogot kérhetnek",
+                "voiceRequestMinInterval": "Másodpercek a szólásjog-kérések között",
+                "allowVisitorStatus": "A látogatók állapotüzenetet állíthatnak be",
+                "allowVisitorNickChange": "A látogatók módosíthatják a becenevüket",
+                "mam": "Üzenetek archiválása (MAM)",
+                "enableLogging": "Nyilvános naplózás",
+                "enableHats": "Szerepkör-jelvények (hats)",
+                "pubsub": "Társított PubSub csomópont"
+            }
+        },
         "createRoom": "Szoba létrehozása",
         "roomName": "Szoba neve",
         "roomNamePlaceholder": "pl., Csapatcsevegés",
@@ -514,6 +668,26 @@
         "reply": "Válasz",
         "copyMessage": "Szöveg másolása",
         "replyQuoteHiddenEncrypted": "Idézet elrejtve: az eredeti titkosított volt",
+        "forwardMessageLink": "Üzenet továbbítása",
+        "forwardLinkOnly": "Elküldi a megjegyzésedet, az üzenet idézett másolatát és az eredetire mutató hivatkozást. A célhelyen mindenki elolvashatja az idézetet.",
+        "forwardQuotedCopy": "Továbbított üzenet idézett másolata",
+        "forwardedCopyUnknownAuthor": "ismeretlen feladó",
+        "forwardedFromLabel": "Továbbítva tőle:",
+        "forwardedCopyDirectChat": "Közvetlen csevegés",
+        "forwardedCopyOpen": "Eredeti üzenet megnyitása",
+        "forwardedCopyUnknownSource": "ismeretlen szoba",
+        "forwardedCopyDiffers": "A továbbított másolat eltér az eredeti üzenettől",
+        "forwardedCopyClaimed": "A továbbítással küldött másolat:",
+        "forwardedOriginNotFound": "Az eredeti üzenet nincs az előzményeid között",
+        "forwardQuoteOnly": "Elküldi a megjegyzésedet és az üzenet idézett másolatát. A célhelyen mindenki elolvashatja az idézetet.",
+        "forwardEncryptedOnly": "Ez az üzenet titkosított csevegésből származik, ezért csak titkosított csevegésbe továbbítható.",
+        "forwardDestination": "Csevegés vagy szoba",
+        "forwardChoose": "Válassz csevegést vagy szobát",
+        "forwardUnavailable": "A célhely nem érhető el",
+        "forwardComment": "Megjegyzés (nem kötelező)",
+        "forwardSend": "Küldés",
+        "forwardSending": "Küldés…",
+        "forwardFailed": "Az üzenetet nem sikerült elküldeni. A kijelölésed és a megjegyzésed megmaradt.",
         "forwardMessage": "Üzenet továbbítása (hamarosan)",
         "moreReactions": "További reakciók",
         "reactions": "Reakciók",
@@ -536,14 +710,18 @@
         "scrollToBottom": "Görgetés az aljára",
         "edited": "(szerkesztve)",
         "originalMessage": "Eredeti: {{body}}",
+        "originalMessageNotFound": "Az eredeti üzenet nem található",
         "messageWasEdited": "Az üzenet szerkesztve lett",
         "audioFile": "Hangfájl",
         "audio": "Hang",
         "file": "Fájl",
+        "fileTypeText": "Szövegfájl",
         "loadingPreview": "Előnézet betöltése...",
         "previewUnavailable": "Az előnézet nem érhető el",
         "truncated": "levágva",
         "messageDeleted": "Üzenet törölve",
+        "joinRoomToSeeMessage": "Csatlakozz a szobához az üzenet megtekintéséhez",
+        "linkedMessagePreview": "Üzenet megnyitása a szobában",
         "messageModerated": "Üzenetet eltávolította: {{moderator}}",
         "deleteMessage": "Üzenet törlése",
         "deleteMessageConfirm": "Ez törli ezt az üzenetet. Ez a művelet nem vonható vissza.",
@@ -558,6 +736,22 @@
         "copyMessageLink": "Üzenethivatkozás másolása",
         "linkedMessageUnavailable": "Ez az üzenet már nem érhető el",
         "linkedMessageLoadFailed": "Nem sikerült betölteni ezt az üzenetet",
+        "jumpToDate": {
+            "title": "Ugrás dátumra",
+            "date": "Dátum",
+            "go": "Ugrás",
+            "searching": "Keresés...",
+            "today": "Ma",
+            "weekAgo": "Egy hete",
+            "monthAgo": "Egy hónapja",
+            "yearAgo": "Egy éve",
+            "none": "Nincs üzenet {{date}} napon vagy azután",
+            "failed": "Az üzenetarchívum nem érhető el. Próbáld újra, ha online leszel.",
+            "showingLater": "Nincs üzenet {{date}} napon. A(z) {{shown}} látható.",
+            "invalid": "Válassz egy napot, amely nem a jövőben van.",
+            "fromPill": "{{date}}. Ugrás dátumra",
+            "showingLatest": "Nincs üzenet {{date}} napon vagy azután. A legújabb üzenet látható."
+        },
         "copyLinkChoose": "Melyik linket másoljuk?",
         "openInBrowser": "Megnyitás böngészőben",
         "saveImage": "Kép mentése",
@@ -587,19 +781,34 @@
             "verifiedTooltip": "Ellenőrzött OpenPGP-kulcs",
             "tofuNewTooltip": "Új kapcsolat. Ellenőrizze az ujjlenyomatot a teljes bizalomhoz",
             "unverifiedKeysetTooltip": "Ennek a partnernek új kulcsa van, amelyet még nem ellenőriztek.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Titkosítás szüneteltetve",
+            "blockedTooltip": "A partner kulcsa megváltozott. Oldja meg a problémát a titkosítás folytatásához",
             "sendBlockedEncryptionRequired": "Az üzenet nem lett elküldve. Ehhez a beszélgetéshez titkosítás szükséges, de jelenleg nem érhető el.",
             "sendBlockedKeyChanged": "Az üzenet nem lett elküldve. Ennek a partnernek a titkosítási kulcsa megváltozott. Küldés előtt tekintse át a kulcs változását.",
             "sendBlockedKeyLocked": "Az üzenet nem lett elküldve. Oldja fel a titkosítási kulcsát az üzenet elküldéséhez.",
             "sendBlockedKeyConflict": "Az üzenet nem lett elküldve. Küldés előtt oldja fel a titkosítási kulcsa ütközését.",
             "sendBlockedGeneric": "Az üzenet nem lett elküldve. A titkosítás sikertelen volt.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Az üzenet nem lett elküldve. A partner egyik kulcsában sem bízik meg. Küldés előtt bízzon meg az egyikben.",
+            "sendBlockedTrustPending": "Az üzenet nem lett elküldve. Ennek a partnernek a kulcsai a korábbi verzióból vagy a többi eszközéről származó bizalmi döntéseire várnak. Próbálja újra egy pillanat múlva.",
+            "heldKeys": {
+                "partial": "{{name}} új kulcsot adott hozzá, miután Ön ellenőrizte. A kulcs nem kap üzeneteket, amíg meg nem bízik benne, vagy nem ellenőrzi.",
+                "all": "{{name}} új kulcsot adott hozzá, miután Ön ellenőrizte. A kulcs nem kap üzeneteket, amíg meg nem bízik benne, vagy nem ellenőrzi. Addig nem küldhet üzenetet.",
+                "distrusted": "Nem bízik meg {{name}} egyik kulcsában sem. Nem küldhet üzenetet, amíg meg nem bízik az egyikben.",
+                "pendingPartial": "{{name}} egyes kulcsai nem kapnak üzeneteket, amíg ez az eszköz meg nem kapja a korábbi verzióból vagy a többi eszközéről származó bizalmi döntéseit. Az alkalmazás automatikusan újra megpróbálja.",
+                "pendingAll": "{{name}} kulcsai nem kapnak üzeneteket, amíg ez az eszköz meg nem kapja a korábbi verzióból vagy a többi eszközéről származó bizalmi döntéseit. Addig nem küldhet üzenetet. Az alkalmazás automatikusan újra megpróbálja.",
+                "review": "Kulcsok áttekintése"
+            },
+            "plaintextForced": "Titkosítás kikapcsolva",
+            "plaintextForcedTooltip": "Kikapcsolta a titkosítást ebben a beszélgetésben, így az üzenetek titkosítatlanul mennek el",
             "keyLocked": "Titkosítás zárolva",
             "keyLockedTooltip": "Titkosítás zárolva. Kattintson a feloldáshoz",
             "encryptedClickToUnlock": "Titkosított üzenet. Kattintson a feloldáshoz",
             "encryptedCouldNotDecrypt": "Ezt az üzenetet nem sikerült visszafejteni",
+            "previewDecrypting": "Visszafejtés…",
+            "previewWaiting": "Titkosított üzenet · várakozik",
+            "previewLocked": "Titkosított üzenet · zárolva",
+            "previewDisabled": "Titkosított üzenet · letiltva",
+            "previewVerification": "Titkosított üzenet · ellenőrzésre vár",
             "encryptedDecrypting": "Titkosított üzenet, visszafejtés...",
             "encryptedDisabled": "A titkosítás ki van kapcsolva. Kapcsolja be a beállításokban",
             "unsupportedMethodTooltip": "{{method}} titkosítással, ezt a módszert ez az eszköz még nem támogatja",
@@ -613,8 +822,8 @@
                 "fingerprint_mismatch": "Az ujjlenyomat nem egyezik a meghirdetett értékkel",
                 "uid_mismatch": "A tanúsítvány azonosítója nem egyezik a partner címével"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Titkosítás kikapcsolása ebben a beszélgetésben",
+            "enableEncryption": "Titkosítás újbóli bekapcsolása",
             "tooltip": {
                 "header": "Titkosítva",
                 "protocol": {
@@ -656,22 +865,15 @@
             "confirmSuccess": "Ujjlenyomat ellenőrizve",
             "revokeAction": "Ellenőrzés eltávolítása"
         },
-        "keyChangeBanner": {
-            "title": "{{name}} titkosítási kulcsa megváltozott",
-            "body": "Úgy tűnik, ez a partner lecserélte a titkosítási kulcsát. Ellenőrizheti az új ujjlenyomatot a teljes bizalom visszaállításához, vagy elfogadhatja ellenőrzés nélkül az alapszintű bizalommal való folytatáshoz.",
-            "reVerify": "Újraellenőrzés",
-            "encryptionBlocked": "A titkosítás szünetel ebben a beszélgetésben, amíg meg nem oldja a változást.",
-            "acceptWithoutVerifying": "Elfogadás ellenőrzés nélkül",
-            "acceptedWithoutVerifying": "Új kulcs elfogadva. A partner nincs ellenőrizve",
-            "acceptFailed": "Nem sikerült elfogadni az új kulcsot. Próbálja újra"
-        },
         "offlinePlaceholder": "Offline. Az újracsatlakozás után tudsz üzenetet küldeni.",
         "loadImage": "Kép betöltése",
         "loadVideo": "Videó betöltése",
         "loadAudio": "Hang betöltése",
         "loadFilePreview": "Előnézet betöltése",
         "showLinkImage": "Kép megjelenítése",
-        "emojiSuggestions": "Emoji javaslatok"
+        "emojiSuggestions": "Emoji javaslatok",
+        "saveMessage": "Üzenet mentése",
+        "removeFromSaved": "Eltávolítás a mentettek közül"
     },
     "dates": {
         "today": "Ma",
@@ -692,6 +894,9 @@
     "oxNotificationPreviewNeedsPassword": "Adja meg a jelszavát, hogy az értesítési bővítmény lekérhesse a titkosított üzeneteket.",
     "oxNotificationPreviewKeyUnavailable": "Az OpenPGP-kulcsod nem használható előnézetekhez. Ellenőrizd, hogy az OpenPGP fel van-e oldva, és a kulcsodnak van-e le nem járt titkosító alkulcsa.",
     "oxNotificationPreviewServerUnreachable": "Nem sikerült elérni a szervert az előnézetek beállításához. Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "oxNotificationPreviewPolicyRefused": "A kiszolgálód nem tudta teljesíteni a beállított minimális kapcsolatszintet, ezért az előnézetek nem lettek beállítva. Az értesítések általánosak maradnak.",
+    "oxNotificationPreviewPolicyUnsupported": "Ez az eszköz nem tudja nyújtani a beállított minimális kapcsolati szintet, ezért az előnézetek nem lettek beállítva. Az értesítések általánosak maradnak.",
+    "oxNotificationPreviewCertificateUntrusted": "A kiszolgáló tanúsítványát elutasították, ezért az előnézetek nem lettek beállítva. Az értesítések általánosak maradnak.",
     "oxNotificationPreviewPasswordRefused": "A szerver elutasította ezt a jelszót.",
     "oxNotificationPreviewPasswordSubmit": "Előnézetek bekapcsolása",
         "title": "Beállítások",
@@ -708,6 +913,20 @@
             "privacy": "Adatvédelem",
             "mcp": "Claude-integráció",
             "advanced": "Speciális"
+        },
+        "categoryDescriptions": {
+            "profile": "Profilod, fiókod és a csatlakoztatott eszközök.",
+            "appearance": "Téma, mód, megjelenítési sűrűség és kiemelőszín.",
+            "accessibility": "Szövegméret, olvasási szélesség, mozgás és átlátszóság.",
+            "language": "A felület nyelve és a területi formátumok.",
+            "notifications": "Válaszd ki, hogyan és mikor értesítsen a Fluux.",
+            "encryption": "Végpontok közötti titkosítási kulcsok a beszélgetéseidhez.",
+            "privacy": "Üzenetek archiválása a szerveren és a médiafájlok automatikus letöltése.",
+            "blocked": "Akik nem írhatnak neked és nem láthatják az állapotodat.",
+            "storage": "Az eszközön gyorsítótárazott médiafájlok és az általuk elfoglalt hely.",
+            "updates": "Tartsd naprakészen a Fluuxot.",
+            "mcp": "A helyi Claude-híd beállításai.",
+            "advanced": "Fejlesztői eszközök és diagnosztika."
         },
         "groups": {
             "general": "Általános",
@@ -800,6 +1019,17 @@
         "notificationStatus": "Asztali értesítések",
         "notificationStatusWeb": "Értesítések",
         "notificationEnabled": "Engedélyezve. Értesítéseket fog kapni",
+        "notificationDeniedMac": "Az értesítések le vannak tiltva a macOS rendszerben. Engedélyezze őket a rendszerbeállításokban.",
+        "notificationUnknownMac": "Nem olvasható a macOS értesítési engedélye. Ellenőrizze újra, amikor visszatér erre az oldalra.",
+        "notificationUnsupportedMac": "Az értesítési engedély ebben a környezetben nem támogatott.",
+        "badgesEnabled": "Az alkalmazásikon jelvényei engedélyezve",
+        "badgesDisabledMac": "Az alkalmazásikon jelvényei le vannak tiltva a macOS rendszerben. Engedélyezze őket a rendszerbeállításokban.",
+        "badgesUnsupported": "Az alkalmazásikon jelvényei nem támogatottak.",
+        "badgesUnknown": "Az alkalmazásikon jelvényeinek engedélye ismeretlen.",
+        "alertsEnabledMac": "A figyelmeztetések engedélyezve a macOS rendszerben",
+        "alertsDisabledMac": "A figyelmeztetések letiltva a macOS rendszerben",
+        "alertsUnsupported": "A figyelmeztetések nem támogatottak",
+        "alertsUnknown": "A macOS figyelmeztetési beállításai ismeretlenek",
         "notificationDenied": "Letiltva. Engedélyezze a rendszerbeállításokban",
         "notificationDefault": "Nincs beállítva. Kattintson az engedélyezéshez",
         "notificationUnavailable": "Nem érhető el ebben a böngészőben",
@@ -865,10 +1095,55 @@
             "indexRebuilt": "{{count}} üzenet indexelve",
             "logs": "Naplók",
             "logsDescription": "A Fluux diagnosztikai naplóit tartalmazó mappa megnyitása.",
-            "openLogs": "Naplómappa megnyitása"
+            "openLogs": "Naplómappa megnyitása",
+            "saveDiagnostics": "Diagnosztika mentése…",
+            "saveDiagnosticsDescription": "Egy szövegfájlt ment a rendszeradataiddal és a napló utolsó 7 napjával. A csevegőcímek lecserélődnek, és semmi sem kerül feltöltésre. A szobanevek és becenevek benne maradhatnak. Megosztás előtt nézd át.",
+            "diagnosticsSaved": "Diagnosztika mentve",
+            "diagnosticsSaveFailed": "A diagnosztika mentése nem sikerült"
         },
         "encryption": {
-            "experimental": "Kísérleti",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Minden csevegés egy titkosítási módszert használ. Ha mindkettő elérhető, az OMEMO élvez elsőbbséget az OpenPGP-vel szemben, kivéve ha egy csevegés meghatározott módszerre van állítva.",
+                "stateOff": "Ki",
+                "stateOn": "Be",
+                "stateLocked": "Zárolva",
+                "stateOnBackedUp": "Be, mentve",
+                "stateOnNoBackup": "Be, még nincs mentés",
+                "stateOnBackupUnconfirmed": "Be, a mentés nincs megerősítve",
+                "stateOnBackupChanged": "Be, a biztonsági mentés megváltozott",
+                "stateOnBackupOutOfDate": "Be, a biztonsági mentés elavult",
+                "stateWaiting": "Be, kapcsolatra vár",
+                "stateNeedsAttention": "Figyelmet igényel",
+                "omemoNotUsed": "Még nincs használatban",
+                "omemoNotUsedDevices": "Még nincs használatban · eszközök a fiókján: {{devices}}",
+                "omemoDescription": "Tekintse át és távolítsa el a fiókjában regisztrált OMEMO-eszközöket."
+            },
+            "omemoDevices": {
+                "title": "Az Ön OMEMO-eszközei",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP végpontok közötti titkosítás",
             "openpgpDescription": "Tegye közzé a nyilvános kulcsát a szerverén, és titkosítsa a kétszemélyes üzeneteket azoknak a névjegyeknek, akiknek szintén van kulcsuk.",
             "statusLabel": "Állapot",
@@ -908,6 +1183,11 @@
             "backupLabel": "Kulcs biztonsági mentése",
             "backupDescription": "Tegyen közzé egy titkosított másolatot a kulcsáról az XMPP-kiszolgálón. Egy csak Ön által ismert jelmondat védi, és csak az Ön fiókja olvashatja (access_model: whitelist). Lehetővé teszi a titkosított előzmények olvasását új eszközön bejelentkezés és a jelmondat megadása után.",
             "backupAction": "Mentés a kiszolgálóra",
+            "backupCheckAction": "Ellenőrzés kóddal",
+            "backupCheckDialogTitle": "A kiszolgáló mentésének ellenőrzése",
+            "backupCheckDialogBody": "Adja meg a mentés kódját. A mentést csak ellenőrzésre nyitjuk meg: semmi sem áll vissza, cserélődik vagy kerül közzétételre.",
+            "backupCheckConfirm": "Ellenőrzés",
+            "backupCheckSuccess": "Mentés megerősítve",
             "backupDialogTitle": "OpenPGP-kulcs mentése",
             "backupDialogBody": "A kulcs védelmére jelmondat lett előállítva. Írja le, vagy mentse el egy jelszókezelőben. Szüksége lesz rá a kulcs visszaállításához egy másik eszközön.",
             "backupDialogWarning": "Ha elveszíti ezt a jelmondatot, a biztonsági mentés visszaállíthatatlan, és a titkosított előzményei olvashatatlanná válnak bármely új eszközön. Mentse el most.",
@@ -929,6 +1209,8 @@
             "backupStatusInSync": "Ennek a kulcsnak biztonsági mentése van a kiszolgálón.",
             "backupStatusMismatch": "A kiszolgálón van biztonsági mentés, de nem egyezik az eszköz kulcsával.",
             "backupStatusUnconfirmed": "Ezen a kiszolgálón van biztonsági másolat, de nem megerősített, hogy tartalmazza ezt a kulcsot.",
+            "backupStatusChanged": "A biztonsági mentés megváltozott. A megerősítéséhez adja meg a kódját.",
+            "backupStatusOutOfDate": "A biztonsági mentés elavult. Hiányzik belőle ennek a kulcsnak egy része. Készítsen új mentést a frissítéséhez.",
             "backupStatusUnknown": "Nem sikerült ellenőrizni, hogy létezik-e biztonsági mentés ezen a kiszolgálón.",
             "backupStatusRetry": "Ellenőrzés újra",
             "statusRecoveryNeeded": "A helyi kulcs zárolását nem sikerült feloldani. Állíts vissza egy biztonsági mentést a fiók titkosítási identitásának helyreállításához.",
@@ -996,7 +1278,7 @@
             "rotatePluginUnavailable": "Az OpenPGP modul nem érhető el",
             "trustStateCompromised": {
                 "title": "A bizalmi állapot integritás-ellenőrzése sikertelen",
-                "description": "A helyi bizalmi adatokat esetleg megváltoztatták. A csendes kulcs-újrarögzítés le van tiltva a kulcscsere megakadályozása érdekében.",
+                "description": "A helyi bizalmi adatokat esetleg megváltoztatták. Folytatás előtt ellenőrizze a partnerei kulcsait.",
                 "reestablishButton": "Újraellenőrzés és folytatás"
             },
             "ownKeyConflict": {
@@ -1111,6 +1393,7 @@
             "toolLocations": "Hol találhatók ezek az eszközök?",
             "consoleLocation": "A mód bekapcsolása után nyissa meg a konzolt a parancspalettáról.",
             "serverLocation": "Az egyéni kiszolgáló mezője a bejelentkezési képernyőn jelenik meg.",
+            "minimumLocation": "A minimális kapcsolati szint a bejelentkezési képernyőn jelenik meg, bejelentkezés után pedig a Profil › Fiók menü Kapcsolat részében.",
             "title": "Speciális",
             "warning": "Ezek a beállítások haladó felhasználóknak szólnak. Módosításuk megszakíthatja a kapcsolatot vagy gyengítheti a biztonságot.",
             "empty": "A speciális beállítások itt jelennek meg.",
@@ -1151,6 +1434,7 @@
         "whatsNew": "Újdonságok",
         "keyboardShortcuts": "Billentyűparancsok",
         "about": "Névjegy",
+        "helpAndInfo": "Súgó és információk",
         "reportIssue": "Hiba bejelentése",
         "logOut": "Kijelentkezés",
         "logoutConfirm": "Biztosan szeretne lecsatlakozni?",
@@ -1162,7 +1446,8 @@
         "added": "Hozzáadva",
         "changed": "Módosítva",
         "fixed": "Javítva",
-        "removed": "Eltávolítva"
+        "removed": "Eltávolítva",
+        "viewFull": "Teljes változásnapló megtekintése"
     },
     "about": {
         "title": "Névjegy",
@@ -1176,6 +1461,8 @@
         "copyVersionInfo": "Verzióinformáció másolása"
     },
     "profile": {
+        "trustedCertificate": "Megbízható tanúsítvány",
+        "trustedCertificateDescription": "Megbízott ebben a szerver-tanúsítványban a következőhöz: {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Hitelesítés",
         "deviceDetails": "Eszközadatok",
         "sessionId": "Munkamenet-azonosító",
@@ -1205,6 +1492,38 @@
         "priority": "Prioritás",
         "offlineNotice": "A profil szerkesztése offline módban nem érhető el",
         "connection": "Kapcsolat",
+        "tls": {
+            "level0": "0. szint · Titkosítás elavult algoritmussal",
+            "level1": "1. szint · Klasszikus TLS 1.2",
+            "level2": "2. szint · Klasszikus TLS 1.3",
+            "level3": "3. szint · Hibrid posztkvantum TLS 1.3",
+            "unknown": "Titkosított · ismeretlen szint",
+            "outside-defined-levels": "Titkosított · a meghatározott szinteken kívül",
+            "plaintext": "Nem titkosított",
+            "encrypted": "Titkosítva",
+            "identity-unverified": "A kiszolgáló azonossága nincs ellenőrizve",
+            "checking": "Kapcsolat ellenőrzése",
+            "disconnected": "Nincs kapcsolat",
+            "details": "Kapcsolat biztonsága",
+            "unavailable": "Nem érhető el",
+            "route": "Átvitel",
+            "route_websocket": "A böngésző által kezelt WebSocket",
+            "route_direct-tls": "Natív TCP · közvetlen TLS",
+            "route_starttls": "Natív TCP · STARTTLS",
+            "version": "TLS-verzió",
+            "suite": "Titkosítási csomag",
+            "group": "Kulcscserecsoport",
+            "identity": "Szerver azonossága",
+            "identity_pinned": "Tanúsítvány, amelyben megbízott",
+            "identity_verified": "Ellenőrizve",
+            "identity_bypassed": "Megkerülve",
+            "identity_unknown": "Nem érhető el",
+            "identity_browser": "A böngésző kezeli",
+            "retired-draft": "Visszavont kulcscseretervezet; nem feltétlenül feltört",
+            "prohibited-rc4": "Az RFC 7465 által tiltott RC4-csomag",
+            "hybridNote": "A 3. szint a kulcscserére vonatkozik, nem a kiszolgáló posztkvantum-hitelesítésére.",
+            "reportingOnly": "Az aktív kapcsolat szintje különálló a kiválasztott minimumtól."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Webes értesítések",
@@ -1251,6 +1570,10 @@
             "description": "Válasszon egy beszélgetést az oldalsávból, vagy indítson újat a névjegyzékből.",
             "action": "Beszélgetés indítása"
         },
+        "welcome": {
+            "title": "Üdvözöljük a Fluuxban",
+            "description": "Kezdjen beszélgetést valamelyik névjegyével, vagy keressen egy csoportos csevegést, amelyhez csatlakozhat."
+        },
         "rooms": {
             "title": "Csevegőszobák",
             "description": "Csatlakozzon egy szobához a könyvjelzőiből, vagy hozzon létre egy új csoportos csevegést.",
@@ -1267,7 +1590,7 @@
         },
         "search": {
             "title": "Keresési eredmények",
-            "description": "Válasszon egy eredményt az oldalsávban a beszélgetés megtekintéséhez."
+            "description": "Itt jelennek meg az üzenetek előnézetei."
         }
     },
     "avatar": {
@@ -1289,6 +1612,18 @@
         "chooseDifferentSource": "Másik forrás választása",
         "takePhoto": "Fénykép készítése"
     },
+    "pins": {
+        "group": "Rögzített beszélgetések",
+        "pinChat": "Csevegés rögzítése",
+        "unpinChat": "Csevegés rögzítésének feloldása",
+        "pinRoom": "Szoba rögzítése",
+        "unpinRoom": "Szoba rögzítésének feloldása",
+        "pinned": "Rögzítve",
+        "unpin": "Rögzítés feloldása",
+        "moveLeft": "Mozgatás balra",
+        "moveRight": "Mozgatás jobbra",
+        "more": "További rögzített beszélgetések"
+    },
     "shortcuts": {
         "title": "Billentyűparancsok",
         "navigation": "Navigáció",
@@ -1300,12 +1635,15 @@
         "toggleLightDarkMode": "Világos/sötét mód váltása",
         "javascriptConsole": "JavaScript konzol (ha elérhető)",
         "nextUnread": "Következő olvasatlan beszélgetés",
+        "openPinned": "Rögzített beszélgetés megnyitása",
+        "togglePin": "Beszélgetés rögzítése vagy feloldása",
         "messagesView": "Üzenetek",
         "roomsView": "Szobák",
         "connectionsView": "Kapcsolatok",
         "archiveView": "Archívum",
         "eventsView": "Események",
         "adminView": "Adminisztráció",
+        "closeConversation": "Beszélgetés bezárása",
         "findInConversation": "Keresés a beszélgetésben",
         "nextMatch": "Következő találat",
         "previousMatch": "Előző találat",
@@ -1326,6 +1664,9 @@
         "notSupported": "A fájlfeltöltést nem támogatja ez a szerver",
         "fileTooLarge": "A fájl túl nagy (maximum {{max}} MB)",
         "failed": "A feltöltés sikertelen",
+        "uploadingFile": "{{name}} feltöltése",
+        "cancelUpload": "Feltöltés megszakítása",
+        "timedOut": "A feltöltés időtúllépés miatt leállt",
         "dropToUpload": "Engedje el a fájlt a feltöltéshez"
     },
     "admin": {
@@ -1441,6 +1782,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Piszkozatok",
+        "searchDrafts": "Piszkozat keresése…",
+        "confirmResumeTitle": "Piszkozat megnyitása?",
+        "confirmResumeEdit": "A piszkozat megnyitása elveti az üzenet nem mentett módosításait.",
+        "confirmResumeWhisper": "A szoba piszkozatának megnyitása elveti az el nem küldött privát szöveget.",
+        "confirmResumeWhisperFile": "A szoba piszkozatának megnyitása elveti az el nem küldött privát szöveget és a csatolt fájlt.",
+        "confirmResumeAction": "Elvetés és piszkozat megnyitása",
+        "moreMatches": "További találatok",
         "open": "Parancspaletta megnyitása",
         "placeholder": "Ugrás...",
         "noResults": "Nincs találat",
@@ -1484,11 +1833,11 @@
         "members_by_default": "Az új felhasználók automatikusan megkapják a résztvevői szerepkört, ami lehetővé teszi számukra a beszédet moderált szobákban.",
         "allow_private_messages_from_visitors": "Meghatározza, hogy a látogatók (szólási jog nélküli felhasználók) küldhetnek-e privát üzeneteket.",
         "allow_query_users": "Felhasználók információs lekérdezéseket (szolgáltatásfelfedezés) küldhetnek más résztvevőknek.",
-        "allow_visitor_status": "Látogatók állapotüzenetet csatolhatnak a jelenlétükhöz.",
-        "allow_visitor_nickchange": "Látogatók megváltoztathatják a becenevüket a szobában.",
-        "allow_voice_requests": "Látogatók moderált szobában szólási jogot kérhetnek.",
+        "muc#roomconfig_allowvisitorstatus": "Látogatók állapotüzenetet csatolhatnak a jelenlétükhöz.",
+        "muc#roomconfig_allowvisitornickchange": "Látogatók megváltoztathatják a becenevüket a szobában.",
+        "muc#roomconfig_allowvoicerequests": "Látogatók moderált szobában szólási jogot kérhetnek.",
         "allow_subscription": "Felhasználók feliratkozhatnak a szoba üzeneteire anélkül, hogy jelen lennének. A feliratkozók üzeneteket kapnak a szobához való csatlakozás nélkül, hasznos mobil kliensek vagy értesítések számára.",
-        "voice_request_min_interval": "Minimális várakozási idő (másodpercben) ugyanazon látogató szólásjog-kérelmei között.",
+        "muc#roomconfig_voicerequestmininterval": "Minimális várakozási idő (másodpercben) ugyanazon látogató szólásjog-kérelmei között.",
         "enable_hats": "Jelvények megjelenítésének engedélyezése a résztvevők neve mellett, amelyek különleges szerepköröket vagy hovatartozást jeleznek.",
         "mam": "Üzenetarchívum (MAM) engedélyezése, hogy a kliensek korábbi üzeneteket kérhessenek le csatlakozáskor vagy újracsatlakozáskor. Ez az előzmény, amelyet a résztvevők a csevegőalkalmazásukban látnak."
     },
@@ -1536,7 +1885,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} reagált erre: '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} reagált az üzenetére",
         "see": "Megtekintés"
     },
     "commands": {
@@ -1621,6 +1970,65 @@
         "sent": "Üzenet elküldve. Ezt az importált elemet törölheti."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Feladók keresése…",
+            "noSenders": "Nincs megfelelő feladó",
+            "title": "Szűrők",
+            "from": "Feladó",
+            "anyone": "Bárki",
+            "me": "Én",
+            "date": "Dátum",
+            "anyTime": "Bármikor",
+            "custom": "Egyéni időszak",
+            "start": "Első nap",
+            "end": "Utolsó nap",
+            "contains": "Tartalmaz",
+            "image": "Képek",
+            "link": "Hivatkozások",
+            "file": "Fájlok",
+            "poll": "Szavazások",
+            "clear": "Szűrők törlése",
+            "apply": "Alkalmaz",
+            "localEmpty": "Nincs találat az eszköz előzményeiben.",
+            "archiveEmpty": "Nincs további találat a kiszolgáló archívumában.",
+            "pageEmpty": "Nincs további találat ezen az oldalon. Töltsön be többet a régebbi üzenetek ellenőrzéséhez.",
+            "invalidRange": "Az első nap nem lehet az utolsó után.",
+            "invalidFilters": "Keresés előtt egészítse ki vagy javítsa a szűrőket.",
+            "incomplete": "Néhány régebbi találat hiányozhat, mert a tartalmuk részletei nem érhetők el ezen az eszközön.",
+            "unavailable": "A Fluux nem tudta előkészíteni a keresési szűrőket ezen az eszközön."
+        },
+        "filtersBuilding": "A Fluux előkészíti a feladó- és tartalomszűrőket az eszköz előzményeihez. A találatok az előkészítés után jelennek meg.",
+        "needsWords": "Az időszakon belüli kereséshez adjon meg egy szót, vagy válasszon feladót vagy tartalmat a Szűrők között",
+        "values": {
+            "mine": "Saját üzenetei",
+            "link": "Hivatkozást tartalmazó üzenetek",
+            "image": "Képet tartalmazó üzenetek",
+            "file": "Fájlt tartalmazó üzenetek",
+            "poll": "Szavazást tartalmazó üzenetek"
+        },
+        "chip": {
+            "from": "Feladó: {{name}}",
+            "mine": "Általam küldött",
+            "link": "Hivatkozással",
+            "image": "Képpel",
+            "file": "Fájllal",
+            "poll": "Szavazással",
+            "list": "Keresési szűrők",
+            "after": "{{date}} után",
+            "before": "{{date}} előtt",
+            "on": "Dátum: {{date}}",
+            "invalid": "A Fluux nem érti ezt: {{filter}}",
+            "remove": "{{label}} eltávolítása"
+        },
+        "dates": {
+            "today": "Ma",
+            "yesterday": "Tegnap",
+            "thisMonth": "Ebben a hónapban",
+            "thisYear": "Ebben az évben"
+        },
+        "operators": {
+            "label": "Szűrők"
+        },
         "filter": {
             "all": "Összes",
             "conversations": "Csevegések",
@@ -1640,7 +2048,9 @@
         "previewBanner": "Egy keresési találat előnézetét látja",
         "goToMessage": "Ugrás az üzenetre",
         "loadingContext": "Üzenetek betöltése…",
+        "previewCapNotice": "Az előnézet {{limit}} üzenetre korlátozott. A korábbi üzenetek a beszélgetésben vannak.",
         "errors": {
+            "serverNeedsWords": "A szerver archívumában való kereséshez szavak kellenek, kivéve egy kétszemélyes beszélgetésen belül",
             "failed": "A keresés sikertelen",
             "archiveRooms": "A szerver nem támogatja a szobák archívumában való keresést",
             "archiveUnsupported": "A szerver nem támogatja az archívumban való keresést. Próbáljon egy beszélgetésen belül keresni.",
@@ -1653,5 +2063,149 @@
         "edit": "{{nickname}} (szerkesztve): {{text}}",
         "retraction": "{{nickname}} törölt egy üzenetet",
         "messages": "{{nickname}}: {{count}} új üzenet"
+    },
+    "saved": {
+        "title": "Mentett üzenetek",
+        "marker": "Mentve",
+        "empty": "Nincsenek mentett üzenetek",
+        "emptyHint": "Nyissa meg egy üzenet Továbbiak menüjét, és válassza az Üzenet mentése lehetőséget, hogy itt megőrizze.",
+        "remove": "Eltávolítás a mentettek közül",
+        "encrypted": "Titkosított üzenet",
+        "deleted": "Az üzenet törölve",
+        "tryAgain": "Próbálja újra",
+        "full": "A mentett üzenetek listája megtelt ({{count}}). Távolítson el egyet, hogy másikat menthessen.",
+        "refused": "A szerver megtagadta az üzenet tárolását.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Mentve ebben a beszélgetésben ({{count}}). Csak te látod őket.",
+        "scopeLabel": "Itt: {{name}}",
+        "clearScope": "Az összes mentett üzenet megjelenítése",
+        "onlyYou": "A mentett üzeneteidet csak te látod",
+        "zeroTitle": "Őrizze meg a fontos üzeneteket",
+        "factPrivate": "Csak Ön látja őket, a szobákban is",
+        "factDevices": "Minden eszközén elérhetők",
+        "factOriginal": "Egy kattintás az eredetihez",
+        "paneSavedOn": "Mentve: {{date}}",
+        "panePosition": "{{index}} / {{total}}",
+        "copyOnly": "A beszélgetés előzményei nincsenek ezen az eszközön, ezért az Ön által mentett másolat látható."
+    },
+    "errorBoundary": {
+        "title": "Hiba történt",
+        "description": "A Fluux ezen része nem jeleníthető meg. Az alkalmazás többi része tovább működik.",
+        "panel": "Ez a panel nem jeleníthető meg.",
+        "message": "Ez az üzenet nem jeleníthető meg.",
+        "retry": "Újrapróbálás",
+        "appDescription": "A Fluux váratlan hibába ütközött. Az újratöltés általában megoldja.",
+        "renderLoopTitle": "A Fluux leállított egy megjelenítési ciklust",
+        "renderLoopDescription": "A Fluux megjelenítési ciklust észlelt, és leállította, mielőtt az alkalmazás lefagyott volna. Ez hiba. A diagnosztikai adatok másolása segít kijavítani.",
+        "recentStateChanges": "Legutóbbi állapotváltozások ({{count}})",
+        "technicalDetails": "Technikai részletek",
+        "copyDiagnostic": "Diagnosztikai adatok másolása",
+        "copyFailed": "A másolás nem sikerült",
+        "reloadApp": "A Fluux újratöltése",
+        "forceReloadHint": "Ha ez ismétlődik, nyomd meg a Cmd+Shift+R (Windowson és Linuxon Ctrl+Shift+R) billentyűket a kényszerített újratöltéshez."
+    },
+    "storageOutdated": {
+        "title": "A Fluux frissült egy másik lapon",
+        "description": "Töltsd újra ezt a lapot az új verzió használatához. Addig az előzmények és a keresés lassabb lehet.",
+        "reload": "Újratöltés"
+    },
+    "readMarkers": {
+        "sharingRequirements": "A megosztás feltételei",
+        "shareInRoom": "Olvasási pozícióm megosztása",
+        "roomDescription": "Küldés csak ellenőrzött, nem listázott, nem névtelen, kizárólag tagoknak fenntartott szobákban, 20-nál kevesebb jelenlévővel és állandó szobaazonosítókkal. A titkosított üzenetek kizárva.",
+        "offHidesReaders": "A megosztás kikapcsolása elrejti mások pozícióit és leállítja a frissítéseket, de nem törli az archivált pozíciókat.",
+        "metadata": "A szoba megkapja és archiválhatja az olvasási pozíciódat. A szobában lévők láthatják.",
+        "readThroughHere": "Eddig olvasta:",
+        "others_one": "+{{count}} további személy",
+        "others_other": "+{{count}} további személy",
+        "readerCount_one": "{{count}} olvasó",
+        "readerCount_other": "{{count}} olvasó",
+        "exactPosition": "A későbbi olvasási pozícióval rendelkezők nem szerepelnek ezen a listán.",
+        "readThrough": "Eddig az üzenetig olvasva",
+        "readers": "Eddig az üzenetig olvasva: {{names}}",
+        "saveFailed": "A választást nem sikerült menteni ezen az eszközön. A megosztás itt ki van kapcsolva, de az alkalmazás újbóli megnyitásakor folytatódhat. Ellenőrizze a tárhelyhez való hozzáférést.",
+        "sharedChoice": "A beállítás szinkronizálódik a fiók frissített alkalmazásai között. A régebbi alkalmazások a helyi beállításukat használhatják.",
+        "syncFailed": "A megosztás ezen az eszközön ki van kapcsolva. A fiók választását vagy a legutóbbi módosítást nem sikerült megerősíteni. Más eszközök továbbra is megoszthatnak."
+    },
+    "connectionMinimum": {
+        "label": "Minimális kapcsolati szint",
+        "none": "Nincs minimum",
+        "atLeast": "{{level}}. szint vagy magasabb",
+        "only": "Csak 3. szint",
+        "saveReconnect": "Mentés és újracsatlakozás",
+        "description": "Erre a fiókra vonatkozik ezen az eszközön.",
+        "invalid": "A mentett minimum érvénytelen vagy nem támogatott",
+        "notSaved": "A választott szint nem lett mentve, ezért továbbra is az előző érvényes. Próbálja újra.",
+        "accountAddress": "Ehhez a fiókcímhez nem menthető szint. Adja meg name@example.com formában, port és elérési út nélkül.",
+        "refusal": {
+            "server": {
+                "title": "A szerver nem éri el a minimális szintet",
+                "body": "Nem küldtünk bejelentkezési adatokat. A minimum megtartásához csatlakozzon újra, vagy módosítsa a szerver címét. Ha mégis ezt a szervert szeretné használni, válasszon alacsonyabb szintet."
+            },
+            "unavailable": {
+                "title": "A minimális szint nem érhető el ezen az eszközön",
+                "body": "Ez az eszköz nem tudja biztosítani a fiókhoz mentett minimális szintet, ezért nem küldtünk bejelentkezési adatokat. Válasszon másik szintet, majd csatlakozzon."
+            },
+            "endpoint": {
+                "title": "A minimális szinthez közvetlen kapcsolat kell",
+                "body": "A minimális szint csak közvetlen TLS- vagy STARTTLS-kapcsolaton működik, WebSocket-címen nem, ezért nem küldtünk bejelentkezési adatokat. Hagyja üresen a szerver címét, adjon meg egy tls:// vagy tcp:// címet, vagy válassza a „Nincs minimum” lehetőséget."
+            },
+            "changed": {
+                "title": "A minimális szint megváltozott bejelentkezés közben",
+                "body": "Ez a bejelentkezés leállt, mielőtt bármilyen bejelentkezési adatot elküldtünk volna. Csatlakozzon újra a most választott szint használatához."
+            },
+            "notSaved": {
+                "title": "A minimális szint nem lett mentve",
+                "body": "A minimális szint legutóbbi módosítását nem sikerült menteni, ezért továbbra is az előző szint érvényes. Nem küldtünk bejelentkezési adatokat. Válassza ki újra a szintet, vagy csatlakozzon az előző szinttel."
+            },
+            "invalid": {
+                "title": "Nem sikerült beolvasni a minimális szintet",
+                "body": "Nem sikerült beolvasni a fiókhoz mentett minimális szintet, ezért nem küldtünk bejelentkezési adatokat. Válasszon szintet, majd csatlakozzon."
+            },
+            "setup": {
+                "title": "Nem sikerült előkészíteni a kapcsolatot",
+                "body": "Az alkalmazás nem tudott kapcsolatot előkészíteni a minimális szinten, ezért nem küldtünk bejelentkezési adatokat. Csatlakozzon újra. Ha továbbra sem sikerül, indítsa újra az alkalmazást."
+            },
+            "account": {
+                "title": "Ellenőrizze a fiók címét",
+                "body": "Ezzel a fiókcímmel nem lehet bejelentkezni, ezért nem küldtünk bejelentkezési adatokat. Adja meg name@example.com formában, port és elérési út nélkül, majd csatlakozzon."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "A TLS-szintekről",
+        "minimumTitle": "A minimumszintekről",
+        "rule": "Ha minimumot állít be, a Fluux blokkolja a bejelentkezést, ha a kapcsolat nem teljesíti azt.",
+        "scope": "Ezek a szintek a Fluux és a kiszolgáló közötti TLS-t írják le, nem az üzenetek végpontok közötti titkosítását vagy a kiszolgálók közötti kapcsolatokat.",
+        "requirements": "Az 1–3. szint ellenőrzött kiszolgálóazonosságot, jóváhagyott titkosítási csomagot és jóváhagyott kulcscseremódszert igényel. Az asztali alkalmazásban a fiókhoz megbízhatónak elfogadott tanúsítvány is számít, akkor is, ha az ujjlenyomatát nem hasonlította össze.",
+        "requirementsMobile": "Az 1–3. szint ellenőrzött kiszolgálóazonosságot, jóváhagyott titkosítási csomagot és jóváhagyott kulcscseremódszert igényel. A fiókhoz megbízhatónak elfogadott tanúsítvány igazolja a kiszolgáló azonosságát, ha ujjlenyomata egyezik a kiszolgáló rendszergazdájától kapottal. A kapcsolatnak továbbra is meg kell felelnie az adott szint titkosítási követelményeinek.",
+        "level": "{{level}}. szint",
+        "level1": "TLS 1.2 klasszikus kulcscserével.",
+        "level2": "TLS 1.3 klasszikus kulcscserével.",
+        "level3": "TLS 1.3 hibrid posztkvantum-kulcscserével (klasszikus és ML-KEM).",
+        "level0": "A 0. szint elavult algoritmusra figyelmeztet; nem választható minimumként.",
+        "none": "Megtartja a szokásos egyeztetést TLS-szintkövetelmény hozzáadása nélkül.",
+        "accept1": "Elfogadja az 1., 2. és 3. szintet.",
+        "accept2": "Elfogadja a 2. és 3. szintet.",
+        "accept3": "Csak a 3. szintet fogadja el.",
+        "availability": "Az új lehetőségek attól függnek, hogy az alkalmazás ezen verziója mit tud kikényszeríteni, nem az aktuális kapcsolat szintjétől."
+    },
+    "preview": {
+        "pollClosed": "Szavazás lezárva: {{title}}",
+        "photo": "Fénykép",
+        "video": "Videó",
+        "audio": "Hang",
+        "code": "Kód",
+        "text": "Szöveg",
+        "pdf": "PDF",
+        "book": "Könyv",
+        "spreadsheet": "Táblázat",
+        "presentation": "Bemutató",
+        "document": "Dokumentum",
+        "archive": "Archívum",
+        "file": "Fájl"
     }
 }

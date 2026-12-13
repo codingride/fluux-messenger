@@ -1,8 +1,8 @@
-import { useCallback, useRef, memo, Suspense, lazy, useState, useEffect } from 'react'
+import { useCallback, useRef, memo, Suspense, lazy, useState, useEffect, useLayoutEffect } from 'react'
 import { useFloatingLayerBounds } from '@/hooks/useFloatingLayerBounds'
 import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
 import { useTranslation } from 'react-i18next'
-import { SmilePlus, Pencil, Forward, MoreHorizontal, Reply, Trash2, Link2 } from 'lucide-react'
+import { SmilePlus, Pencil, Forward, MoreHorizontal, Reply, Trash2, Link2, BookmarkPlus, BookmarkMinus } from 'lucide-react'
 import { useClickOutside } from '@/hooks'
 import { Tooltip } from '../Tooltip'
 import { ReactionBurst } from './ReactionBurst'
@@ -28,6 +28,13 @@ export interface MessageToolbarProps {
   onDelete: () => void
   /** Available only for a confirmed public message in an archived room. */
   onCopyMessageLink?: () => void
+  /** Save the message to, or remove it from, the saved messages. Undefined when it cannot be saved. */
+  onToggleSaved?: () => void
+  isSaved?: boolean
+  /** Keep the floating toolbar clear of the row's separate bookmark target. */
+  hasTrailingAction?: boolean
+  /** Shares only the room message link with a chosen chat. */
+  onForward?: () => void
   /** Emojis the current user has already reacted with */
   myReactions: string[]
   /** Whether the reply button should be shown */
@@ -69,6 +76,10 @@ export const MessageToolbar = memo(function MessageToolbar({
   onEdit,
   onDelete,
   onCopyMessageLink,
+  onToggleSaved,
+  isSaved = false,
+  hasTrailingAction = false,
+  onForward,
   myReactions,
   canReply,
   canEdit,
@@ -88,17 +99,24 @@ export const MessageToolbar = memo(function MessageToolbar({
   const { t } = useTranslation()
   const [actionFocused, setActionFocused] = useState(false)
   const [pointerPressed, setPointerPressed] = useState(false)
-  // A keyboard-visible control must remain interactive until its native click is dispatched.
+  const pressedPointerId = useRef<number | null>(null)
+  // A pressed control must stay visible when layout moves it away from a stationary pointer.
   useEffect(() => {
     if (!pointerPressed) return
     let releaseTimer: ReturnType<typeof setTimeout> | undefined
-    const clear = () => setPointerPressed(false)
+    const clear = () => { pressedPointerId.current = null; setPointerPressed(false) }
+    const onPointerCancel = (event: PointerEvent) => {
+      if (event.pointerId === pressedPointerId.current) clear()
+    }
     const afterMouseUp = () => { releaseTimer = setTimeout(clear, 0) }
     document.addEventListener('mouseup', afterMouseUp, true)
+    // Departure can release capture before cancellation, leaving the event outside this toolbar.
+    document.addEventListener('pointercancel', onPointerCancel, true)
     window.addEventListener('blur', clear)
     return () => {
       clearTimeout(releaseTimer)
       document.removeEventListener('mouseup', afterMouseUp, true)
+      document.removeEventListener('pointercancel', onPointerCancel, true)
       window.removeEventListener('blur', clear)
     }
   }, [pointerPressed])
@@ -106,19 +124,33 @@ export const MessageToolbar = memo(function MessageToolbar({
   const updateActionFocus = (target: EventTarget | null) => {
     setActionFocused(keyboardFocus.current && target instanceof Element && target.matches(':focus-visible'))
   }
-  const slotsRef = useRef({ reactions: !!onReaction, reply: canReply, edit: canEdit, delete: canDelete, copy: !!onCopyMessageLink })
-  if (!interactionHeld) slotsRef.current = { reactions: !!onReaction, reply: canReply, edit: canEdit, delete: canDelete, copy: !!onCopyMessageLink }
+  const slotsRef = useRef({ reactions: !!onReaction, reply: canReply, edit: canEdit, delete: canDelete, copy: !!onCopyMessageLink, save: !!onToggleSaved })
+  if (!interactionHeld) slotsRef.current = { reactions: !!onReaction, reply: canReply, edit: canEdit, delete: canDelete, copy: !!onCopyMessageLink, save: !!onToggleSaved }
   const slots = slotsRef.current
-  const canOpenMore = (slots.delete && canDelete) || (slots.copy && !!onCopyMessageLink)
+  const canOpenMore = (slots.delete && canDelete) || (slots.copy && !!onCopyMessageLink) || (slots.save && !!onToggleSaved)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const moreMenuRef = useRef<HTMLDivElement>(null)
   const reactionButtonRef = useRef<HTMLButtonElement>(null)
   const pickerDropUpRef = useRef(false)
   const heldPickerBoundsRef = useRef<{ dropUp: boolean; maxHeight: number } | null>(null)
   const heldPickerBounds = interactionHeld ? heldPickerBoundsRef.current : null
-  const moreMenuDropUpRef = useRef(false)
+  const [moreMenuDropUp, setMoreMenuDropUp] = useState(false)
   const moreButtonRef = useRef<HTMLButtonElement>(null)
   const morePanelRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const panel = morePanelRef.current
+    const anchor = moreMenuRef.current
+    if (!showMoreMenu || !panel || !anchor) return
+    const rect = anchor.getBoundingClientRect()
+    const list = anchor.closest('[data-message-list]')?.getBoundingClientRect()
+    const above = rect.top - Math.max(0, list?.top ?? 0)
+    const below = Math.min(window.innerHeight, list?.bottom ?? window.innerHeight) - rect.bottom
+    const style = getComputedStyle(panel)
+    const height = panel.getBoundingClientRect().height + (parseFloat(style.marginTop) || parseFloat(style.marginBottom) || 0)
+    // The scrollport clips this panel before the window does. Measure wrapped labels
+    // before paint, once per opening, so held actions do not move under the pointer.
+    setMoreMenuDropUp(below < height && above > below)
+  }, [showMoreMenu])
   useFloatingLayerBounds(morePanelRef, showMoreMenu)
 
   // Close reaction picker
@@ -189,8 +221,11 @@ export const MessageToolbar = memo(function MessageToolbar({
     // the surrounding padding stays inert so underlying text remains selectable.
     <div
       data-message-toolbar
+      onPointerDownCapture={event => {
+        if (event.button === 0 && event.isPrimary) pressedPointerId.current = event.pointerId
+      }}
       onMouseDownCapture={event => {
-        setPointerPressed(event.button === 0 && actionFocused)
+        setPointerPressed(event.button === 0)
         keyboardFocus.current = false
         setActionFocused(false)
       }}
@@ -201,10 +236,10 @@ export const MessageToolbar = memo(function MessageToolbar({
       onBlurCapture={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setActionFocused(false)
       }}
-      className={`hidden can-hover:block absolute -top-12 end-2 p-4 z-20 select-none pointer-events-none transition-all duration-200 ease-out ${visibilityClass}`}
+      className={`hidden can-hover:block absolute -top-12 ${hasTrailingAction ? 'end-10' : 'end-2'} p-4 z-20 select-none pointer-events-none transition-all duration-200 ease-out ${visibilityClass}`}
     >
       {/* Visible toolbar. The p-0.5 inset keeps each control's square hover/active
-          fill (hover:bg-fluux-hover, reacted bg-fluux-brand/20) clear of the
+          fill (hover:bg-fluux-hover, reacted fluux-accent-tint) clear of the
           rounded-md corners — without it, an end button's fill pokes past the
           popover's rounded border. Clipping via overflow-hidden isn't an option
           here because the reaction picker and more-menu dropdowns overflow the bar. */}
@@ -218,6 +253,7 @@ export const MessageToolbar = memo(function MessageToolbar({
         <button
           type="button"
           key={emoji}
+          data-message-quick-reaction={emoji}
           disabled={!onReaction}
           onClick={(e: React.MouseEvent) => {
             if (onReaction && !myReactions.includes(emoji)) {
@@ -231,7 +267,7 @@ export const MessageToolbar = memo(function MessageToolbar({
           // line-height (1.5) adds leading that rides the emoji high in the pill.
           className={`px-2 py-1.5 leading-none transition-colors text-base ${
             showReactionPicker || showMoreMenu ? '' : 'hover:bg-fluux-hover'
-          } ${myReactions.includes(emoji) ? 'bg-fluux-brand/20' : ''}`}
+          } ${myReactions.includes(emoji) ? 'fluux-accent-tint' : ''}`}
           aria-label={t('chat.reactWith', { emoji })}
         >
           {emoji}
@@ -292,7 +328,6 @@ export const MessageToolbar = memo(function MessageToolbar({
       </div>
       )}
 
-      {/* Reply button - hidden for last message */}
       {slots.reply && (
         <Tooltip content={t('chat.reply')} position="top" disabled={showReactionPicker || showMoreMenu}>
           <button
@@ -322,13 +357,14 @@ export const MessageToolbar = memo(function MessageToolbar({
         </Tooltip>
       )}
 
-      {/* Forward button (placeholder) */}
-      <Tooltip content={t('chat.forwardMessage')} position="top" disabled={showReactionPicker || showMoreMenu}>
+      {/* Forward shares the room message link; a one-to-one message has none, so it shares its content. */}
+      <Tooltip content={t(onForward ? 'chat.forwardMessageLink' : 'chat.forwardMessage')} position="top" disabled={showReactionPicker || showMoreMenu}>
         <button
           type="button"
-          className={`p-1.5 transition-colors opacity-50 cursor-not-allowed ${showReactionPicker || showMoreMenu ? '' : 'hover:bg-fluux-hover'}`}
-          aria-label={t('chat.forwardMessage')}
-          disabled
+          className={`p-1.5 transition-colors ${!onForward ? 'opacity-50 cursor-not-allowed' : ''} ${showReactionPicker || showMoreMenu ? '' : 'hover:bg-fluux-hover'}`}
+          aria-label={t(onForward ? 'chat.forwardMessageLink' : 'chat.forwardMessage')}
+          disabled={!onForward}
+          onClick={onForward}
         >
           <Forward className="rtl-mirror size-4 text-fluux-muted" />
         </button>
@@ -340,14 +376,7 @@ export const MessageToolbar = memo(function MessageToolbar({
           <button
             type="button"
             ref={moreButtonRef}
-            onClick={() => {
-              if (!showMoreMenu && moreButtonRef.current) {
-                const rect = moreButtonRef.current.getBoundingClientRect()
-                const spaceBelow = window.innerHeight - rect.bottom
-                moreMenuDropUpRef.current = spaceBelow < 100
-              }
-              setShowMoreMenu(!showMoreMenu)
-            }}
+            onClick={() => setShowMoreMenu(!showMoreMenu)}
             className={`p-1.5 transition-colors ${showReactionPicker || showMoreMenu ? '' : 'hover:bg-fluux-hover'} ${!canOpenMore ? 'opacity-50 cursor-not-allowed' : ''}`}
             aria-label={t('chat.moreOptions')}
             disabled={!canOpenMore}
@@ -357,14 +386,25 @@ export const MessageToolbar = memo(function MessageToolbar({
         </Tooltip>
 
         {/* More options dropdown menu */}
-        {showMoreMenu && (slots.delete || slots.copy) && (
-          <div ref={morePanelRef} data-message-panel="more" className={`absolute end-0 ${slots.copy ? 'min-w-[224px]' : 'min-w-[160px]'} fluux-popover rounded-lg z-30 overflow-hidden ${moreMenuDropUpRef.current ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+        {showMoreMenu && (slots.delete || slots.copy || slots.save) && (
+          <div ref={morePanelRef} data-message-panel="more" className={`absolute end-0 ${slots.copy || slots.save ? 'min-w-[224px]' : 'min-w-[160px]'} fluux-popover rounded-lg z-30 overflow-hidden ${moreMenuDropUp ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+            {slots.save && (
+              <button
+                type="button"
+                disabled={!onToggleSaved}
+                onClick={() => { onToggleSaved?.(); setShowMoreMenu(false) }}
+                className="focus-ring-inset w-full px-3 py-2 text-sm text-start hover:bg-fluux-hover transition-colors flex items-center gap-2"
+              >
+                {isSaved ? <BookmarkMinus className="size-4" /> : <BookmarkPlus className="size-4" />}
+                {isSaved ? t('chat.removeFromSaved') : t('chat.saveMessage')}
+              </button>
+            )}
             {slots.copy && (
               <button
                 type="button"
                 disabled={!onCopyMessageLink}
                 onClick={() => { onCopyMessageLink?.(); setShowMoreMenu(false) }}
-                className="w-full px-3 py-2 text-sm text-start hover:bg-fluux-hover transition-colors flex items-center gap-2"
+                className="focus-ring-inset w-full px-3 py-2 text-sm text-start hover:bg-fluux-hover transition-colors flex items-center gap-2"
               >
                 <Link2 className="size-4" />
                 {t('chat.copyMessageLink')}
@@ -374,7 +414,7 @@ export const MessageToolbar = memo(function MessageToolbar({
               type="button"
               onClick={handleDelete}
               disabled={!canDelete}
-              className="w-full px-3 py-2 text-sm text-start text-red-500 hover:bg-fluux-hover transition-colors flex items-center gap-2"
+              className="focus-ring-inset w-full px-3 py-2 text-sm text-start text-red-500 hover:bg-fluux-hover transition-colors flex items-center gap-2"
             >
               <Trash2 className="size-4" />
               {t('chat.deleteMessage')}

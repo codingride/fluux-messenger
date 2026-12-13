@@ -1,4 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
+import { requireLockedInstall } from './harness/installGuard'
+
+// Before anything builds, serves or launches: see e2e/harness/installGuard.ts.
+requireLockedInstall()
 
 /**
  * The suites run against a BUILT demo served by `vite preview`, not the dev server.
@@ -43,32 +47,68 @@ const BASE_URL = isolatedPort !== null
  */
 
 const SUITES = [
+  { name: 'search-filters', testMatch: 'search-filters.ts' },
+  { name: 'ui-polish', testMatch: 'ui-polish.ts' },
+  { name: 'sidebar-name-priority', testMatch: 'sidebar-name-priority.ts' },
+  { name: 'focus-ring', testMatch: 'focus-ring.ts' },
+  { name: 'account-row', testMatch: 'account-row.ts' },
+  { name: 'notification-settings', testMatch: 'notification-settings.ts' },
   { name: 'badge-diagnostics', testMatch: 'badge-diagnostics.ts' },
   { name: 'backup-recovery', testMatch: 'backup-recovery.ts' },
   { name: 'archiving', testMatch: 'archiving-preferences.ts' },
   { name: 'message-updates', testMatch: 'message-updates.ts' },
   { name: 'message-links', testMatch: 'message-links.ts' },
+  { name: 'xmpp-link-actions', testMatch: 'xmpp-link-actions.ts' },
+  { name: 'contact-presence', testMatch: 'contact-presence.ts' },
+  { name: 'saved-messages', testMatch: 'saved-messages.ts' },
+  { name: 'room-read-markers', testMatch: 'room-read-markers.ts' },
+  { name: 'room-private-group-layout', testMatch: 'room-private-group-layout.ts' },
+  { name: 'message-context-menu', testMatch: 'message-context-menu.ts' },
+  { name: 'header-context-menu', testMatch: 'header-context-menu.ts' },
+  { name: 'jump-to-date', testMatch: 'jump-to-date.ts' },
+  { name: 'forward-direct', testMatch: 'forward-direct.ts' },
+  { name: 'forward-card', testMatch: 'forward-card.ts' },
   { name: 'mobile-members', testMatch: 'mobile-members.ts' },
+  { name: 'members-header', testMatch: 'members-header.ts' },
   { name: 'command-palette', testMatch: 'command-palette.ts' },
+  { name: 'close-conversation', testMatch: 'close-conversation.ts' },
+  { name: 'pinned-top-bar', testMatch: 'pinned-top-bar.ts' },
+  { name: 'long-pickers', testMatch: 'long-pickers.ts' },
+  { name: 'modal-glass', testMatch: 'modal-glass.ts' },
   { name: 'scroll-reading-width', testMatch: 'scroll-reading-width.ts' },
   { name: 'scroll-reading', testMatch: 'scroll-reading.ts' },
   { name: 'scroll-live-edge', testMatch: 'scroll-live-edge.ts' },
+  { name: 'scroll-room-reentry', testMatch: 'scroll-room-reentry.ts' },
   { name: 'scroll-message-surface', testMatch: 'scroll-message-surface.ts' },
+  { name: 'scroll-header-edge', testMatch: 'scroll-header-edge.ts' },
+  { name: 'scroll-slow-moments', testMatch: 'scroll-slow-moments.ts' },
   { name: 'scroll-media-boxes', testMatch: 'scroll-media-boxes.ts' },
   { name: 'scroll-touch-start', testMatch: 'scroll-touch-start.ts' },
   { name: 'message-hover', testMatch: 'message-hover.ts' },
+  { name: 'message-interaction-typing', testMatch: 'message-interaction-typing.ts' },
   { name: 'reply-quote', testMatch: 'reply-quote.ts' },
+  { name: 'reply-any-message', testMatch: 'reply-any-message.ts' },
   { name: 'message-code-wrap', testMatch: 'message-code-wrap.ts' },
-  { name: 'composer', testMatch: ['composer-geometry.ts', 'composer-transition.ts'] },
+  { name: 'code-fullscreen', testMatch: 'code-fullscreen.ts' },
+  { name: 'composer', testMatch: ['composer-geometry.ts', 'composer-transition.ts', 'composer-navigation-inset.ts', 'composer-upload-spinner.ts'] },
+  { name: 'emoji-picker-search', testMatch: 'emoji-picker-search.ts' },
   { name: 'composer-send', testMatch: 'composer-send.ts' },
-  { name: 'popover', testMatch: 'popover-geometry.ts' },
+  { name: 'holiday-commands', testMatch: 'holiday-commands.ts' },
+  { name: 'file-drop-conversation', testMatch: 'file-drop-conversation.ts' },
+  { name: 'toast-placement', testMatch: ['toast-placement.ts', 'find-notice-wrap.ts'] },
+  { name: 'popover', testMatch: ['popover-geometry.ts', 'message-more-placement.ts'] },
   { name: 'history-loading', testMatch: 'history-loading.ts' },
   { name: 'room-joining', testMatch: 'room-joining.ts' },
   { name: 'presence-burst', testMatch: 'presence-burst.ts' },
   { name: 'connection-step', testMatch: 'connection-step.ts' },
+  { name: 'connection-security', testMatch: 'connection-security.ts' },
   { name: 'hinge-layout', testMatch: 'hinge-layout.ts' },
+  { name: 'landscape-panes', testMatch: 'landscape-panes.ts' },
   { name: 'harness-activate-chat', testMatch: 'harness-activate-chat.ts' },
   { name: 'harness-navigate-room', testMatch: 'harness-navigate-room.ts' },
+  { name: 'harness-boot-readiness', testMatch: 'harness-boot-readiness.ts' },
+  { name: 'settings-reload', testMatch: 'settings-reload.ts' },
+  { name: 'minimum-level-advanced', testMatch: 'minimum-level-advanced.ts' },
 ] as const
 
 /**
@@ -100,6 +140,9 @@ const ENGINES = [
   { name: 'chromium', use: devices['Desktop Chrome'] },
   { name: 'webkit', use: { ...devices['Desktop Safari'], ...WEBKIT_TRACE } },
 ] as const
+
+const excludeChromiumScrollReading = process.env.FLUUX_E2E_EXCLUDE_CHROMIUM_SCROLL_READING === '1'
+const excludeWebkitScrollReading = process.env.FLUUX_E2E_EXCLUDE_WEBKIT_SCROLL_READING === '1'
 
 export default defineConfig({
   testDir: '.',
@@ -160,6 +203,11 @@ export default defineConfig({
   },
 
   projects: [
+    {
+      name: 'pwa-startup-chromium',
+      testMatch: 'pwa-startup.ts',
+      use: { ...devices['Desktop Chrome'] },
+    },
     // Chromium implements native middle-click autoscroll; WebKit does not. This enables the
     // actual browser input path rather than simulating its movement with scrollTop assignments.
     {
@@ -183,7 +231,25 @@ export default defineConfig({
       testMatch: 'anomaly-smoke.ts',
       use: { ...devices['Desktop Chrome'] },
     },
-  ],
+    // Chromium only: Emulation.setSafeAreaInsetsOverride is a CDP command, which
+    // Playwright exposes only in Chromium; WebKit cannot emulate UIKit insets.
+    {
+      name: 'ios-top-edge-chromium',
+      testMatch: 'ios-top-edge.ts',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    // WebKit only: it checks the harness's fast failure when macOS WebKit terminates a page
+    // after its GPU helper exits three times (e2e/harness/webkitTermination.ts). Elsewhere the
+    // test skips itself.
+    {
+      name: 'gpu-termination-webkit',
+      testMatch: 'webkit-gpu-termination.ts',
+      use: { ...devices['Desktop Safari'], ...WEBKIT_TRACE },
+    },
+  ].filter(project =>
+    (!excludeChromiumScrollReading || project.name !== 'scroll-reading-chromium') &&
+    (!excludeWebkitScrollReading || project.name !== 'scroll-reading-webkit')
+  ),
 
   webServer: {
     // Playwright spawns the server from the config's directory; the npm scripts live at the root.

@@ -74,6 +74,20 @@ The SDK performs many operations automatically without app intervention:
 
 Your app just renders what's in the stores—no orchestration needed.
 
+### Displaying device trust for stored encrypted messages
+
+OMEMO can authenticate a message before the user has decided whether to trust
+its sender's device. The SDK stores the recovered content and its
+`securityContext.authenticatedDevice`, not a copy of the ciphertext to retry.
+`E2EEManager.getMessageTrust(securityContext)` checks the original device and
+fingerprint against local trust records. It works offline after the plugin
+registers and does not fetch keys, re-decrypt the message, or rewrite the stored
+context. Refresh it when `onConversationSecurityChanged` reports the device's
+address or `null` (all conversations). If the plugin or a matching decision is
+unavailable, an authenticated device is shown as untrusted. Messages without
+an authenticated device keep their stored assessment. OpenPGP messages that
+still need a signature check continue to use deferred decryption.
+
 ## Architecture
 
 The SDK is designed with a layered architecture:
@@ -109,6 +123,36 @@ import { getBareJid, generateConsistentColorHex } from '@fluux/sdk'
 ```
 
 ### Headless Usage (Bots, CLI, Non-React)
+
+Activating a room starts reading its ignore list from the server. Edits through
+`ignoreStore` take effect locally right away, but sync does not publish or retract
+an unread list. After a successful read it applies the pending edits by identifier
+and keeps unrelated server entries. `client.ignore.fetchIgnoredUsersForRoom`
+rejects failed reads instead of returning an empty list. Handle that error before
+building a replacement. The direct `setIgnoredUsers` and `removeIgnoredUsers`
+methods read the room before replacing or retracting its whole item; use store
+edits to merge by identifier. Each bundle keeps its own stores, so with
+`@fluux/sdk/core` use the ones it exports:
+
+```typescript
+import { XMPPClient, roomStore, ignoreStore } from '@fluux/sdk/core'
+
+const client = new XMPPClient()
+await client.connect({ jid: 'bot@example.com', password: 'secret', server: 'example.com' })
+await client.rooms.joinRoom('room@conference.example.com', 'bot')
+
+// Activating the room starts loading its list; the list arrives later.
+roomStore.getState().setActiveRoom('room@conference.example.com')
+ignoreStore.subscribe(({ ignoredUsers }) => console.log(ignoredUsers))
+
+// On a command, edit the local list and let the SDK sync it.
+function ignoreSpammer() {
+  ignoreStore.getState().addIgnored('room@conference.example.com', {
+    identifier: 'spammer@example.com',
+    displayName: 'Spammer'
+  })
+}
+```
 
 ```typescript
 import { XMPPClient } from '@fluux/sdk/core'
@@ -162,6 +206,24 @@ starts because the server binds FAST tokens to it. Use
 `createInMemoryFastTokenStorage()` when an isolated, non-persistent store is
 preferable to the shared Node default. Treat persisted tokens as credentials:
 restrict access to them and never include them in logs.
+
+A token sign-in completes only when the server's success proves that it knows
+the token (the HT-SHA-256-NONE responder message). When that proof is missing,
+undecodable or wrong, the connection fails with an error named
+`FastServerProofError`: nothing in the success is applied, the session is not
+reported online or resumed, and the password is not sent on that stream. The
+SDK deletes the stored token, so the next connection signs in with the
+password. When the storage adapter cannot delete it, the error says so and its
+`tokenRemoved` is false; the next connection may then offer the same token
+again. A token the server declines (`not-authorized` or `credentials-expired`
+in the SASL namespace) is deleted and the password is tried on the same stream.
+Any other failure the server answers the token with ends the connection the
+same way, with an error named `FastTokenFailureError` whose `condition` is the
+server's SASL condition, or null when it gave none in the SASL namespace: the
+password is not sent and the token is deleted. The exception is
+`temporary-auth-failure`, which says the server could not check the token at
+that moment, not that it is wrong: the token is kept and `tokenRemoved` is
+false, so the next connection offers it again.
 
 For explicit logout, call `disconnect({ invalidateFastToken: true })`. The SDK
 removes the local token synchronously, requests server-side invalidation, and
@@ -378,9 +440,10 @@ const {
   sendCorrection,           // (roomJid, messageId, newBody, attachment?) => Promise<void>
   retractMessage,           // (roomJid, messageId) => Promise<void>
   sendChatState,            // (roomJid, state: 'composing' | 'paused') => Promise<void>
-  setBookmark,              // (roomJid, { name, nick, autojoin?, password? }) => Promise<void>
+  setBookmark,              // (roomJid, { name, nick, autojoin?, password?, notifyLevel? }) => Promise<void>
   removeBookmark,           // (roomJid: string) => Promise<void>
-  setRoomNotifyAll,         // (roomJid, notifyAll, persistent?) => Promise<void>
+  setRoomNotifyLevel,       // (roomJid, level: 'none' | 'mentions' | 'all', persistent?) => Promise<void>
+  setRoomNotifyAll,         // (roomJid, notifyAll, persistent?) => Promise<void>, wrapper over setRoomNotifyLevel
   inviteToRoom,             // (roomJid, inviteeJid, reason?) => Promise<void>
   inviteMultipleToRoom,     // (roomJid, inviteeJids[], reason?) => Promise<void>
   browsePublicRooms,        // (mucServiceJid?, rsm?) => Promise<{ rooms, pagination }>
@@ -392,6 +455,16 @@ const {
   fetchOlderHistory,        // (roomJid?) => Promise<void> - Scroll-up pagination
 } = useRoom()
 ```
+
+Room draft text remains a `Map<string, string>`. The direct
+`roomStore.getState().setDraft(jid, text, { ordinary: true })` setter can qualify
+text from a confirmed public editor; `roomStore.getState().ordinaryDrafts`
+contains those room IDs. Do not qualify unclassified restored text merely by
+opening or resaving it. Older untyped drafts remain stored but are withheld from
+Fluux's Drafts finder until an explicit public edit. Qualification uses an optional
+third array-entry element in the existing local storage record, so older
+Map-based readers still read the text; an older writer dropping that metadata
+safely removes qualification rather than text.
 
 For moderator-removal IDs and legacy-cache compatibility, see
 [Message Identifiers](../../docs/MESSAGE_IDENTIFIERS.md#2-stanzaid-is-authoritative-only-relative-to-an-archive).
@@ -532,6 +605,19 @@ The SDK uses an event-based store binding pattern:
 4. **React Hooks** (`src/hooks/`) - Expose store state and client methods to components
 
 The SDK can be used without React by accessing stores directly.
+
+Contact presence from SDK events aggregates immediately for `getContact(jid)`
+protocol reads, while `contacts` and React subscribers receive an immutable snapshot
+at most once per 16 ms burst. Resource updates and removals retain wire order.
+Avatar completion for a pending contact joins its batch. Membership, name and
+error mutations flush pending presence first; replacing the roster, resetting it
+or switching accounts cancels pending updates. Direct `updatePresence` and `removePresence`
+actions remain synchronous. `flushPresence()` publishes pending contacts immediately;
+binding cleanup and non-online connection transitions also flush them.
+
+`contactSidebarEntries()` caches name/group ordering across subscriber reads and
+status-only changes within a group. Membership, names and online/offline/error
+transitions invalidate that order; individual rows still receive updated contacts.
 
 For occupant update timing and flush controls, see
 [`createStoreBindings`](src/bindings/storeBindings.ts).

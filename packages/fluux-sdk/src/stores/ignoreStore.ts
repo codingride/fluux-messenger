@@ -2,12 +2,22 @@ import { createStore } from 'zustand/vanilla'
 import { persist } from 'zustand/middleware'
 import { getResource } from '../core/jid'
 import { buildScopedStorageKey } from '../utils/storageScope'
+import { isValidIgnoreEntry } from '../utils/ignoredUsers'
 
 const STORAGE_KEY_BASE = 'fluux-ignored-users'
 const EMPTY_IGNORED_ARRAY: IgnoredUser[] = []
 
 function getScopedStorageKey(): string {
   return buildScopedStorageKey(STORAGE_KEY_BASE)
+}
+
+/**
+ * Persisted payload for a scope with nothing stored. `persist` keeps the
+ * in-memory state when `getItem` returns null, so returning null after an
+ * account switch would leave the previous account's list in place.
+ */
+function emptyPersistedIgnoreState() {
+  return { state: { ignoredUsers: {} }, version: 0 }
 }
 
 /**
@@ -25,6 +35,20 @@ export interface IgnoredUser {
   displayName: string
   /** Real JID if known (for display purposes) */
   jid?: string
+}
+
+export interface IgnoreEdit {
+  /** No user means remove this identifier. */
+  user?: IgnoredUser
+}
+
+type IgnoreEditListener = (roomJid: string, identifier: string, edit: IgnoreEdit) => void
+const ignoreEditListeners = new Set<IgnoreEditListener>()
+
+/** @internal Listen for explicit edits, not changes caused by hydration or server reads. */
+export function subscribeIgnoreEdits(listener: IgnoreEditListener): () => void {
+  ignoreEditListeners.add(listener)
+  return () => { ignoreEditListeners.delete(listener) }
 }
 
 /**
@@ -55,17 +79,16 @@ export const ignoreStore = createStore<IgnoreState>()(
       ignoredUsers: {},
 
       addIgnored: (roomJid, user) => {
-        set((state) => {
-          const existing = state.ignoredUsers[roomJid] || []
-          // Don't add duplicates
-          if (existing.some(u => u.identifier === user.identifier)) return state
-          return {
-            ignoredUsers: {
-              ...state.ignoredUsers,
-              [roomJid]: [...existing, user],
-            },
-          }
-        })
+        if (!isValidIgnoreEntry(user)) return
+        const { ignoredUsers } = get()
+        const existing = ignoredUsers[roomJid] ?? EMPTY_IGNORED_ARRAY
+        const cached = existing.find(entry => entry.identifier === user.identifier)
+        const retained = cached && isValidIgnoreEntry(cached) ? cached : undefined
+        // Record intent before synchronous subscribers can make a newer edit.
+        ignoreEditListeners.forEach(listener => listener(roomJid, user.identifier, { user: retained ?? user }))
+        if (retained) return
+        const users = cached ? existing.map(entry => entry === cached ? user : entry) : [...existing, user]
+        set({ ignoredUsers: { ...ignoredUsers, [roomJid]: users } })
       },
 
       setIgnoredForRoom: (roomJid, users) => {
@@ -81,19 +104,16 @@ export const ignoreStore = createStore<IgnoreState>()(
       },
 
       removeIgnored: (roomJid, identifier) => {
-        set((state) => {
-          const existing = state.ignoredUsers[roomJid]
-          if (!existing) return state
-          const filtered = existing.filter(u => u.identifier !== identifier)
-          if (filtered.length === existing.length) return state
-          const newIgnored = { ...state.ignoredUsers }
-          if (filtered.length === 0) {
-            delete newIgnored[roomJid]
-          } else {
-            newIgnored[roomJid] = filtered
-          }
-          return { ignoredUsers: newIgnored }
-        })
+        ignoreEditListeners.forEach(listener => listener(roomJid, identifier, {}))
+        const { ignoredUsers } = get()
+        const existing = ignoredUsers[roomJid]
+        if (!existing) return
+        const filtered = existing.filter(u => u.identifier !== identifier)
+        if (filtered.length === existing.length) return
+        const newIgnored = { ...ignoredUsers }
+        if (filtered.length === 0) delete newIgnored[roomJid]
+        else newIgnored[roomJid] = filtered
+        set({ ignoredUsers: newIgnored })
       },
 
       isIgnored: (roomJid, identifier) => {
@@ -134,11 +154,11 @@ export const ignoreStore = createStore<IgnoreState>()(
                 str = legacy
               }
             }
-            if (!str) return null
+            if (!str) return emptyPersistedIgnoreState()
             return JSON.parse(str)
           } catch {
             localStorage.removeItem(scopedKey)
-            return null
+            return emptyPersistedIgnoreState()
           }
         },
         setItem: (_, value) => {

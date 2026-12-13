@@ -1,14 +1,14 @@
 /** Touch actions and quick reactions anchored to the selected message. */
 import { useState, useRef, Suspense, lazy } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Reply, Pencil, Trash2, Copy, SmilePlus, Link2 } from 'lucide-react'
+import { SmilePlus, Link2 } from 'lucide-react'
 import { TouchMenu } from '../ui/TouchMenu'
 import { SelectedMessagePreview } from './SelectedMessagePreview'
 import { MenuButton } from '../sidebar-components/SidebarListMenu'
 import { TOOLBAR_REACTIONS } from './MessageToolbar'
 import { extractLinks } from '../../utils/messageStyles'
 import { copyToClipboard } from '@/utils/clipboard'
-import { SaveActionIcon, saveActionLabelKey } from '@/utils/saveAction'
+import { MessageActionRows } from './MessageActionRows'
 
 // Lazy-load the emoji picker — only fetched when the user opens "more reactions".
 const EmojiPicker = lazy(() => import('../EmojiPicker').then((m) => ({ default: m.EmojiPicker })))
@@ -30,6 +30,10 @@ export interface MessageActionSheetProps {
   onDelete: () => void | Promise<void>
   /** Copies the message's room location, not a URL in its body. */
   onCopyMessageLink?: () => void | Promise<void>
+  /** Save to, or remove from, the saved messages. Undefined when the message cannot be saved. */
+  onToggleSaved?: () => void
+  isSaved?: boolean
+  onForward?: () => void
   /** Saves or shares the message's attachment; undefined hides the action. */
   onSaveAttachment?: () => void | Promise<void>
   canReply: boolean
@@ -49,6 +53,9 @@ export function MessageActionSheet({
   onEdit,
   onDelete,
   onCopyMessageLink,
+  onToggleSaved,
+  isSaved = false,
+  onForward,
   onSaveAttachment,
   canReply,
   canEdit,
@@ -106,7 +113,7 @@ export function MessageActionSheet({
           key={emoji}
           onClick={() => react(emoji)}
           className={`flex h-12 flex-1 items-center justify-center rounded-lg text-2xl transition-colors hover:bg-fluux-hover ${
-            myReactions.includes(emoji) ? 'bg-fluux-brand/20' : ''
+            myReactions.includes(emoji) ? 'fluux-accent-tint' : ''
           }`}
           aria-label={t('chat.reactWith', { emoji })}
         >
@@ -159,74 +166,26 @@ export function MessageActionSheet({
         </div>
       ) : (
         <>
-          {/* Action rows — py-3 gives a comfortable >=44px touch target */}
           <div className="pb-1">
-            {onShowReactors && (
-              <MenuButton
-                onClick={() => runAction(onShowReactors)}
-                icon={<SmilePlus className="size-5" />}
-                label={t('chat.reactions')}
-                className="py-3"
-              />
-            )}
-            {canReply && (
-              <MenuButton
-                onClick={() => runAction(onReply)}
-                icon={<Reply className="rtl-mirror size-5" />}
-                label={t('chat.reply')}
-                className="py-3"
-              />
-            )}
-            {canCopy && (
-              <MenuButton
-                onClick={copyBody}
-                icon={<Copy className="size-5" />}
-                label={t('chat.copyMessage')}
-                className="py-3"
-              />
-            )}
-            {onCopyMessageLink && (
-              <MenuButton
-                onClick={() => runAction(onCopyMessageLink)}
-                icon={<Link2 className="size-5" />}
-                label={t('chat.copyMessageLink')}
-                className="py-3"
-              />
-            )}
-            {links.length > 0 && (
-              <MenuButton
-                buttonRef={linkButtonRef}
-                onClick={onCopyLinkClick}
-                icon={<Link2 className="size-5" />}
-                label={t('chat.copyLink')}
-                className="py-3"
-              />
-            )}
-            {onSaveAttachment && (
-              <MenuButton
-                onClick={() => runAction(onSaveAttachment)}
-                icon={<SaveActionIcon className="size-5" />}
-                label={t(saveActionLabelKey())}
-                className="py-3"
-              />
-            )}
-            {canEdit && (
-              <MenuButton
-                onClick={() => runAction(onEdit)}
-                icon={<Pencil className="size-5" />}
-                label={t('chat.editMessage')}
-                className="py-3"
-              />
-            )}
-            {canDelete && (
-              <MenuButton
-                onClick={() => runAction(onDelete)}
-                icon={<Trash2 className="size-5" />}
-                label={t('chat.deleteMessage')}
-                variant="danger"
-                className="py-3"
-              />
-            )}
+            <MessageActionRows
+              touch
+              run={runAction}
+              onShowReactors={onShowReactors}
+              onReply={onReply}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              onCopyText={canCopy ? copyBody : undefined}
+              onForward={onForward}
+              onToggleSaved={onToggleSaved}
+              isSaved={isSaved}
+              onCopyMessageLink={onCopyMessageLink}
+              onCopyLink={links.length > 0 ? onCopyLinkClick : undefined}
+              copyLinkRef={linkButtonRef}
+              onSaveAttachment={onSaveAttachment}
+              canReply={canReply}
+              canEdit={canEdit}
+              canDelete={canDelete}
+            />
           </div>
         </>
       )}

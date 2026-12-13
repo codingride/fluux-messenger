@@ -9,6 +9,7 @@ import { isNoLocalStore } from '../core/types/message-internal'
 import { isSpamModerated } from '../utils/moderation'
 import { getBareJid } from '../core/jid'
 import { checkForMention } from '../core/mentionDetection'
+import { notifyLevelForArrival, resolveNotifyLevel } from '../core/notifyLevel'
 import { findNotificationMessage, isNotificationMessageReady, isNotificationMessageUnread, resolveNotificationMessage } from '../utils/notificationMessage'
 import { subscribeMessageCacheUpdates } from '../utils/messageCacheUpdates'
 import { getStorageScopeJid } from '../utils/storageScope'
@@ -96,7 +97,7 @@ interface PrevRoomState {
  *   and history fetches do not replay notifications. Arrivals already present at
  *   mount or observed without a handler are not replayed when a handler attaches.
  * - Skip delayed room messages and messages older than 5 minutes; notify for
- *   mentions or when notifyAll/notifyAllPersistent is enabled.
+ *   mentions, or for every message when the room's level is `all` (never when `none`).
  * - Skip room rows hidden by ignore rules (including replies to ignored users),
  *   spam moderation or absent previewable content. System notices remain
  *   eligible only if resident or eligible for local persistence; visible
@@ -153,7 +154,7 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
   }, [handlers])
 
   // Track previous state for change detection
-  const prevConversationsRef = useRef<Conversation[]>([])
+  const prevConversationsRef = useRef<Map<string, Conversation>>(new Map())
   const prevRoomsRef = useRef<Map<string, PrevRoomState>>(new Map())
 
   const prevRoomArrivalsRef = useRef<Map<string, RoomMessage>>(new Map())
@@ -199,18 +200,20 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
       const result = shouldNotifyRoom(recovered, {
         isActive: room.jid === state.activeRoomJid,
         windowVisible: connectionStore.getState().windowVisible,
-      }, room.notifyAll ?? room.notifyAllPersistent ?? false)
+      }, resolveNotifyLevel(room))
       if (result.shouldNotify) handlersRef.current.onRoomMessage?.(room, recovered, result.isMention)
     }
 
     const unsubscribeChat = chatStore.subscribe(state => {
       const conversations = Array.from(state.conversations.values())
+      // Keyed by id so each conversation finds its previous state in O(1)
+      // instead of scanning the whole previous list.
       const previous = prevConversationsRef.current
-      prevConversationsRef.current = conversations
+      prevConversationsRef.current = new Map(conversations.map(conv => [conv.id, conv]))
       const arrivals = state.lastArrivedMessage ?? new Map<string, Message>()
       const { onConversationMessage, onConversationRead } = handlersRef.current
       for (const conv of conversations) {
-        const prev = previous.find(candidate => candidate.id === conv.id)
+        const prev = previous.get(conv.id)
         if (conv.unreadCount === 0) pendingChats.delete(conv.id)
         if (prev && prev.unreadCount > 0 && conv.unreadCount === 0) onConversationRead?.(conv.id)
         if (onConversationMessage) {
@@ -264,7 +267,7 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
         const result = shouldNotifyRoom(message, {
           isActive: room.jid === state.activeRoomJid,
           windowVisible: connectionStore.getState().windowVisible,
-        }, ready ? room.notifyAll ?? room.notifyAllPersistent ?? false : true)
+        }, notifyLevelForArrival(room, ready))
         if (!result.shouldNotify) continue
         if (ready) onRoomMessage(room, message, result.isMention)
         else pendingRooms.set(room.jid, [...(pendingRooms.get(room.jid) ?? []), message])
@@ -305,7 +308,7 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
       pendingRooms.clear()
       prevArrivedMessageIdsRef.current.clear()
       prevRoomArrivalsRef.current = roomStore.getState().lastArrivedMessage
-      prevConversationsRef.current = []
+      prevConversationsRef.current = new Map()
       prevRoomsRef.current.clear()
     })
     return () => {

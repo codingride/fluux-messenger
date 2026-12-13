@@ -15,11 +15,16 @@
 
 
 
-<a href="assets/readme/fluux-demo.mp4"><img src="screenshots/01-chat-dark.png" alt="Fluux Messenger demo: direct messaging, group rooms, encryption and themes" width="760"></a>
+<a href="assets/readme/fluux-demo.mp4">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/showcase/02-chat-light.png">
+    <img src="screenshots/showcase/01-chat-dark.png" alt="Fluux Messenger: a conversation with a shared image, reactions and a reply" width="760">
+  </picture>
+</a>
 
 [Watch the Fluux Messenger demo](assets/readme/fluux-demo.mp4)
 
-*A quick tour: messaging, group rooms, end-to-end encryption, and theming.*
+*A quick tour: messaging, search, saved messages, end-to-end encryption, and theming.*
 
 </div>
 
@@ -40,14 +45,29 @@
 
 <div align="center">
 
-<a href="screenshots/23-chat-light-dark.png"><img src="screenshots/23-chat-light-dark.png" width="600" alt="Light and Dark themes"/></a>
+<a href="screenshots/showcase/04-room-dark.png">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/showcase/04-room-light.png">
+    <img src="screenshots/showcase/04-room-dark.png" width="760" alt="Group room with a poll, mentions, replies, a private whisper and the member list"/>
+  </picture>
+</a>
 
-*Light and dark modes side by side*
+*Group rooms with polls, mentions, replies, private whispers, and roles*
 
-| Group Chat | Themes & Customization |
-|------------|----------------------|
-| <a href="screenshots/02-group-chat-dark.png"><img src="screenshots/02-group-chat-dark.png" width="380" alt="Group Chat"/></a> | <a href="screenshots/08-settings-dark.png"><img src="screenshots/08-settings-dark.png" width="380" alt="Themes"/></a> |
-| *Multi-user chat with roles, reactions, and polls* | *14 built-in themes, custom accents, and font settings* |
+| End-to-End Encryption | Command Palette |
+|-----------------------|-----------------|
+| <a href="screenshots/showcase/03-encrypted-dark.png"><img src="screenshots/showcase/03-encrypted-dark.png" width="380" alt="End-to-end encrypted conversation with a verified contact"/></a> | <a href="screenshots/showcase/05-command-palette-dark.png"><img src="screenshots/showcase/05-command-palette-dark.png" width="380" alt="Command palette for jumping to any conversation"/></a> |
+| *Verified contacts and encrypted messages at a glance* | *Jump anywhere with ⌘K / Ctrl+K* |
+
+| Light Theme | Themes & Customization |
+|-------------|------------------------|
+| <a href="screenshots/showcase/02-chat-light.png"><img src="screenshots/showcase/02-chat-light.png" width="380" alt="Light theme"/></a> | <a href="screenshots/08-settings-dark.png"><img src="screenshots/08-settings-dark.png" width="380" alt="Themes"/></a> |
+| *Light and dark modes follow your system* | *14 built-in themes, custom accents, and font settings* |
+
+| Saved Messages | Search |
+|----------------|--------|
+| <a href="screenshots/showcase/06-saved-dark.png"><img src="screenshots/showcase/06-saved-dark.png" width="380" alt="Saved messages: the list of five entries beside the selected message, highlighted in its conversation with the nearby replies"/></a> | <a href="screenshots/showcase/07-search-dark.png"><img src="screenshots/showcase/07-search-dark.png" width="380" alt="Message search for poster narrowed to messages with an image, with the match highlighted in a preview of the conversation"/></a> |
+| *Keep a private copy of any message, one click from the original* | *Search chats and rooms, and filter by sender, date or content* |
 
 [See all screenshots in the visual overview](screenshots/OVERVIEW.md)
 
@@ -73,7 +93,8 @@
 
 ### Group Chat & Collaboration
 - **Multi-user Chat** - Complete MUC support with roles, affiliations, custom hats (role badges), @mentions, and bookmarks. When the server provides affiliation lists, the participants panel separates affiliated accounts who are absent from the room under **Offline members**, with each account's affiliation shown. This section starts collapsed when it contains more than 10 offline members; select its heading to expand or collapse it.
-- **Room Unread Badges** - Joined rooms show their total unread count over the avatar, like direct chats. The badge is grey for ordinary unread activity and uses the attention colour for mentions or notify-all rooms; muted rooms keep a grey unread badge. The separate `@N` marker shows mentions. Room tooltips show room status, or occupants and your nickname, without repeating unread counts.
+- **Room Read Positions** - See who has read through each message in verified private rooms with fewer than 20 occupants. Sharing starts off: choose each room in its details, with no additional Privacy switch. The room and its archive can retain this metadata. [Privacy, limits and behavior](docs/ROOM_READ_MARKERS.md).
+- **Room Unread Badges** - Joined rooms show their total unread count over the avatar, like direct chats. The badge is grey for ordinary unread activity and uses the attention colour for mentions or notify-all rooms; muted rooms keep a grey unread badge. The separate `@N` marker shows mentions. Where sidebar tooltips are available, they show room status, or occupants and your nickname, without repeating unread counts. The iOS and Android apps do not show sidebar tooltips.
 - **Nickname Mentions** - Room mentions such as `@James` and `james:` match the person's name color even when typed in another letter case; mentions of you use your own-name color. Matching uses identities learned from occupants and loaded messages while viewing that room, remembered for the current app session after people leave or you switch rooms. An author not yet seen in that view may use a JID or nickname color until their messages load. If someone else takes a nickname, mentions follow its current holder.
 - **Permission to Speak** - In moderated rooms, visitors choose **Request voice** in place of the public message composer. Room moderators review **Voice requests** and choose **Grant voice** or **Dismiss**. Visitors can request voice again after an unanswered request or an error; the button is disabled while offline or sending. Public messaging becomes available only when the server grants permission. Dismissing a request only removes it locally; whisper permissions remain governed by the room's existing private-message policy.
 - **Private Messages in Rooms** - Mediated private messages (whispers, XEP-0045 §7.5) to a single occupant, shown as a distinct private thread you can reply to privately. Choose **Whisper** from a member's right-click or long-press menu. On mobile, this closes the member list and focuses the whisper composer. Long-pressing member, contact, conversation, and room rows opens their menus without selecting the row text. Whispers support attachments, with confirmation before upload about server retention and recipient copies. Fluux shows the server's applied retention when available, or a warning when it is unknown. See the [upload retention specification](docs/XEP_HTTP_UPLOAD_RETENTION.md) for policy and compatibility details.
@@ -118,7 +139,7 @@ handling, optional push notifications and third-party services.
 - **Offline Support** - IndexedDB storage with automatic sync and stream management session resumption on reconnect
 
 ### Power User Tools
-- **Command Palette** - Cmd/Ctrl+K opens a launcher for conversations, contacts, rooms, and actions. Search by contact name or username, including the currently open conversation; it stays hidden from empty-query suggestions.
+- **Command Palette** - Cmd/Ctrl+K opens a launcher for conversations, contacts, rooms, and actions. Search by contact name or username, including the currently open conversation; it stays hidden from ordinary empty-query suggestions. When local text drafts exist, choose **Drafts** to find unarchived chats and joined rooms by name and reopen their existing composers, including the open conversation. Choosing the current conversation's draft while editing a message or whispering asks before discarding that buffer; Cancel keeps its text, attached file and mode. Draft text stays on this device and is not shown in the finder. Older room text is kept, but stays out of Drafts until you edit it in the room's public message box.
 - **Keyboard Shortcuts** - Shortcuts for navigation and message actions, with a categorized help overlay and AZERTY support
 - **Built-in XMPP Console** - Live stanza inspector with exportable connection-health diagnostics for scheduler suspension, sleep, reconnection, and deferred unread-badge updates
 - **Server Administration** - Manage users, rooms, and server commands right from the client (for admins)
@@ -136,8 +157,8 @@ conversation list; it does not switch accounts, create chats, join rooms or
 send messages.
 
 Tapping a Siri suggestion such as “Send a message to …” on the Home Screen or
-in search opens that conversation, with the same checks. A room suggestion
-tapped while Fluux is closed opens the conversation list.
+in search opens that chat or room, with the same checks, whether Fluux was
+running or closed.
 
 The unread action returns the latest app icon badge snapshot without opening
 Fluux or querying the server. This counts unread conversations/eligible rooms
@@ -289,7 +310,7 @@ We know it's important and we want to bring it. We can't commit to a timeline ye
 
 #### Does Fluux Messenger support read receipts?
 
-Not yet. Read receipts are on our list and we plan to start with 1-to-1 chats. For group rooms we're still weighing the question: how useful they actually are at scale, how best to implement them and the privacy implications of broadcasting read state to every participant.
+Fluux supports opt-in cumulative read positions in small, verified private rooms. Choose each room in its details; its switch starts off and is the only consent needed. The room and its occupants can see this reading metadata, and its archive may retain it. Direct-chat read markers and delivery receipts remain separate planned work. See [room read positions](docs/ROOM_READ_MARKERS.md).
 
 #### Does Fluux Messenger support Spaces (bundles of rooms)?
 
@@ -310,6 +331,14 @@ Yes. [ROADMAP_2026.md](docs/ROADMAP_2026.md) describes the overall direction and
 Open **Settings → Notifications** and turn off **Play notification sounds**. The setting is saved on this device and controls both Fluux's own sounds and the sound requested with system notifications; banners can still appear when notification permission is granted. For iOS background alert tones and silence, see [native alert tones](docs/IOS_DEVELOPMENT.md#native-alert-tones-and-snapshot-privacy). See the [Android notification limitations](docs/ANDROID_DEVELOPMENT.md#proxy-generated-configuration-and-limitations) for older Android versions.
 
 Background Web Push uses a saved copy of this preference after the tab closes. Updating that copy is best-effort: simultaneous writes from multiple tabs or storage failures can leave it out of date. If the saved copy is missing or cannot be read, background notifications request silence. The browser and operating system ultimately control notification delivery and sound.
+
+#### Why is my Mac not showing an app icon badge?
+
+Open **Settings → Notifications**. Fluux reads macOS notification authorization and the separate badge, alert and alert-style settings. A highlighted warning identifies blocked notifications, disabled badges or disabled alerts. Use **Open system notification settings** to review them, then return to Fluux to refresh the status. If permission has never been requested, use **Enable** first. Unknown or unsupported states are shown separately; Fluux does not change permissions automatically from this panel.
+
+Use **Export badge diagnostics** in the same section to save the separate badge-decision log; advanced mode and the XMPP console are not required.
+
+The permission panel shows current system settings, not the history of an earlier missing badge. A successful badge update does not prove that macOS displayed it. macOS notification authorization and presentation settings are separate from Fluux's own sound and in-app banner preferences. On macOS, Fluux plays its own chime, controlled by **Play notification sounds**; its native notifications carry no sound.
 
 #### My antivirus flags the Windows installer as malicious, is the app safe?
 

@@ -28,14 +28,42 @@ import {
   consumePendingRetractionIdentity,
   noteRetractedIdentity,
   notePendingRetractionIdentity,
+  persistRetractionLedger,
   roomRetractionAliases,
   type RetractionScope,
 } from '../../utils/retractedIdentities'
+import { redactSavedCopy } from '../savedStore'
+import { connectionStore } from '../connectionStore'
+import { buildSavedMessage } from '../../utils/savedMessageBuilder'
 import { getStorageScopeJid } from '../../utils/storageScope'
-import { canonicalReference, chatMessageAuthor, correctionReferences, roomMessageAuthor } from '../../utils/messageIdentity'
+import { canonicalReference, chatArchiveConflict, chatArchivePair, chatMessageAuthor, correctionReferences, referenceProbes, resolveMessageReference, roomMessageAuthor } from '../../utils/messageIdentity'
 import { type PendingRetraction } from './pendingRetractions'
 
-export type PendingRetractionOutcome = 'pending' | 'consumed' | 'resolved'
+export type PendingRetractionOutcome = 'pending' | 'consumed' | 'resolved' | 'unconfirmed'
+
+function removeRetractedSearchCopy(...args: Parameters<typeof searchIndex.removeMessage>): void {
+  // Search suppresses verified retractions even before physical index cleanup finishes.
+  void searchIndex.removeMessage(...args).catch(error => console.warn('Failed to remove retracted message from search:', error))
+}
+
+/** Redact the Saved item for the already selected chat target, not the raw retraction ID. */
+export function redactSavedChatTarget(target: Message, storageScope: string | null): void {
+  if (getStorageScopeJid() !== storageScope) return
+  redactSavedCopy(buildSavedMessage({ ...target, isRetracted: true }, storageScope ?? connectionStore.getState().jid ?? ''))
+}
+
+/** A pending record can be retired only after its author-verified replacement survives reload. */
+export async function persistPendingRetractionTombstones(
+  scope: RetractionScope & { accountScope: string | null },
+  resolved: ReadonlyArray<{ message: Message | RoomMessage; retractedAt: Date }>,
+): Promise<boolean> {
+  if (resolved.length === 0) return true
+  for (const { message, retractedAt } of resolved) {
+    const aliases = 'roomJid' in message ? roomRetractionAliases(message) : chatRetractionAliases(message)
+    noteRetractedIdentity(scope, aliases, message, retractedAt.getTime(), moderationMetadata(message))
+  }
+  return persistRetractionLedger(scope.accountScope)
+}
 
 /**
  * Apply a retraction to the durable copies of a KNOWN chat message.
@@ -50,27 +78,27 @@ export async function retractChatMessageInStorage(
   message: Message,
   updates: Partial<Message> = {},
   storageScope: string | null = getStorageScopeJid(),
-  targetReference: string = canonicalReference(message)
-): Promise<void> {
+  targetReference: string | null = canonicalReference(message),
+  requireRecoverable = false,
+): Promise<boolean> {
   // `updates` carries whatever else the same event set — XEP-0425 moderation
   // arrives as a retraction plus its moderator fields, and dropping them here
   // would leave the cached row saying only "deleted".
   const retractedAt = message.retractedAt ?? updates.retractedAt ?? new Date()
   const scope: RetractionScope = { kind: 'chat', entityId: conversationId, accountScope: storageScope }
   noteRetractedIdentity(scope, chatRetractionAliases(message), message, retractedAt.getTime())
-  const resolution = await messageCache.findChatRetractionTargets(
-    conversationId,
-    targetReference,
-    storageScope
+  const resolution = targetReference === null ? undefined : await messageCache.findRetractionTargets(
+    'chat', conversationId, targetReference, storageScope,
   )
   const actor = { actorJid: message.from }
+  const archive = chatArchivePair(message)
   const seeds = [message, ...(resolution?.candidates ?? [])].filter((candidate) =>
-    chatMessageAuthor(candidate, actor)
+    chatMessageAuthor(candidate, actor) && (!archive || !chatArchivePair(candidate) || !chatArchiveConflict(message, candidate))
   )
   const targets = new Map<string, messageCache.ChatMessageCopy>()
   for (const seed of seeds) {
-    const copies = await messageCache.findChatMessageCopies(
-      conversationId,
+    const copies = await messageCache.findMessageCopies(
+      'chat', conversationId,
       seed,
       storageScope
     )
@@ -92,6 +120,7 @@ export async function retractChatMessageInStorage(
       message,
     })
   }
+  let cacheConfirmed = true
   for (const { cacheKey, message: target, ids, identityKeys } of targets.values()) {
     const targetRetractedAt = target.retractedAt ?? retractedAt
     noteRetractedIdentity(
@@ -103,16 +132,16 @@ export async function retractChatMessageInStorage(
     if (!cacheKey) {
       await messageCache.scrubChatArchiveSignals(conversationId, correctionReferences(target, ids).references, storageScope)
     }
-    await messageCache.updateMessage(
-      target.conversationId,
-      target.id,
-      { ...updates, isRetracted: true, retractedAt: targetRetractedAt },
-      target.from,
-      storageScope,
-      cacheKey || target
-    )
-    await searchIndex.removeMessage(target, storageScope, { ids, identityKeys })
+    const args = ['chat', target.conversationId, target.id,
+      { ...updates, isRetracted: true, retractedAt: targetRetractedAt, retractionMaskOnly: undefined }, target.from, storageScope, cacheKey || target,
+    ] as const
+    if (requireRecoverable) {
+      if (await messageCache.updateMessageWithResult(...args) === 'failed') cacheConfirmed = false
+    } else await messageCache.updateMessage(...args)
+    redactSavedChatTarget(target, storageScope)
+    removeRetractedSearchCopy(target, storageScope, { ids, identityKeys })
   }
+  return !requireRecoverable || (cacheConfirmed && await persistRetractionLedger(storageScope))
 }
 
 /** Room twin of {@link retractChatMessageInStorage}. */
@@ -120,15 +149,16 @@ export async function retractRoomMessageInStorage(
   roomJid: string,
   message: RoomMessage,
   updates: Partial<RoomMessage> = {},
-  storageScope: string | null = getStorageScopeJid()
-): Promise<void> {
+  storageScope: string | null = getStorageScopeJid(),
+  requireRecoverable = false,
+): Promise<boolean> {
   // See the chat twin: `updates` may carry XEP-0425 moderator fields.
   const retractedAt = message.retractedAt ?? updates.retractedAt ?? new Date()
   const scope: RetractionScope = { kind: 'room', entityId: roomJid, accountScope: storageScope }
   noteRetractedIdentity(scope, roomRetractionAliases(message), message, retractedAt.getTime(), moderationMetadata({ ...message, ...updates }))
   const actor = { actorJid: message.from, actorOccupantId: message.occupantId }
-  const copies = (await messageCache.findRoomMessageCopies(
-    roomJid,
+  const copies = (await messageCache.findMessageCopies(
+    'room', roomJid,
     message,
     storageScope
   )).filter((copy) => roomMessageAuthor(copy.message, actor))
@@ -140,6 +170,7 @@ export async function retractRoomMessageInStorage(
         ids: [message.id],
         message,
       }]
+  let cacheConfirmed = true
   for (const target of targets) {
     const targetRetractedAt = target.message.retractedAt ?? retractedAt
     noteRetractedIdentity(
@@ -149,21 +180,33 @@ export async function retractRoomMessageInStorage(
       targetRetractedAt.getTime(),
       moderationMetadata({ ...target.message, ...updates })
     )
-    await messageCache.updateRoomMessage(
-      roomJid,
-      target.message.id,
+    const args = ['room', roomJid, target.message.id,
       { ...updates, isRetracted: true, retractedAt: targetRetractedAt },
-      target.message.from,
-      storageScope,
-      target.message,
-      target.cacheKey || undefined
-    )
-    await searchIndex.removeMessage(
-      target.message,
-      storageScope,
-      { identityKeys: target.identityKeys, ids: target.ids }
-    )
+      target.message.from, storageScope, target.message, target.cacheKey || undefined,
+    ] as const
+    if (requireRecoverable) {
+      if (await messageCache.updateMessageWithResult(...args) === 'failed') cacheConfirmed = false
+    } else await messageCache.updateMessage(...args)
+    redactSavedCopy(buildSavedMessage({ ...target.message, isRetracted: true }, connectionStore.getState().jid ?? ''))
+    removeRetractedSearchCopy(target.message, storageScope, { identityKeys: target.identityKeys, ids: target.ids })
   }
+  return !requireRecoverable || (cacheConfirmed && await persistRetractionLedger(storageScope))
+}
+
+/** Resolve both copies at the highest tier before considering the author. A failed read is not a miss. */
+export async function resolveRetainedChatRetraction(
+  conversationId: string, record: PendingRetraction, scope: string | null, retained: readonly Message[],
+): Promise<{ target?: Message; authoritative: boolean; retainedOnly: boolean } | null> {
+  const cached = await messageCache.readChatRetractionTargets(conversationId, record.targetId, scope)
+  if (cached === null) return null
+  const held = resolveMessageReference(retained, record.targetId, 'archive-first')
+  for (const { tier, authoritative } of referenceProbes(record.targetId, 'archive-first')) {
+    if (cached?.tier !== tier && held?.tier !== tier) continue
+    const cachedTarget = cached?.tier === tier && cached.candidates.find(row => chatMessageAuthor(row, record))
+    const heldTarget = held?.tier === tier && held.candidates.find(({ message }) => chatMessageAuthor(message, record))?.message
+    return { target: cachedTarget || heldTarget || undefined, authoritative, retainedOnly: !cachedTarget && !!heldTarget }
+  }
+  return { authoritative: false, retainedOnly: false }
 }
 
 /**
@@ -176,40 +219,49 @@ export async function retractRoomMessageInStorage(
 export async function retractUnresidentChatTarget(
   conversationId: string,
   record: PendingRetraction,
-  storageScope: string | null = getStorageScopeJid()
-): Promise<PendingRetractionOutcome> {
+  storageScope: string | null = getStorageScopeJid(),
+  held?: {
+    sources: Message[]
+    onConfirmed: (message: Message) => void
+    isCurrent?: () => boolean
+    deferHeldWrite?: (target: Message) => boolean
+  },
+): Promise<PendingRetractionOutcome | 'lookup-unavailable'> {
   const scope: RetractionScope = { kind: 'chat', entityId: conversationId, accountScope: storageScope }
-  notePendingRetractionIdentity(scope, record.targetId, record)
-
-  const resolution = await messageCache.findChatRetractionTargets(
-    conversationId,
-    record.targetId,
-    storageScope
-  )
-  const targets = resolution?.candidates.filter((message) =>
-    chatMessageAuthor(message, record)
-  ) ?? []
-  if (targets.length === 0 && resolution?.authoritative) {
+  const resolution = messageCache.isMessageCacheAvailable()
+    ? await resolveRetainedChatRetraction(conversationId, record, storageScope, held?.sources ?? [])
+    : { target: undefined, authoritative: false, retainedOnly: false }
+  if (!resolution || held?.isCurrent?.() === false) return 'lookup-unavailable'
+  const { target, authoritative, retainedOnly } = resolution
+  if (!target && authoritative) {
     clearPendingRetractionIdentity(scope, record.targetId)
     return 'consumed'
   }
-  if (targets.length === 0) {
+  if (!target) {
+    // This alias asks a future cache write to check again; a miss is not authorization.
+    notePendingRetractionIdentity(scope, record.targetId, record)
     await messageCache.scrubChatArchiveSignals(conversationId, [record.targetId], storageScope)
     return 'pending'
   }
 
-  await retractChatMessageInStorage(
+  // A read-only page can carry the tombstone into its own later cache write.
+  if (retainedOnly && held?.deferHeldWrite?.(target)) return 'pending'
+  const recoverable = await retractChatMessageInStorage(
     conversationId,
-    targets[0],
+    target,
     { retractedAt: new Date(record.retractedAt) },
     storageScope,
-    record.targetId
+    retainedOnly ? null : record.targetId,
+    true,
   )
+  // When the cache had no selected target, the saved pending record is enough to replay deletion.
+  if (!recoverable) return retainedOnly ? 'pending' : 'unconfirmed'
+  held?.onConfirmed(target)
   consumePendingRetractionIdentity(
     scope,
     record.targetId,
     record,
-    resolution?.authoritative ?? false
+    authoritative
   )
   return 'resolved'
 }
@@ -227,13 +279,13 @@ export async function retractUnresidentChatTarget(
 export async function retractUnresidentRoomTarget(
   roomJid: string,
   record: PendingRetraction,
-  storageScope: string | null = getStorageScopeJid()
-): Promise<'pending' | 'consumed' | { message: RoomMessage }> {
+  storageScope: string | null = getStorageScopeJid(),
+): Promise<'pending' | 'consumed' | 'unconfirmed' | { message: RoomMessage }> {
   const scope: RetractionScope = { kind: 'room', entityId: roomJid, accountScope: storageScope }
   notePendingRetractionIdentity(scope, record.targetId, record)
 
-  const resolution = await messageCache.findRoomRetractionTargets(
-    roomJid,
+  const resolution = await messageCache.findRetractionTargets(
+    'room', roomJid,
     record.targetId,
     storageScope
   )
@@ -246,12 +298,14 @@ export async function retractUnresidentRoomTarget(
   }
   if (!target) return 'pending'
 
-  await retractRoomMessageInStorage(
+  const recoverable = await retractRoomMessageInStorage(
     roomJid,
     target,
     { retractedAt: new Date(record.retractedAt), ...record.moderation },
-    storageScope
+    storageScope,
+    true,
   )
+  if (!recoverable) return 'unconfirmed'
   consumePendingRetractionIdentity(
     scope,
     record.targetId,

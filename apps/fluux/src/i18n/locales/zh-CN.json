@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "显示 {{shown}} / {{total}} 项，继续输入以缩小范围",
         "cancel": "取消",
         "save": "保存",
         "saving": "正在保存…",
@@ -22,6 +23,29 @@
         "dismiss": "关闭"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "请输入服务器管理员提供的 SHA-256 指纹，不要复制此处显示的指纹。",
+            "administratorFingerprint": "服务器管理员提供的指纹",
+            "review": "查看证书",
+            "intro": "Fluux 无法检查此证书的颁发者。如果服务器管理员给了您它的 SHA-256 指纹，您可以在下方核对。只有在您信任该证书并且连接已通过检查后，才会发送您的密码。",
+            "account": "账户",
+            "domain": "服务器",
+            "address": "地址",
+            "validity": "有效期自 {{from}} 至 {{to}}",
+            "fingerprint": "SHA-256 指纹",
+            "paste": "服务器管理员提供的指纹（可选）",
+            "risk": "如果留空，您将在未经核对的情况下信任所显示的证书。任何能够拦截此连接的人都可能出示另一份证书。",
+            "mismatch": "指纹不匹配。",
+            "trust": "信任并重试",
+            "cancel": "取消",
+            "changedTitle": "证书已更改",
+            "trusted": "您信任的证书",
+            "sent": "服务器发送的证书",
+            "forget": "忘记证书",
+            "forgotten": "证书已忘记。下次登录将使用常规证书检查。",
+            "notReviewable": "此证书已过期或是为其他名称颁发的，因此无法信任。",
+            "failed": "无法完成此步骤：{{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "连接到您的 XMPP 服务器",
         "jidLabel": "JID (Jabber ID)",
@@ -58,7 +82,8 @@
                 "expired": "服务器证书已过期。请联系服务器管理员。如果地址有误，请在下方编辑服务器字段。",
                 "nameMismatch": "服务器证书是为其他主机名颁发的。请检查下方的服务器地址，或联系服务器管理员。",
                 "untrusted": "服务器证书是自签名的，或由未知机构颁发，因此无法信任。请检查服务器地址，或联系服务器管理员。",
-                "generic": "无法验证服务器的安全证书。请检查下方的服务器地址，或联系服务器管理员。"
+                "generic": "无法验证服务器的安全证书。请检查下方的服务器地址，或联系服务器管理员。",
+                "changed": "服务器发送的证书与您为此账户信任的证书不同，因此登录已停止。在信任新证书之前，请先咨询服务器管理员。"
             }
         },
         "advancedMode": "高级模式"
@@ -77,7 +102,8 @@
         "viewProfile": "查看个人资料",
         "resizeHint": "拖动即可调整大小，双击即可重置",
         "dismiss": "关闭",
-        "search": "搜索"
+        "search": "搜索",
+        "saved": "已保存"
     },
     "newMessage": {
         "title": "新消息",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "发生什么事了？",
         "active": "活跃",
         "activeNow": "当前活跃",
-        "idle": "空闲",
+        "idleMinutes": "空闲 {{count}} 分钟",
+        "idleHours": "空闲 {{count}} 小时",
+        "idleDays": "空闲 {{count}} 天",
         "lastSeen": "最后上线：{{time}}",
         "justNow": "刚刚",
         "minutesAgo": "{{count}} 分钟前",
@@ -131,6 +159,7 @@
         "deleteConfirmMessage": "消息历史记录将被永久删除。",
         "draft": "草稿",
         "messageRequestPreview": "消息请求",
+        "messageRequestCapNotice": "正在显示最新的 {{limit}} 条消息。其余消息将在你接受后移到聊天中。",
         "messageRequestsHeading": "消息请求"
     },
     "contacts": {
@@ -142,6 +171,7 @@
         "rename": "重命名",
         "removeContact": "移除联系人",
         "removeFromRoster": "从我的联系人中移除",
+        "removeFromSelection": "从所选项中移除 {{name}}",
         "addContact": "添加联系人",
         "renameContact": "重命名联系人",
         "displayName": "显示名称",
@@ -160,6 +190,7 @@
         "contact": "联系人",
         "startConversation": "开始对话",
         "addToContacts": "添加到联系人",
+        "copyAddress": "复制地址",
         "connectedDevices": "已连接设备",
         "about": "关于",
         "groups": "分组",
@@ -172,7 +203,7 @@
         "manage": "管理",
         "searchContacts": "搜索联系人…",
         "addMoreContacts": "添加更多联系人…",
-        "keyboardHint": "使用 Tab/↑↓ 键导航，按 Enter 键选择",
+        "keyboardHint": "使用 Tab/↑↓ 键导航，按 Enter 键选择，按 Esc 键关闭",
         "noContactsFound": "未找到联系人",
         "pressEnterToAdd": "按 Enter 键添加",
         "blockUser": "屏蔽用户",
@@ -201,7 +232,38 @@
             "glanceEncrypted": "已加密，未验证",
             "glanceNotEncrypted": "未加密",
             "glanceDisabled": "加密已关闭",
-            "glanceLocked": "已加密，已锁定"
+            "glanceLocked": "已加密，已锁定",
+            "methodInUse": "使用中",
+            "receivesMessages": "接收你的消息",
+            "receivesNoMessages": "不接收你的消息",
+            "wouldReceiveMessages": "使用此方式时会接收",
+            "listErrorTitle": "无法加载密钥",
+            "listErrorDescription": "无法读取此联系人的密钥。请重试。",
+            "tryAgain": "重试",
+            "needsDecisionTitle": "等待你的决定",
+            "needsDecisionDescription": "在你对某个密钥做出决定之前，无法对发给此联系人的消息加密。",
+            "trustPendingTitle": "等待你之前的信任决定",
+            "trustPendingDescription": "在此设备获得你来自旧版本或其他设备的信任决定之前，无法对发给此联系人的消息加密。系统会自动重试。",
+            "distrustedTitle": "没有受信任的密钥",
+            "distrustedDescription": "在你信任此联系人的某个密钥之前，无法向其发送消息。",
+            "receivesWhenUnlocked": "解锁后接收你的消息",
+            "keyTrust": {
+                "verified": "已验证",
+                "introduced": "已引荐",
+                "tofu": "已信任，未验证",
+                "unknown": "等待你的决定",
+                "untrusted": "不信任"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "等待你的决定",
+                "distrusted": "你不信任它",
+                "no-key": "联系人不再发布它",
+                "invalid-key": "证书无效",
+                "over-limit": "设备过多，已跳过此设备",
+                "trust-pending": "等待你来自旧版本或其他设备的信任决定"
+            },
+            "trustButton": "信任此密钥",
+            "distrustButton": "不信任此密钥"
         },
         "actionsMenu": "更多操作",
         "requestsHeading": "请求"
@@ -247,6 +309,7 @@
         "nicknamePlaceholder": "您在房间中的显示名称",
         "pleaseEnterNickname": "请输入昵称",
         "failedToSaveBookmark": "无法保存书签",
+        "failedToRemoveBookmark": "无法移除书签",
         "autoJoinLabel": "自动加入",
         "autoJoinDescription": "连接时自动加入此房间",
         "joinRoomTitle": "加入房间",
@@ -282,6 +345,7 @@
         "allMessages": "所有消息",
         "thisSessionOnly": "仅此会话",
         "alwaysSavedToBookmark": "始终（已保存到书签）",
+        "notificationsOff": "关闭",
         "showMembers": "显示参与者列表",
         "hideMembers": "隐藏参与者列表",
         "members": "成员",
@@ -385,6 +449,7 @@
         "invitingTo": "邀请联系人加入 {{room}}",
         "selectContacts": "选择联系人",
         "searchContactsToInvite": "搜索要邀请的联系人…",
+        "alreadyInRoom": "已在房间中",
         "inviteReason": "原因（可选）",
         "inviteReasonPlaceholder": "您为什么要邀请他们？",
         "inviteError": "无法发送邀请",
@@ -413,6 +478,95 @@
         "destroyRoomConfirm": "这将永久解散房间并移除所有参与者。此操作无法撤销。",
         "destroyRoomError": "无法解散房间。",
         "dangerZone": "危险区域",
+        "settings": {
+            "sectionsLabel": "房间设置分区",
+            "unsaved": "未保存的更改",
+            "footer": "房间设置保存后对所有人生效。通知设置仅对您生效，并立即应用。",
+            "currentTopic": "当前话题",
+            "noTopic": "未设置话题",
+            "topicHint": "显示在标题栏的房间名称下方。更改话题会在房间内发布通知。",
+            "membersDesc": "授予或撤销成员资格、提升管理员以及封禁地址。",
+            "bulkModerationDesc": "一次移除多条消息。",
+            "destroyTitle": "解散此房间",
+            "sections": {
+                "general": {
+                    "label": "常规",
+                    "description": "所有人可见的名称、描述和话题。"
+                },
+                "notifications": {
+                    "label": "通知",
+                    "description": "仅对您生效，并立即应用。"
+                },
+                "access": {
+                    "label": "访问与隐私",
+                    "description": "谁可以找到并加入房间，以及他们能看到什么。"
+                },
+                "permissions": {
+                    "label": "权限",
+                    "description": "参与者可以执行的操作。"
+                },
+                "moderation": {
+                    "label": "审核",
+                    "description": "发言权、参观者以及管理房间的人。"
+                },
+                "advanced": {
+                    "label": "历史与高级",
+                    "description": "归档和服务器特定选项。"
+                },
+                "danger": {
+                    "label": "危险区域",
+                    "description": "不可撤销的操作。"
+                }
+            },
+            "groups": {
+                "identity": "身份",
+                "notifyMe": "通知我以下内容",
+                "visibility": "可见性",
+                "joining": "加入",
+                "participantsCan": "参与者可以",
+                "privateMessages": "私信",
+                "memberList": "成员列表",
+                "voice": "发言权",
+                "visitors": "参观者",
+                "people": "人员",
+                "history": "历史记录",
+                "features": "功能",
+                "other": "其他服务器选项"
+            },
+            "fields": {
+                "roomName": "房间名称",
+                "roomDesc": "描述",
+                "lang": "语言",
+                "publicRoom": "在公开目录中列出",
+                "persistentRoom": "房间为空时保留",
+                "publicList": "任何人都可以查看房间内成员",
+                "whois": "真实地址可见于",
+                "membersOnly": "仅限成员",
+                "passwordProtected": "需要密码",
+                "roomSecret": "密码",
+                "captchaProtected": "需要验证码（CAPTCHA）",
+                "captchaWhitelist": "以下地址免验证码",
+                "maxUsers": "最大参与者数",
+                "allowSubscription": "允许不加入即订阅",
+                "changeSubject": "更改话题",
+                "allowInvites": "邀请他人",
+                "allowQueryUsers": "查询其他参与者",
+                "allowPm": "谁可以发送私信",
+                "allowPmFromVisitors": "参观者可以私信",
+                "getMemberList": "谁可以获取成员列表",
+                "presenceBroadcast": "通告以下角色的加入和离开",
+                "moderatedRoom": "发言审核房间",
+                "membersByDefault": "新用户默认获得发言权",
+                "allowVoiceRequests": "参观者可以申请发言权",
+                "voiceRequestMinInterval": "发言权申请间隔（秒）",
+                "allowVisitorStatus": "参观者可以设置状态消息",
+                "allowVisitorNickChange": "参观者可以更改昵称",
+                "mam": "归档消息（MAM）",
+                "enableLogging": "公开记录",
+                "enableHats": "角色徽章（hats）",
+                "pubsub": "关联的 PubSub 节点"
+            }
+        },
         "createRoom": "创建房间",
         "roomName": "房间名称",
         "roomNamePlaceholder": "例如，团队聊天",
@@ -514,6 +668,26 @@
         "reply": "回复",
         "copyMessage": "复制文本",
         "replyQuoteHiddenEncrypted": "引用已隐藏：原始消息已加密",
+        "forwardMessageLink": "转发消息",
+        "forwardLinkOnly": "发送您的评论、该消息的引用副本以及指向原消息的链接。目标中的所有人都可以阅读该引用。",
+        "forwardQuotedCopy": "转发消息的引用副本",
+        "forwardedCopyUnknownAuthor": "未知发送者",
+        "forwardedFromLabel": "转发自",
+        "forwardedCopyDirectChat": "私聊",
+        "forwardedCopyOpen": "打开原消息",
+        "forwardedCopyUnknownSource": "未知房间",
+        "forwardedCopyDiffers": "转发的副本与原消息不同",
+        "forwardedCopyClaimed": "随转发发送的副本：",
+        "forwardedOriginNotFound": "原消息不在您的历史记录中",
+        "forwardQuoteOnly": "发送您的评论和该消息的引用副本。目标中的所有人都可以阅读该引用。",
+        "forwardEncryptedOnly": "此消息来自加密聊天，因此只能转发到加密聊天。",
+        "forwardDestination": "聊天或房间",
+        "forwardChoose": "选择聊天或房间",
+        "forwardUnavailable": "目标不可用",
+        "forwardComment": "评论（可选）",
+        "forwardSend": "发送",
+        "forwardSending": "正在发送…",
+        "forwardFailed": "无法发送消息。您的选择和评论已保留。",
         "forwardMessage": "转发消息（即将推出）",
         "moreReactions": "更多回应",
         "reactions": "回应",
@@ -536,14 +710,18 @@
         "scrollToBottom": "滚动到底部",
         "edited": "（已编辑）",
         "originalMessage": "原始消息：{{body}}",
+        "originalMessageNotFound": "未找到原始消息",
         "messageWasEdited": "消息已编辑",
         "audioFile": "音频文件",
         "audio": "音频",
         "file": "文件",
+        "fileTypeText": "文本文件",
         "loadingPreview": "正在加载预览…",
         "previewUnavailable": "预览不可用",
         "truncated": "已截断",
         "messageDeleted": "消息已删除",
+        "joinRoomToSeeMessage": "加入聊天室以查看消息",
+        "linkedMessagePreview": "在聊天室中打开消息",
         "messageModerated": "消息已被 {{moderator}} 移除",
         "deleteMessage": "删除消息",
         "deleteMessageConfirm": "这将删除此消息。此操作无法撤销。",
@@ -558,6 +736,22 @@
         "copyMessageLink": "复制消息链接",
         "linkedMessageUnavailable": "此消息已不可用",
         "linkedMessageLoadFailed": "无法加载此消息",
+        "jumpToDate": {
+            "title": "跳转到日期",
+            "date": "日期",
+            "go": "前往",
+            "searching": "正在搜索...",
+            "today": "今天",
+            "weekAgo": "一周前",
+            "monthAgo": "一个月前",
+            "yearAgo": "一年前",
+            "none": "{{date}} 及之后没有消息",
+            "failed": "无法连接消息存档。请在联网后重试。",
+            "showingLater": "{{date}} 没有消息。正在显示 {{shown}}。",
+            "invalid": "请选择不在将来的日期。",
+            "fromPill": "{{date}}. 跳转到日期",
+            "showingLatest": "{{date}} 及之后没有消息。正在显示最新消息。"
+        },
         "copyLinkChoose": "复制哪个链接？",
         "openInBrowser": "在浏览器中打开",
         "saveImage": "保存图片",
@@ -594,12 +788,27 @@
             "sendBlockedKeyLocked": "消息未发送。请解锁您的加密密钥以发送此消息。",
             "sendBlockedKeyConflict": "消息未发送。发送前请解决您的加密密钥冲突。",
             "sendBlockedGeneric": "消息未发送。加密失败。",
+            "sendBlockedKeysDistrusted": "消息未发送。你不信任此联系人的任何密钥。发送前请信任其中一个。",
+            "sendBlockedTrustPending": "消息未发送。此联系人的密钥正在等待你来自旧版本或其他设备的信任决定。请稍后重试。",
+            "heldKeys": {
+                "partial": "{{name}} 在你验证之后添加了新密钥。在你信任或验证它之前，它不会收到任何消息。",
+                "all": "{{name}} 在你验证之后添加了新密钥。在你信任或验证它之前，它不会收到任何消息。在此之前无法发送消息。",
+                "distrusted": "你不信任 {{name}} 的任何密钥。在你信任其中一个之前，无法发送消息。",
+                "pendingPartial": "在此设备获得你来自旧版本或其他设备的信任决定之前，{{name}} 的部分密钥不会收到任何消息。系统会自动重试。",
+                "pendingAll": "在此设备获得你来自旧版本或其他设备的信任决定之前，{{name}} 的密钥不会收到任何消息。在此之前无法发送消息。系统会自动重试。",
+                "review": "查看密钥"
+            },
             "plaintextForced": "加密已禁用",
             "plaintextForcedTooltip": "您已为此对话禁用加密，消息将以明文形式发送",
             "keyLocked": "加密已锁定",
             "keyLockedTooltip": "加密已锁定。点击解锁",
             "encryptedClickToUnlock": "加密消息。点击解锁",
             "encryptedCouldNotDecrypt": "无法解密此消息",
+            "previewDecrypting": "正在解密…",
+            "previewWaiting": "加密消息 · 等待中",
+            "previewLocked": "加密消息 · 已锁定",
+            "previewDisabled": "加密消息 · 已禁用",
+            "previewVerification": "加密消息 · 等待验证",
             "encryptedDecrypting": "加密消息，正在解密…",
             "encryptedDisabled": "加密已禁用。请在设置中启用",
             "unsupportedMethodTooltip": "已使用 {{method}} 加密，此设备尚不支持该方式",
@@ -656,22 +865,15 @@
             "confirmSuccess": "指纹已验证",
             "revokeAction": "移除验证"
         },
-        "keyChangeBanner": {
-            "title": "{{name}} 的加密密钥已更改",
-            "body": "此联系人似乎已轮换其加密密钥。您可以验证新的指纹以恢复完全信任，或者不验证直接接受以维持基本信任。",
-            "reVerify": "验证并接受",
-            "encryptionBlocked": "在您解决更改之前，此对话的加密将暂停。",
-            "acceptWithoutVerifying": "不验证直接接受",
-            "acceptedWithoutVerifying": "新密钥已接受。对方未经验证",
-            "acceptFailed": "无法接受新密钥。请重试"
-        },
         "offlinePlaceholder": "离线。重新连接后即可发送。",
         "loadImage": "加载图片",
         "loadVideo": "加载视频",
         "loadAudio": "加载音频",
         "loadFilePreview": "加载预览",
         "showLinkImage": "显示图片",
-        "emojiSuggestions": "表情符号建议"
+        "emojiSuggestions": "表情符号建议",
+        "saveMessage": "保存消息",
+        "removeFromSaved": "从已保存中移除"
     },
     "dates": {
         "today": "今天",
@@ -692,6 +894,9 @@
     "oxNotificationPreviewNeedsPassword": "输入密码，以便通知扩展能够获取加密消息。",
     "oxNotificationPreviewKeyUnavailable": "你的 OpenPGP 密钥无法用于预览。请确认 OpenPGP 已解锁，并且密钥包含未过期的加密子密钥。",
     "oxNotificationPreviewServerUnreachable": "无法连接到你的服务器以设置预览。请检查网络连接后重试。",
+    "oxNotificationPreviewPolicyRefused": "你的服务器无法满足所设的最低连接级别，因此未设置预览。通知将保持通用。",
+    "oxNotificationPreviewPolicyUnsupported": "此设备无法提供你设定的最低连接级别，因此未设置预览。通知保持通用。",
+    "oxNotificationPreviewCertificateUntrusted": "服务器证书被拒绝，因此未设置预览。通知保持通用。",
     "oxNotificationPreviewPasswordRefused": "服务器拒绝了此密码。",
     "oxNotificationPreviewPasswordSubmit": "开启预览",
         "title": "设置",
@@ -708,6 +913,20 @@
             "privacy": "隐私",
             "mcp": "Claude 集成",
             "advanced": "高级"
+        },
+        "categoryDescriptions": {
+            "profile": "您的个人资料、账户和已连接的设备。",
+            "appearance": "主题、模式、显示密度和强调色。",
+            "accessibility": "文字大小、阅读宽度、动效和透明度。",
+            "language": "界面语言和区域格式。",
+            "notifications": "选择 Fluux 何时以及如何提醒您。",
+            "encryption": "用于您的对话的端到端加密密钥。",
+            "privacy": "服务器消息存档和媒体自动下载。",
+            "blocked": "无法给您发消息或查看您状态的人。",
+            "storage": "此设备上缓存的媒体及其占用的空间。",
+            "updates": "让 Fluux 保持最新。",
+            "mcp": "本地 Claude 桥接的设置。",
+            "advanced": "开发者工具和诊断。"
         },
         "groups": {
             "general": "通用",
@@ -800,6 +1019,17 @@
         "notificationStatus": "桌面通知",
         "notificationStatusWeb": "通知",
         "notificationEnabled": "已启用。您将收到通知",
+        "notificationDeniedMac": "macOS 已阻止通知。请在系统设置中启用。",
+        "notificationUnknownMac": "无法读取 macOS 通知权限。请返回此页面重新检查。",
+        "notificationUnsupportedMac": "此环境不支持通知权限。",
+        "badgesEnabled": "应用图标角标已启用",
+        "badgesDisabledMac": "macOS 已关闭应用图标角标。请在系统设置中启用。",
+        "badgesUnsupported": "不支持应用图标角标。",
+        "badgesUnknown": "应用图标角标权限未知。",
+        "alertsEnabledMac": "macOS 提示已启用",
+        "alertsDisabledMac": "macOS 提示已关闭",
+        "alertsUnsupported": "不支持提示",
+        "alertsUnknown": "macOS 提示设置未知",
         "notificationDenied": "已禁用。请在系统设置中启用",
         "notificationDefault": "未配置。点击即可启用",
         "notificationUnavailable": "此浏览器中不可用",
@@ -865,10 +1095,55 @@
             "indexRebuilt": "已索引 {{count}} 条消息",
             "logs": "日志",
             "logsDescription": "打开包含 Fluux 诊断日志的文件夹。",
-            "openLogs": "打开日志文件夹"
+            "openLogs": "打开日志文件夹",
+            "saveDiagnostics": "保存诊断信息…",
+            "saveDiagnosticsDescription": "保存一个文本文件，包含系统详情和最近 7 天的日志。聊天地址会被替换，不会上传任何内容。房间名称和昵称可能仍会保留。分享前请先检查。",
+            "diagnosticsSaved": "诊断信息已保存",
+            "diagnosticsSaveFailed": "无法保存诊断信息"
         },
         "encryption": {
-            "experimental": "实验性",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "每个聊天使用一种加密方式。两种都可用时，优先使用 OMEMO 而非 OpenPGP，除非该聊天已指定某种方式。",
+                "stateOff": "关闭",
+                "stateOn": "开启",
+                "stateLocked": "已锁定",
+                "stateOnBackedUp": "已开启，已备份",
+                "stateOnNoBackup": "已开启，尚无备份",
+                "stateOnBackupUnconfirmed": "已开启，备份未确认",
+                "stateOnBackupChanged": "已开启，备份已更改",
+                "stateOnBackupOutOfDate": "已开启，备份已过期",
+                "stateWaiting": "已开启，等待连接",
+                "stateNeedsAttention": "需要处理",
+                "omemoNotUsed": "尚未使用",
+                "omemoNotUsedDevices": "尚未使用 · 账户中的设备：{{devices}}",
+                "omemoDescription": "查看并移除账户中已注册的 OMEMO 设备。"
+            },
+            "omemoDevices": {
+                "title": "你的 OMEMO 设备",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP 端到端加密",
             "openpgpDescription": "将公钥发布到您的服务器，并与同样拥有密钥的联系人加密一对一消息。",
             "statusLabel": "状态",
@@ -908,6 +1183,11 @@
             "backupLabel": "密钥备份",
             "backupDescription": "将已加密的密钥副本发布到您的 XMPP 服务器上。该密钥由仅您知晓的密码短语保护，且仅您的账号可读取（访问模式：白名单）。登录并输入密码短语后，您可以在新设备上读取加密历史记录。",
             "backupAction": "备份到服务器",
+            "backupCheckAction": "用代码检查",
+            "backupCheckDialogTitle": "检查服务器备份",
+            "backupCheckDialogBody": "输入备份代码。备份只会为检查而打开：不会恢复、替换或发布任何内容。",
+            "backupCheckConfirm": "检查",
+            "backupCheckSuccess": "备份已确认",
             "backupDialogTitle": "备份您的 OpenPGP 密钥",
             "backupDialogBody": "已生成密码短语来保护您的密钥。请将其写下来或存储在密码管理器中。在另一台设备上恢复时需要用到它。",
             "backupDialogWarning": "如果您丢失了此密码短语，备份将无法恢复，并且您的加密历史记录在新设备上也将无法读取。请立即保存。",
@@ -929,6 +1209,8 @@
             "backupStatusInSync": "此密钥已备份在服务器上。",
             "backupStatusMismatch": "服务器上存在备份，但与此设备的密钥不匹配。",
             "backupStatusUnconfirmed": "此服务器上存在备份，但尚未确认其中包含此密钥。",
+            "backupStatusChanged": "备份已更改。输入其代码以确认。",
+            "backupStatusOutOfDate": "备份已过期，缺少此密钥的一部分。请重新备份以更新。",
             "backupStatusUnknown": "无法确认此服务器上是否存在备份。",
             "backupStatusRetry": "重新确认",
             "statusRecoveryNeeded": "无法解锁本地密钥。请恢复备份以找回此账户的加密身份。",
@@ -996,7 +1278,7 @@
             "rotatePluginUnavailable": "OpenPGP 插件不可用",
             "trustStateCompromised": {
                 "title": "信任状态完整性检查失败",
-                "description": "本地信任数据可能已被篡改。静默重新固定密钥已被阻止，以防止密钥替换。",
+                "description": "本地信任数据可能已被篡改。继续之前，请检查联系人的密钥。",
                 "reestablishButton": "重新验证并继续"
             },
             "ownKeyConflict": {
@@ -1111,6 +1393,7 @@
             "toolLocations": "在哪里找到这些工具",
             "consoleLocation": "启用此模式后，可从命令面板打开控制台。",
             "serverLocation": "自定义服务器字段会显示在登录界面。",
+            "minimumLocation": "最低连接级别显示在登录界面上；登录后显示在“个人资料 › 账号”的“连接”下。",
             "title": "高级",
             "warning": "这些选项面向高级用户。更改它们可能会中断连接或削弱安全性。",
             "empty": "高级选项将显示在此处。",
@@ -1151,6 +1434,7 @@
         "whatsNew": "更新内容",
         "keyboardShortcuts": "键盘快捷键",
         "about": "关于",
+        "helpAndInfo": "帮助与信息",
         "reportIssue": "报告问题",
         "logOut": "退出登录",
         "logoutConfirm": "确定要断开连接吗？",
@@ -1162,7 +1446,8 @@
         "added": "新增",
         "changed": "变更",
         "fixed": "修复",
-        "removed": "移除"
+        "removed": "移除",
+        "viewFull": "查看完整更新日志"
     },
     "about": {
         "title": "关于",
@@ -1176,6 +1461,8 @@
         "copyVersionInfo": "复制版本信息"
     },
     "profile": {
+        "trustedCertificate": "受信任的证书",
+        "trustedCertificateDescription": "您已信任 {{domain}} 的此服务器证书。SHA-256：{{fingerprint}}",
         "authentication": "身份验证",
         "deviceDetails": "设备详情",
         "sessionId": "会话 ID",
@@ -1205,6 +1492,38 @@
         "priority": "优先级",
         "offlineNotice": "离线时无法编辑个人资料",
         "connection": "连接",
+        "tls": {
+            "level0": "级别 0 · 使用过时算法加密",
+            "level1": "级别 1 · 传统 TLS 1.2",
+            "level2": "级别 2 · 传统 TLS 1.3",
+            "level3": "级别 3 · 混合后量子 TLS 1.3",
+            "unknown": "已加密 · 级别未知",
+            "outside-defined-levels": "已加密 · 不属于已定义的级别",
+            "plaintext": "未加密",
+            "encrypted": "已加密",
+            "identity-unverified": "未验证服务器身份",
+            "checking": "正在检查连接",
+            "disconnected": "未连接",
+            "details": "连接安全性",
+            "unavailable": "不可用",
+            "route": "传输方式",
+            "route_websocket": "由浏览器管理的 WebSocket",
+            "route_direct-tls": "原生 TCP · 直接 TLS",
+            "route_starttls": "原生 TCP · STARTTLS",
+            "version": "TLS 版本",
+            "suite": "密码套件",
+            "group": "密钥交换组",
+            "identity": "服务器身份",
+            "identity_pinned": "您信任的证书",
+            "identity_verified": "已验证",
+            "identity_bypassed": "已绕过",
+            "identity_unknown": "不可用",
+            "identity_browser": "由浏览器管理",
+            "retired-draft": "已弃用的密钥交换草案，不一定已被破解",
+            "prohibited-rc4": "RFC 7465 禁止使用的 RC4 密码套件",
+            "hybridNote": "级别 3 涉及密钥交换，并不代表服务器采用后量子身份认证。",
+            "reportingOnly": "当前连接级别与所选最低级别相互独立。"
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "网页推送",
@@ -1251,6 +1570,10 @@
             "description": "从侧边栏选择对话，或从您的联系人列表创建对话。",
             "action": "开始对话"
         },
+        "welcome": {
+            "title": "欢迎使用 Fluux",
+            "description": "与您的联系人开始对话，或查找要加入的群聊。"
+        },
         "rooms": {
             "title": "聊天室",
             "description": "从您的书签加入房间，或创建新群聊，即可开始聊天。",
@@ -1267,7 +1590,7 @@
         },
         "search": {
             "title": "搜索结果",
-            "description": "从侧边栏选择一个结果即可查看对话。"
+            "description": "消息预览显示在这里。"
         }
     },
     "avatar": {
@@ -1289,6 +1612,18 @@
         "chooseDifferentSource": "选择其他来源",
         "takePhoto": "拍照"
     },
+    "pins": {
+        "group": "已固定的对话",
+        "pinChat": "置顶聊天",
+        "unpinChat": "取消置顶聊天",
+        "pinRoom": "置顶聊天室",
+        "unpinRoom": "取消置顶聊天室",
+        "pinned": "已置顶",
+        "unpin": "取消固定",
+        "moveLeft": "向左移动",
+        "moveRight": "向右移动",
+        "more": "更多已固定的对话"
+    },
     "shortcuts": {
         "title": "键盘快捷键",
         "navigation": "导航",
@@ -1300,12 +1635,15 @@
         "toggleLightDarkMode": "切换浅色/深色模式",
         "javascriptConsole": "JavaScript 控制台（如果已启用）",
         "nextUnread": "下一个未读对话",
+        "openPinned": "打开已固定的对话",
+        "togglePin": "置顶或取消置顶对话",
         "messagesView": "消息视图",
         "roomsView": "房间视图",
         "connectionsView": "联系人视图",
         "archiveView": "归档视图",
         "eventsView": "事件视图",
         "adminView": "管理视图",
+        "closeConversation": "关闭会话",
         "findInConversation": "在对话中查找",
         "nextMatch": "下一个匹配",
         "previousMatch": "上一个匹配",
@@ -1326,6 +1664,9 @@
         "notSupported": "此服务器不支持文件上传",
         "fileTooLarge": "文件太大（最大 {{max}} MB）",
         "failed": "上传失败",
+        "uploadingFile": "正在上传 {{name}}",
+        "cancelUpload": "取消上传",
+        "timedOut": "上传超时",
         "dropToUpload": "将文件拖放到此处上传"
     },
     "admin": {
@@ -1441,6 +1782,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "草稿",
+        "searchDrafts": "查找草稿…",
+        "confirmResumeTitle": "打开草稿？",
+        "confirmResumeEdit": "打开草稿将放弃对此消息尚未保存的修改。",
+        "confirmResumeWhisper": "打开房间草稿将放弃尚未发送的私密文本。",
+        "confirmResumeWhisperFile": "打开房间草稿将放弃尚未发送的私密文本和附加文件。",
+        "confirmResumeAction": "放弃并打开草稿",
+        "moreMatches": "更多匹配项",
         "open": "打开命令面板",
         "placeholder": "转到…",
         "noResults": "未找到结果",
@@ -1484,11 +1833,11 @@
         "members_by_default": "新用户加入房间后自动获得参与者角色，允许他们在有发言审核的房间中发言。",
         "allow_private_messages_from_visitors": "控制参观者（没有发言权的用户）是否可以发送私信。",
         "allow_query_users": "允许用户向其他参与者发送信息查询（服务发现）。",
-        "allow_visitor_status": "允许参观者在其在线状态中包含状态消息。",
-        "allow_visitor_nickchange": "允许参观者在房间中更改昵称。",
-        "allow_voice_requests": "允许参观者在有发言审核的房间中请求发言权限。",
+        "muc#roomconfig_allowvisitorstatus": "允许参观者在其在线状态中包含状态消息。",
+        "muc#roomconfig_allowvisitornickchange": "允许参观者在房间中更改昵称。",
+        "muc#roomconfig_allowvoicerequests": "允许参观者在有发言审核的房间中请求发言权限。",
         "allow_subscription": "允许用户在未加入房间的情况下订阅房间消息。订阅者无需加入房间即可接收消息，这对移动客户端或通知功能非常有用。",
-        "voice_request_min_interval": "来自同一参观者两次发言权请求之间的最短等待时间（秒）。",
+        "muc#roomconfig_voicerequestmininterval": "来自同一参观者两次发言权请求之间的最短等待时间（秒）。",
         "enable_hats": "在参与者名称旁边启用头衔显示，以显示特殊角色或从属关系。",
         "mam": "启用消息归档（MAM），以便客户端在加入或重新连接时获取过往消息。这是参与者在聊天应用中看到的历史记录。"
     },
@@ -1536,7 +1885,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} 回应了 '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} 回应了您的消息",
         "see": "查看"
     },
     "commands": {
@@ -1621,6 +1970,65 @@
         "sent": "消息已发送。可以删除此导入项。"
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "搜索发送者…",
+            "noSenders": "没有匹配的发送者",
+            "title": "筛选",
+            "from": "发件人",
+            "anyone": "任何人",
+            "me": "我",
+            "date": "日期",
+            "anyTime": "不限时间",
+            "custom": "自定义范围",
+            "start": "开始日期",
+            "end": "结束日期",
+            "contains": "包含",
+            "image": "图片",
+            "link": "链接",
+            "file": "文件",
+            "poll": "投票",
+            "clear": "清除筛选",
+            "apply": "应用",
+            "localEmpty": "此设备的历史记录中没有匹配项。",
+            "archiveEmpty": "服务器归档中没有其他匹配项。",
+            "pageEmpty": "此页没有其他匹配项。加载更多以检查较早的消息。",
+            "invalidRange": "开始日期不能晚于结束日期。",
+            "invalidFilters": "请在搜索前补全或更正筛选条件。",
+            "incomplete": "由于此设备上没有某些较早消息的内容详情，搜索结果可能不完整。",
+            "unavailable": "Fluux 无法在此设备上准备搜索筛选。"
+        },
+        "filtersBuilding": "Fluux 正在为此设备的历史记录准备发件人和内容筛选。准备完成后将显示结果。",
+        "needsWords": "请添加关键词，或在筛选中选择发件人或内容，以搜索此日期范围",
+        "values": {
+            "mine": "你自己的消息",
+            "link": "包含链接的消息",
+            "image": "包含图片的消息",
+            "file": "包含文件的消息",
+            "poll": "包含投票的消息"
+        },
+        "chip": {
+            "from": "来自 {{name}}",
+            "mine": "我发送的",
+            "link": "含链接",
+            "image": "含图片",
+            "file": "含文件",
+            "poll": "含投票",
+            "list": "搜索筛选",
+            "after": "{{date}} 之后",
+            "before": "{{date}} 之前",
+            "on": "日期：{{date}}",
+            "invalid": "Fluux 无法理解 {{filter}}",
+            "remove": "移除 {{label}}"
+        },
+        "dates": {
+            "today": "今天",
+            "yesterday": "昨天",
+            "thisMonth": "本月",
+            "thisYear": "今年"
+        },
+        "operators": {
+            "label": "筛选"
+        },
         "filter": {
             "all": "全部",
             "conversations": "聊天",
@@ -1640,7 +2048,9 @@
         "previewBanner": "您正在查看搜索结果的预览",
         "goToMessage": "转到消息",
         "loadingContext": "正在加载消息…",
+        "previewCapNotice": "预览最多显示 {{limit}} 条消息。更早的消息在对话中。",
         "errors": {
+            "serverNeedsWords": "服务器存档需要输入搜索词，一对一对话内除外",
             "failed": "搜索失败",
             "archiveRooms": "服务器不支持搜索房间存档",
             "archiveUnsupported": "服务器不支持搜索存档。请尝试在某个对话中搜索。",
@@ -1653,5 +2063,149 @@
         "edit": "{{nickname}}（编辑）：{{text}}",
         "retraction": "{{nickname}}删除了一条消息",
         "messages": "{{nickname}}：{{count}}条新消息"
+    },
+    "saved": {
+        "title": "已保存的消息",
+        "marker": "已保存",
+        "empty": "没有已保存的消息",
+        "emptyHint": "打开消息的“更多”菜单并选择“保存消息”，即可保留在此处。",
+        "remove": "从已保存中移除",
+        "encrypted": "加密消息",
+        "deleted": "消息已删除",
+        "tryAgain": "重试",
+        "full": "已保存消息的列表已满（{{count}} 条）。请移除一条后再保存其他消息。",
+        "refused": "你的服务器拒绝存储这条消息。",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "已保存在此对话中（{{count}}）。只有你能看到。",
+        "scopeLabel": "在 {{name}} 中",
+        "clearScope": "显示所有已保存的消息",
+        "onlyYou": "只有你能看到你保存的消息",
+        "zeroTitle": "留住重要的消息",
+        "factPrivate": "只有你能看到，聊天室中也一样",
+        "factDevices": "在你的所有设备上可用",
+        "factOriginal": "一键回到原消息",
+        "paneSavedOn": "保存于 {{date}}",
+        "panePosition": "第 {{index}} 条，共 {{total}} 条",
+        "copyOnly": "此设备上没有该对话的历史记录，这里显示的是你保存的副本。"
+    },
+    "errorBoundary": {
+        "title": "出了点问题",
+        "description": "无法显示 Fluux 的这一部分。应用的其余部分仍可正常使用。",
+        "panel": "无法显示此面板。",
+        "message": "无法显示此消息。",
+        "retry": "重试",
+        "appDescription": "Fluux 遇到意外错误。重新加载通常可以解决。",
+        "renderLoopTitle": "Fluux 已停止一个渲染循环",
+        "renderLoopDescription": "Fluux 检测到渲染循环，并在应用卡死前将其停止。这是一个错误。复制诊断信息可以帮助我们修复它。",
+        "recentStateChanges": "最近的状态变化（{{count}}）",
+        "technicalDetails": "技术详情",
+        "copyDiagnostic": "复制诊断信息",
+        "copyFailed": "复制失败",
+        "reloadApp": "重新加载 Fluux",
+        "forceReloadHint": "如果问题持续出现，请按 Cmd+Shift+R（Windows 和 Linux 上为 Ctrl+Shift+R）强制重新加载。"
+    },
+    "storageOutdated": {
+        "title": "Fluux 已在另一个标签页中更新",
+        "description": "请重新加载此标签页以使用新版本。在此之前，历史记录和搜索可能会变慢。",
+        "reload": "重新加载"
+    },
+    "readMarkers": {
+        "sharingRequirements": "共享条件",
+        "shareInRoom": "共享我的已读位置",
+        "roomDescription": "仅在经过验证、不公开列出、仅限成员且非匿名的群聊中发送；在线成员须少于 20 人，并具有稳定的群聊身份标识。不包含加密消息。",
+        "offHidesReaders": "关闭共享后，将隐藏其他人的已读位置并停止发送更新，但不会删除已存档的位置。",
+        "metadata": "群聊会接收你的已读位置，也可能将其存档。群聊中的其他人可以看到它。",
+        "readThroughHere": "已读至此：",
+        "others_one": "另有{{count}}人",
+        "others_other": "另有{{count}}人",
+        "readerCount_one": "{{count}}位读者",
+        "readerCount_other": "{{count}}位读者",
+        "exactPosition": "此列表不包含阅读位置更靠后的人。",
+        "readThrough": "已读至此消息",
+        "readers": "已读至此消息：{{names}}",
+        "saveFailed": "无法在此设备上保存此选择。此处已停止共享，但重新打开应用后可能会恢复。请检查存储访问权限。",
+        "sharedChoice": "此设置会在同一帐户下已更新的应用之间同步。旧版应用可能仍使用各自的本地设置。",
+        "syncFailed": "此设备已停止共享。无法确认此帐户的选择或最新更改。其他设备可能仍在共享。"
+    },
+    "connectionMinimum": {
+        "label": "最低连接级别",
+        "none": "无最低要求",
+        "atLeast": "级别 {{level}} 或更高",
+        "only": "仅级别 3",
+        "saveReconnect": "保存并重新连接",
+        "description": "适用于此设备上的此账户。",
+        "invalid": "保存的最低要求无效或不受支持",
+        "notSaved": "您选择的级别未能保存，之前的级别仍然有效。请重试。",
+        "accountAddress": "无法为此账户地址保存级别。请按 name@example.com 的格式输入，不含端口或路径。",
+        "refusal": {
+            "server": {
+                "title": "服务器未达到您的最低级别",
+                "body": "未发送登录数据。若要保留最低要求，请重新连接或编辑服务器地址。若仍要使用此服务器，请选择更低的级别。"
+            },
+            "unavailable": {
+                "title": "此设备无法提供该最低级别",
+                "body": "此设备无法提供为此账户保存的最低级别，因此未发送登录数据。请选择其他级别，然后连接。"
+            },
+            "endpoint": {
+                "title": "最低级别需要直接连接",
+                "body": "最低级别仅适用于直接的 TLS 或 STARTTLS 连接，不适用于 WebSocket 地址，因此未发送登录数据。请将服务器地址留空、输入 tls:// 或 tcp:// 地址，或选择“无最低要求”。"
+            },
+            "changed": {
+                "title": "登录过程中最低级别已更改",
+                "body": "此次登录在发送任何登录数据之前已停止。请重新连接以使用当前选择的级别。"
+            },
+            "notSaved": {
+                "title": "最低级别未保存",
+                "body": "您对最低级别的上次更改未能保存，之前的级别仍然有效。未发送登录数据。请重新选择级别，或连接以使用之前的级别登录。"
+            },
+            "invalid": {
+                "title": "无法读取您的最低级别",
+                "body": "无法读取为此账户保存的最低级别，因此未发送登录数据。请选择一个级别，然后连接。"
+            },
+            "setup": {
+                "title": "无法准备连接",
+                "body": "应用无法按您的最低级别准备连接，因此未发送登录数据。请重新连接。如果仍然失败，请重启应用。"
+            },
+            "account": {
+                "title": "请检查您的账户地址",
+                "body": "此账户地址无法用于登录，因此未发送登录数据。请按 name@example.com 的格式输入，不含端口或路径，然后连接。"
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "关于 TLS 级别",
+        "minimumTitle": "关于最低级别",
+        "rule": "如果设置了最低级别，Fluux 会在连接不满足要求时阻止登录。",
+        "scope": "这些级别描述的是 Fluux 与服务器之间的 TLS，而非消息的端到端加密或服务器之间的连接。",
+        "requirements": "级别 1–3 要求经过验证的服务器身份、获准的密码套件和获准的密钥交换方法。在桌面应用中，您为该账户信任的证书同样算数，即使您没有核对其指纹。",
+        "requirementsMobile": "级别 1–3 要求经过验证的服务器身份、获准的密码套件和获准的密钥交换方法。核对指纹并确认与服务器管理员提供的一致后，为此账户信任的证书可用于验证服务器身份。连接仍须满足该级别的加密要求。",
+        "level": "级别 {{level}}",
+        "level1": "使用传统密钥交换的 TLS 1.2。",
+        "level2": "使用传统密钥交换的 TLS 1.3。",
+        "level3": "使用混合后量子密钥交换（传统方式与 ML-KEM）的 TLS 1.3。",
+        "level0": "级别 0 警告存在过时算法，不能将其选作最低级别。",
+        "none": "保持正常协商，不添加 TLS 级别要求。",
+        "accept1": "接受级别 1、2 和 3。",
+        "accept2": "接受级别 2 和 3。",
+        "accept3": "仅接受级别 3。",
+        "availability": "新的选项取决于此应用版本能够强制执行的级别，而不是当前连接的级别。"
+    },
+    "preview": {
+        "pollClosed": "投票已关闭：{{title}}",
+        "photo": "照片",
+        "video": "视频",
+        "audio": "音频",
+        "code": "代码",
+        "text": "文本",
+        "pdf": "PDF",
+        "book": "电子书",
+        "spreadsheet": "电子表格",
+        "presentation": "演示文稿",
+        "document": "文档",
+        "archive": "归档文件",
+        "file": "文件"
     }
 }

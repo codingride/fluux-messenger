@@ -8,16 +8,20 @@ import {
   consoleStore,
   adminStore,
   blockingStore,
+  clearSavedLocalData,
+  clearPinnedLocalData,
+  clearRoomReadMarkersLocalData,
   getBareJid,
   deleteFastToken,
   clearSearchIndex,
   clearUserAgentIdentity,
 } from '@fluux/sdk'
 import { clearAllAvatarData } from '@fluux/sdk/cache'
+import { ignoreStore } from '@fluux/sdk/stores'
 import { clearSession, getSession } from '@/utils/sessionStorage'
 import { deleteCredentials } from '@/utils/keychain'
 import { clearMediaCache } from '@/utils/mediaCache'
-import { clearCachedPassphrase, clearAllCachedPassphrases } from '@/e2ee/webPassphraseCache'
+import { clearCachedPassphrase, clearAllCachedPassphrases } from '@fluux/openpgp-plugin'
 import { endPushSession, type PushRegistrar } from '@/hooks/useNativePush'
 import { clearNotifiedEventMemory } from '@/utils/notifiedEventMemory'
 
@@ -48,6 +52,8 @@ export function clearAutoReconnectCredentials(jid: string | null): void {
 }
 
 interface ClearLocalDataOptions {
+  /** Logout may have removed the session before cleanup starts. */
+  accountJid?: string | null
   /** Live client push module, when clearing data before disconnect. */
   push?: PushRegistrar
   /**
@@ -64,10 +70,10 @@ interface ClearLocalDataOptions {
  * Call on disconnect when the user opts to clean local data.
  */
 export async function clearLocalData(options: ClearLocalDataOptions = {}): Promise<void> {
+  const accountJid = options.accountJid === undefined ? getSession()?.jid : options.accountJid
+  const scopedJid = accountJid ? getBareJid(accountJid) : null
   await endPushSession(options.push)
   const allAccounts = options.allAccounts ?? false
-  const session = getSession()
-  const scopedJid = session?.jid ? getBareJid(session.jid) : null
 
   console.log(`[Fluux] clearLocalData: starting (${allAccounts ? 'all accounts' : (scopedJid ?? 'current account')})`)
 
@@ -92,6 +98,13 @@ export async function clearLocalData(options: ClearLocalDataOptions = {}): Promi
     consoleStore.getState().reset()
     adminStore.getState().reset()
     blockingStore.getState().reset()
+    ignoreStore.getState().reset()
+    // Saved messages and their unsent queue are message text kept on this device too.
+    clearSavedLocalData(scopedJid, allAccounts)
+    clearPinnedLocalData(scopedJid, allAccounts)
+    if (await clearRoomReadMarkersLocalData(scopedJid, allAccounts) === false) {
+      console.warn('[Fluux] Room read-position data removal could not be coordinated')
+    }
     // Clear search index (IndexedDB)
     await clearSearchIndex()
     console.log('[Fluux] clearLocalData: stores reset')
@@ -163,6 +176,7 @@ function clearScopedFluuxSessionStorageKeys(jid: string | null): void {
 
   const keys = [
     `fluux:session:${jid}`,
+    `fluux:session-inbound-ack:${jid}`,
     `fluux:roster:${jid}`,
     `fluux:rooms:${jid}`,
     `fluux:server-info:${jid}`,

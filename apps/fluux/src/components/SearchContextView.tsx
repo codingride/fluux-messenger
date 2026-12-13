@@ -8,14 +8,16 @@ import { isSpamModerated } from '@/utils/spamModeration'
  * The message list is read-only (no composer, no toolbar actions).
  *
  * The user can navigate to the real conversation via:
- * - A "Go to message" button in the header
+ * - A "Go to message" button in the bottom banner
+ * - The "Go to message" button of the notice shown once the preview reaches
+ *   its message limit (earlier messages are only in the conversation)
  * - Clicking the highlighted message itself
  */
-import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react'
+import { useState, useEffect, useCallback, useMemo, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  CHAT_SCOPE,
-  archiveIdentityConflict,
+  chatArchivePair,
+  sameChatMessage,
   useSearch,
   useRoomMessageSnapshots,
   useReferencedMessage,
@@ -34,12 +36,14 @@ import {
   type BaseMessage,
   type ContactIdentity,
 } from '@fluux/sdk'
-import { getMessages, getRoomMessages } from '@fluux/sdk/cache'
+import { getMessages } from '@fluux/sdk/cache'
 import { getSearchClient } from '@fluux/sdk/stores'
 import { useConnectionStore, useRoomStore } from '@fluux/sdk/react'
 import { MessageBubble, MessageList, shouldShowAvatar, buildReplyContext } from './conversation'
-import { findMessageRowElement, messageRowId, messageRowKey } from './conversation/messageRowIdentity'
+import { messageRowId, messageRowKey } from './conversation/messageRowIdentity'
+import type { StaticRows } from './conversation/messageListBoundary'
 import { resolveRoomAvatar } from './conversation/roomSenderResolution'
+import { PREVIEW_MESSAGE_LIMIT } from '@/utils/previewMessageLimit'
 import { useNavigateToTarget } from '@/hooks/useNavigateToTarget'
 import { useWindowDrag, useTimeFormat, useMode } from '@/hooks'
 import { auroraSenderColor, nickColorSeed } from '@/utils/senderColor'
@@ -48,22 +52,31 @@ import { ArrowLeft, ExternalLink, Search } from 'lucide-react'
 /** Number of messages to load on each side of the target */
 const CONTEXT_BATCH_SIZE = 50
 
-function chatSearchContextRowId(message: Pick<BaseMessage, 'id' | 'from'> & Partial<Pick<BaseMessage, 'stanzaId' | 'originId'>>): string {
+export function chatSearchContextRowId(message: Parameters<typeof messageRowRef>[0] & { from: string }): string {
+  const archive = chatArchivePair(message)
+  if (archive) return JSON.stringify([message.from, 'account-archive', archive.by, archive.id])
   return JSON.stringify([message.from, message.stanzaId ? 'stanza' : message.originId ? 'origin' : 'client',
     message.stanzaId || message.originId || message.id])
 }
 
-/**
- * Re-assert budget for the scroll-to-target loop (see the scroll effect below).
- * The target row and its neighbours size asynchronously (avatars, media, link
- * previews), so a single scroll lands off-position; we recompute across frames
- * until the landing point stops moving. ~1.5s at 60fps covers typical settling.
- */
-const SCROLL_REASSERT_FRAMES = 90
-/** Consecutive stable frames before we consider the target settled. */
-const SCROLL_STABLE_FRAMES = 3
-/** Landing-point drift (px) treated as "not moved" between frames. */
-const SCROLL_DRIFT_PX = 2
+/** Joins the messages before and after a target into one list in time order, dropping the same message seen twice (cache and archive, or an edit). */
+export function mergeContextMessages(
+  before: (Message | RoomMessage)[],
+  after: (Message | RoomMessage)[],
+  conversationJid: string,
+  isRoom: boolean,
+): (Message | RoomMessage)[] {
+  const scope = roomScope(conversationJid)
+  const merged: (Message | RoomMessage)[] = []
+  for (const msg of [...before, ...after]) {
+    if (!merged.some(existing => isRoom
+      ? existing.type === 'groupchat' && msg.type === 'groupchat' && roomStanzaIdsMergeable(existing, msg) && sameLogicalMessage(scope, existing, msg)
+      : sameChatMessage(existing, msg))) {
+      merged.push(msg)
+    }
+  }
+  return merged.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())
+}
 
 export function SearchContextView({ onBack }: { onBack?: () => void }) {
   const { t } = useTranslation()
@@ -92,26 +105,26 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingOlder, setIsLoadingOlder] = useState(false)
   const [isHistoryComplete, setIsHistoryComplete] = useState(false)
+  // The first render after switching results still holds the previous result's messages and flags.
+  const [loadedResult, setLoadedResult] = useState<typeof previewResult>(null)
 
   const highlightedMessage = useMemo(() => {
     if (!previewResult) return null
     const identity = searchResultMessageIdentity(previewResult)
     if (previewResult.isRoom) return identity
     const candidates = messages.filter(message => message.type === 'chat' &&
-      message.conversationId === previewResult.conversationId && message.from === identity.from &&
-      !archiveIdentityConflict(message, identity) && sameLogicalMessage(CHAT_SCOPE, message, identity))
-    const authoritative = candidates.filter(message =>
+      message.conversationId === previewResult.conversationId && message.from === identity.from)
+    const archive = chatArchivePair(identity)
+    if (archive) return candidates.find(message => message.ownArchiveId === archive.id && message.ownArchiveBy === archive.by) ?? identity
+    const compatible = candidates.filter(message => sameChatMessage(message, identity))
+    const authoritative = compatible.filter(message =>
       identity.stanzaId && message.stanzaId === identity.stanzaId || identity.originId && message.originId === identity.originId)
-    const matches = authoritative.length ? authoritative : candidates
+    const matches = authoritative.length ? authoritative : compatible
     return (matches.length === 1 ? matches[0] : matches.find(message => +message.timestamp === previewResult.timestamp)) ?? identity
   }, [messages, previewResult])
   const previewRowId = highlightedMessage
     ? previewResult?.isRoom ? messageRowId(highlightedMessage) : chatSearchContextRowId(highlightedMessage)
     : undefined
-
-  // Scroll refs
-  const scrollRef = useRef<HTMLElement>(null)
-  const isAtBottomRef = useRef(false)
 
   // Load messages centered on the target
   useEffect(() => {
@@ -133,20 +146,20 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
         let after: (Message | RoomMessage)[]
 
         if (previewResult.isRoom) {
-          before = await getRoomMessages(previewResult.conversationId, {
+          before = await getMessages('room', previewResult.conversationId, {
             before: targetDate,
             limit: CONTEXT_BATCH_SIZE,
           })
-          after = await getRoomMessages(previewResult.conversationId, {
+          after = await getMessages('room', previewResult.conversationId, {
             after: new Date(targetDate.getTime() - 1),
             limit: CONTEXT_BATCH_SIZE,
           })
         } else {
-          before = await getMessages(previewResult.conversationId, {
+          before = await getMessages('chat', previewResult.conversationId, {
             before: targetDate,
             limit: CONTEXT_BATCH_SIZE,
           })
-          after = await getMessages(previewResult.conversationId, {
+          after = await getMessages('chat', previewResult.conversationId, {
             after: new Date(targetDate.getTime() - 1),
             limit: CONTEXT_BATCH_SIZE,
           })
@@ -178,20 +191,7 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
           }
         }
 
-        const scope = previewResult.isRoom
-          ? roomScope(previewResult.conversationId)
-          : CHAT_SCOPE
-        const merged: (Message | RoomMessage)[] = []
-        for (const msg of [...before, ...after]) {
-          if (!merged.some(existing => sameLogicalMessage(scope, existing, msg) &&
-            (previewResult.isRoom || !archiveIdentityConflict(existing, msg)) &&
-            (existing.type !== 'groupchat' || msg.type !== 'groupchat' || roomStanzaIdsMergeable(existing, msg)))) {
-            merged.push(msg)
-          }
-        }
-
-        // Sort by timestamp
-        merged.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())
+        const merged = mergeContextMessages(before, after, previewResult.conversationId, previewResult.isRoom)
 
         if (!cancelled) {
           setMessages(merged)
@@ -201,7 +201,10 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
         console.warn('Failed to load search context messages:', err)
         if (!cancelled) setMessages([])
       } finally {
-        if (!cancelled) setIsLoading(false)
+        if (!cancelled) {
+          setIsLoading(false)
+          setLoadedResult(previewResult)
+        }
       }
     }
 
@@ -209,94 +212,12 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
     return () => { cancelled = true }
   }, [previewResult])
 
-  // Scroll to the target message and apply persistent highlight.
-  // We handle this here instead of passing targetMessageId to MessageList/useMessageListScroll
-  // because the scroll hook's live-conversation behaviors (ResizeObserver auto-scroll,
-  // new message scroll-to-bottom, scroll state persistence) interfere with the static preview.
-  //
-  // The target row and the rows above it size asynchronously (avatars, media, link previews),
-  // so a single scroll computed from the first, unsettled layout lands the target off-position
-  // — often well above the fold once the content grows. We therefore re-assert the position
-  // across frames until the landing point stops moving (mirrors the live message-list path's
-  // marker/pin re-assert loops), bailing the moment the user takes over.
-  // Keyed on the TARGET (previewResult) + the initial load flag — NOT on messages.length.
-  // loadMessages sets `messages` and clears `isLoading` in one batched update, so this fires
-  // exactly once when the target's context is ready. Loading OLDER context on scroll-to-top
-  // uses a separate `isLoadingOlder` flag, so paginating never re-triggers this — the loop must
-  // not yank the user back to the target after they deliberately scrolled up.
-  useEffect(() => {
-    if (!previewResult || !previewRowId || isLoading) return
-
-    const scroller = scrollRef.current
-    if (!scroller) return
-
-    let raf = 0
-    let framesLeft = SCROLL_REASSERT_FRAMES
-    let stableFrames = 0
-    let landed = -1
-    let lastScrollHeight = -1
-    let userTookOver = false
-
-    // Any manual scroll gesture stops the loop so we never fight the user (e.g. once they
-    // scroll up to read context). Programmatic scrollTop writes never fire these events;
-    // covers wheel/trackpad, touch, and scrollbar drag.
-    const onUserTakeover = () => { userTookOver = true }
-    scroller.addEventListener('wheel', onUserTakeover, { passive: true })
-    scroller.addEventListener('touchstart', onUserTakeover, { passive: true })
-    scroller.addEventListener('mousedown', onUserTakeover, { passive: true })
-
-    const step = () => {
-      raf = 0
-      if (userTookOver) return
-      if (framesLeft-- <= 0) return
-
-      const el = findMessageRowElement(scroller, previewRowId)
-      if (!el) {
-        // Rows not mounted yet — keep waiting within the frame budget.
-        raf = requestAnimationFrame(step)
-        return
-      }
-
-      // Apply persistent highlight (no fade animation — this is a static preview).
-      el.classList.add('message-highlight-persistent')
-
-      // Position the target message ~1/3 down from the viewport top.
-      const scrollerRect = scroller.getBoundingClientRect()
-      const elementRect = el.getBoundingClientRect()
-      const elementTop = elementRect.top - scrollerRect.top + scroller.scrollTop
-      const desired = Math.max(0, elementTop - scroller.clientHeight / 3)
-      scroller.scrollTop = desired
-
-      // Converged once the landing point and content height both stop changing (rows have
-      // finished measuring). Use the post-write scrollTop (the browser clamps near the end).
-      const settledPos = landed >= 0 && Math.abs(scroller.scrollTop - landed) <= SCROLL_DRIFT_PX
-      const settledHeight = scroller.scrollHeight === lastScrollHeight
-      if (settledPos && settledHeight) {
-        if (++stableFrames >= SCROLL_STABLE_FRAMES) return
-      } else {
-        stableFrames = 0
-      }
-      landed = scroller.scrollTop
-      lastScrollHeight = scroller.scrollHeight
-      raf = requestAnimationFrame(step)
-    }
-
-    raf = requestAnimationFrame(step)
-
-    return () => {
-      if (raf) cancelAnimationFrame(raf)
-      scroller.removeEventListener('wheel', onUserTakeover)
-      scroller.removeEventListener('touchstart', onUserTakeover)
-      scroller.removeEventListener('mousedown', onUserTakeover)
-      // Clean up highlight when switching results
-      const el = scroller ? findMessageRowElement(scroller, previewRowId) : null
-      el?.classList.remove('message-highlight-persistent')
-    }
-  }, [previewResult, previewRowId, isLoading])
 
   // Load older messages on scroll to top
   const handleScrollToTop = useCallback(async () => {
     if (!previewResult || isLoadingOlder || isHistoryComplete || messages.length === 0) return
+    const limit = Math.min(CONTEXT_BATCH_SIZE, PREVIEW_MESSAGE_LIMIT - messages.length)
+    if (limit <= 0) return
 
     setIsLoadingOlder(true)
     try {
@@ -304,18 +225,18 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
       let older: (Message | RoomMessage)[]
 
       if (previewResult.isRoom) {
-        older = await getRoomMessages(previewResult.conversationId, {
+        older = await getMessages('room', previewResult.conversationId, {
           before: oldestTimestamp,
-          limit: CONTEXT_BATCH_SIZE,
+          limit,
         })
       } else {
-        older = await getMessages(previewResult.conversationId, {
+        older = await getMessages('chat', previewResult.conversationId, {
           before: oldestTimestamp,
-          limit: CONTEXT_BATCH_SIZE,
+          limit,
         })
       }
 
-      if (older.length < CONTEXT_BATCH_SIZE) {
+      if (older.length < limit) {
         setIsHistoryComplete(true)
       }
 
@@ -336,7 +257,7 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
     if (previewResult.isRoom) {
       navigateToRoom(previewResult.conversationId, messageRowRef(searchResultMessageIdentity(previewResult)))
     } else {
-      navigateToConversation(previewResult.conversationId, highlightedMessage.id)
+      navigateToConversation(previewResult.conversationId, chatArchivePair(highlightedMessage) ? messageRowRef(highlightedMessage) : highlightedMessage.id)
     }
   }, [previewResult, highlightedMessage, setPreviewResult, navigateToConversation, navigateToRoom])
 
@@ -353,19 +274,21 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
 
   if (!previewResult || !highlightedMessage) return null
 
+  const isAtMessageLimit = !isLoading && loadedResult === previewResult && messages.length >= PREVIEW_MESSAGE_LIMIT && !isHistoryComplete
+
   // Resolve conversation name
   const conversationName = previewResult.conversationName
 
   return (
     <div className="flex flex-col h-full bg-fluux-surface/50">
       {/* Header */}
-      <header className="h-14 px-4 flex items-center border-b border-fluux-bg shadow-sm gap-3" {...dragRegionProps}>
+      <header className="pane-header px-4 flex items-center border-b border-fluux-bg shadow-sm gap-3" {...dragRegionProps}>
         {/* Back button - mobile */}
         {onBack && (
           <button
             type="button"
             onClick={handleBack}
-            className="p-1 -ms-1 rounded hover:bg-fluux-hover md:hidden tap-target"
+            className="p-1 -ms-1 rounded hover:bg-fluux-hover multi-pane:hidden tap-target"
             aria-label={t('common.back', 'Back')}
           >
             <ArrowLeft className="size-5 text-fluux-muted rtl-mirror" />
@@ -379,7 +302,7 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
 
         {/* Conversation info */}
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium text-fluux-text truncate">
+          <div className="type-view-title text-fluux-text truncate !leading-tight">
             {conversationName}
           </div>
           <div className="text-xs text-fluux-muted">
@@ -390,6 +313,18 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
       </header>
 
       {/* Message list (read-only) */}
+      {isAtMessageLimit && (
+        <div className="px-4 py-2 border-b border-fluux-hover flex items-center justify-between gap-3 text-xs text-fluux-muted">
+          <span>{t('search.previewCapNotice', { limit: PREVIEW_MESSAGE_LIMIT })}</span>
+          <button
+            type="button"
+            onClick={handleGoToMessage}
+            className="px-2 py-1 font-medium rounded-md bg-fluux-brand/10 text-fluux-brand-on-tint hover:bg-fluux-brand/20 transition-colors flex-shrink-0"
+          >
+            {t('search.goToMessage')}
+          </button>
+        </div>
+      )}
       <div className="flex-1 flex flex-col min-h-0 p-1">
         <SearchContextMessageList
           messages={messages}
@@ -404,9 +339,8 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
           ownNickname={ownNickname}
           isDarkMode={isDarkMode}
           highlightTerms={highlightTerms}
-          scrollerRef={scrollRef}
-          isAtBottomRef={isAtBottomRef}
-          onScrollToTop={handleScrollToTop}
+          landOn={{ rowId: previewRowId, key: previewResult, holding: isLoading }}
+          onScrollToTop={messages.length >= PREVIEW_MESSAGE_LIMIT ? undefined : handleScrollToTop}
           isLoadingOlder={isLoadingOlder}
           isHistoryComplete={isHistoryComplete}
           isLoading={isLoading}
@@ -423,7 +357,7 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
           type="button"
           onClick={handleGoToMessage}
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md
-                     bg-fluux-brand/10 text-fluux-brand hover:bg-fluux-brand/20 transition-colors flex-shrink-0"
+                     bg-fluux-brand/10 text-fluux-brand-on-tint hover:bg-fluux-brand/20 transition-colors flex-shrink-0"
         >
           <ExternalLink className="size-3.5" />
           {t('search.goToMessage')}
@@ -450,8 +384,7 @@ export const SearchContextMessageList = memo(function SearchContextMessageList({
   ownNickname,
   isDarkMode,
   highlightTerms,
-  scrollerRef,
-  isAtBottomRef,
+  landOn,
   onScrollToTop,
   isLoadingOlder,
   isHistoryComplete,
@@ -469,8 +402,8 @@ export const SearchContextMessageList = memo(function SearchContextMessageList({
   ownNickname?: string | null
   isDarkMode?: boolean
   highlightTerms?: string[]
-  scrollerRef: React.RefObject<HTMLElement | null>
-  isAtBottomRef: React.MutableRefObject<boolean>
+  /** The row the preview lands on and highlights; a new `key` restarts the landing. */
+  landOn?: StaticRows<Message | RoomMessage>['landOn']
   onScrollToTop?: () => void
   isLoadingOlder?: boolean
   isHistoryComplete?: boolean
@@ -566,7 +499,7 @@ export const SearchContextMessageList = memo(function SearchContextMessageList({
           if (originalMsg?.isOutgoing) return ownNickname || getLocalPart(originalMsg.from)
           if (isRoom && originalMsg?.type === 'groupchat') return (originalMsg as RoomMessage).nick
           if (originalMsg) return contactsByJid.get(getBareJid(originalMsg.from))?.name || getLocalPart(originalMsg.from)
-          return fallbackId ? getLocalPart(fallbackId) : 'Unknown'
+          return fallbackId ? getLocalPart(fallbackId) : t('contacts.unknown')
         },
         (originalMsg, fallbackId, dark) => {
           if (originalMsg?.isOutgoing) return 'var(--fluux-text-self)'
@@ -599,6 +532,7 @@ export const SearchContextMessageList = memo(function SearchContextMessageList({
           const contact = senderId ? contactsByJid.get(senderId) : undefined
           return { avatarUrl: contact?.avatar, avatarIdentifier: senderId || 'unknown' }
         },
+        t,
         isDarkMode
       )
 
@@ -623,7 +557,6 @@ export const SearchContextMessageList = memo(function SearchContextMessageList({
             showAvatar={shouldShowAvatar(groupMessages, idx)}
             isGroupEnd={idx === groupMessages.length - 1 || shouldShowAvatar(groupMessages, idx + 1)}
             isLastOutgoing={false}
-            isLastMessage={false}
             hideToolbar
             senderName={senderName}
             senderColor={senderColor}
@@ -644,6 +577,7 @@ export const SearchContextMessageList = memo(function SearchContextMessageList({
             onEdit={noop}
             onDelete={noopAsync}
             onMediaLoad={onMediaLoad}
+            readOnlyActions
             isDarkMode={isDarkMode}
             replyContext={replyContext}
             formatTime={formatTime}
@@ -665,25 +599,21 @@ export const SearchContextMessageList = memo(function SearchContextMessageList({
       // since different results within one conversation must each get a fresh view. (staticMode
       // here disables virtualization, so there is no virtualizer cache to leak.)
       key={`${conversationId}:${isRoom ? messageRowId(highlightedMessage) : chatSearchContextRowId(highlightedMessage)}`}
-      messages={displayMessages}
       conversationId={conversationId}
-      scrollerRef={scrollerRef}
-      isAtBottomRef={isAtBottomRef}
-      onScrollToTop={onScrollToTop}
-      isLoadingOlder={isLoadingOlder}
-      isHistoryComplete={isHistoryComplete}
-      isLoading={isLoading}
-      staticMode
-      getStaticMessageId={isRoom ? undefined : chatSearchContextRowId}
+      timeline={{
+        messages: displayMessages,
+        history: { onLoadOlder: onScrollToTop, isLoadingOlder, isComplete: isHistoryComplete },
+      }}
+      staticRows={{ getId: isRoom ? undefined : chatSearchContextRowId, landOn }}
       renderMessage={renderMessage}
-      loadingState={
+      loading={isLoading ? (
         <div className="flex-1 flex items-center justify-center text-fluux-muted">
           <div className="flex items-center gap-2">
             <Search className="size-5 animate-pulse" />
             <span>{t('search.loadingContext')}</span>
           </div>
         </div>
-      }
+      ) : undefined}
     />
   )
 })

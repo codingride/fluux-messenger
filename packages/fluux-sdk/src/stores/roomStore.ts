@@ -1,5 +1,6 @@
+import { saveDateLookupPage } from './shared/dateLookupCache'
 import { badgeMessageKey } from '../diagnostics/badgeIdentity'
-import { handoffMessageUpdate, messageUpdateFields, withMessageCacheOperation } from './shared/messageUpdateHandoff'
+import { handoffMessageUpdate, messageUpdateFields } from './shared/messageUpdateHandoff'
 import { clearMessageIngressVersions } from './shared/messageIngress'
 import { isSpamModerated, moderationMetadata, roomRetractionAuthorized, type ModerationMetadata } from '../utils/moderation'
 import { backfillRoomStanzaId, roomStanzaIdsMergeable } from '../utils/roomStanzaId'
@@ -42,6 +43,7 @@ import {
 import { getBareJid, getResource } from '../core/jid'
 import { logInfo, logWarn } from '../core/logger'
 import * as messageCache from '../utils/messageCache'
+import { hasInboundRecovery, holdInboundRecovery, shareInboundRecovery } from '../core/modules/inboundRecovery'
 import * as searchIndex from '../utils/searchIndex'
 import type { GetMessagesOptions } from '../utils/messageCache'
 import * as mamState from './shared/mamState'
@@ -57,7 +59,7 @@ import {
 import {
 } from './shared/viewportEvidence'
 import {
-  matchesCorrectionTarget, reconcileCachedCorrections, reconcileCorrectionHandoff, refreshCachedCorrections,
+  matchesCorrectionTarget, reconcileCachedCorrections, reconcileCorrectionHandoff,
 } from './shared/correctionHandoff'
 import { createArchiveSaveChain } from './shared/archiveSaveChain'
 import * as draftState from './shared/draftState'
@@ -65,7 +67,7 @@ import * as timeline from './shared/messageTimeline'
 import { shouldUpdateLastMessage, shouldReplaceLastMessage, isPreviewableMessage, findLastNonIgnoredMessage, isResolvedSamePreview } from './shared/lastMessageUtils'
 import { derivePreviewAfterMerge } from './shared/previewState'
 import { addPendingRetraction, applyPendingRetractions, removePendingRetraction, type PendingRetraction } from './shared/pendingRetractions'
-import { retractRoomMessageInStorage, retractUnresidentRoomTarget } from './shared/retractionStorage'
+import { persistPendingRetractionTombstones, retractRoomMessageInStorage, retractUnresidentRoomTarget } from './shared/retractionStorage'
 import { rowRefOfPointer } from './shared/readPointer'
 import {
   foldPendingRemoteDisplayed,
@@ -75,19 +77,25 @@ import { loadRoomReadState, saveRoomReadState, clearRoomReadState, _clearAllRoom
 import { ignoreStore, isMessageFromIgnoredUser, isReplyToIgnoredUser, type IgnoredUser } from './ignoreStore'
 import { roomActivityTone } from './roomSelectors'
 import * as notifState from './shared/notificationState'
+import { hasBadgeActivity, notifiesForAllMessages, notifyLevelUpdates, type NotifyLevel } from '../core/notifyLevel'
 import { markerDebugLog } from '../utils/markerDebug'
 import { connectionStore } from './connectionStore'
 import { buildScopedStorageKey, captureStorageScope, getStorageScopeJid } from '../utils/storageScope'
 import { resolveCoverageBottom } from './shared/mamCoverage'
 import { createArchiveMerge, type ArchiveMergeOptions } from './archiveMerge'
 import { createReadTracker, readFieldsOf, withDivider, type ReadStateView } from './readTracker'
-import { schedule, flush as flushThrottledStorage } from './shared/throttledStorage'
+import { schedule, cancel, flushKey, flush as flushThrottledStorage } from './shared/throttledStorage'
+import { ensureRetractionLedgerForArrival, isRetractionLedgerReady } from '../utils/retractedIdentities'
 import { scheduleDurableMaps, cancelDurableMaps, forgetAllDurableMapBaselines, noteCoverageTransition } from './shared/durableMapPersist'
 // Sliding-window bound (messages kept resident per room; rest live in IndexedDB + MAM). Read via
 // getResidentWindowSize() so a DEV/DEMO/TEST caller can shrink it — see shared/residentWindow.ts.
 import { getResidentWindowSize } from './shared/residentWindow'
+import { withoutRowsPastSlice } from './shared/aroundTail'
+import { createCacheLoaders, type CacheLoaderAdapter } from './shared/cacheLoaders'
 import { lastMessageTimestamp, clearCoverageEntry, clearGapAnchor } from './shared/keyedMapEdits'
 import { sortMessagesByTimestamp } from './shared/messageArrayUtils'
+import { noteSavedCopyChanged } from './savedStore'
+import { timedActivation } from '../utils/measure'
 
 /**
  * Carry a previously-resolved avatar across a presence update.
@@ -122,30 +130,33 @@ function getRoomDraftsStorageKey(jid?: string | null): string {
   return buildScopedStorageKey(ROOM_DRAFTS_STORAGE_KEY_BASE, jid)
 }
 
-/**
- * Load room drafts from localStorage.
- */
-function loadDraftsFromStorage(jid?: string | null): Map<string, string> {
+const PUBLIC_DRAFT_MARKER = 'public'
+
+function loadDraftsFromStorage(jid?: string | null): Pick<RoomState, 'drafts' | 'ordinaryDrafts'> {
   const storageKey = getRoomDraftsStorageKey(jid)
   try {
     const stored = localStorage.getItem(storageKey)
     if (stored) {
-      const entries = JSON.parse(stored) as [string, string][]
-      return new Map(entries)
+      const entries = JSON.parse(stored) as [string, string, unknown?][]
+      const drafts = new Map<string, string>()
+      const ordinaryDrafts = new Set<string>()
+      for (const [id, text, marker] of entries) {
+        drafts.set(id, text)
+        if (marker === PUBLIC_DRAFT_MARKER) ordinaryDrafts.add(id)
+        else ordinaryDrafts.delete(id)
+      }
+      return { drafts, ordinaryDrafts }
     }
   } catch {
-    // Ignore parse errors
+    // Unreadable local drafts must not prevent opening rooms.
   }
-  return new Map()
+  return { drafts: new Map(), ordinaryDrafts: new Set() }
 }
 
-/**
- * Save room drafts to localStorage.
- */
-function saveDraftsToStorage(drafts: Map<string, string>, jid?: string | null): void {
-  // Lazy: a coalesced write never pays for the stringify. Error absorption
-  // lives in the throttle.
-  schedule(getRoomDraftsStorageKey(jid), () => JSON.stringify(Array.from(drafts.entries())))
+function saveDraftsToStorage(drafts: Map<string, string>, ordinaryDrafts: Set<string>, jid?: string | null): void {
+  // The third tuple element is ignored by older Map-based readers; losing it safely withholds a draft.
+  schedule(getRoomDraftsStorageKey(jid), () => JSON.stringify(Array.from(drafts, ([id, text]) =>
+    ordinaryDrafts.has(id) ? [id, text, PUBLIC_DRAFT_MARKER] : [id, text])))
 }
 
 /**
@@ -155,7 +166,6 @@ function saveDraftsToStorage(drafts: Map<string, string>, jid?: string | null): 
  * - votedPollIds: polls the user has voted on (set by SDK after successful vote)
  * - dismissedPollIds: polls the user dismissed with X (UI preference)
  *
- * Both use the same serialization pattern as drafts: [roomJid, messageId[]][].
  */
 const ROOM_VOTED_POLLS_STORAGE_KEY_BASE = 'fluux-room-voted-polls'
 const ROOM_DISMISSED_POLLS_STORAGE_KEY_BASE = 'fluux-room-dismissed-polls'
@@ -378,12 +388,44 @@ function loadPendingRetractionsFromStorage(jid?: string | null): Map<string, Pen
   return new Map()
 }
 
-function savePendingRetractionsToStorage(pending: Map<string, PendingRetraction[]>, jid?: string | null): void {
-  try {
-    localStorage.setItem(getRoomPendingRetractionsStorageKey(jid), JSON.stringify([...pending.entries()]))
-  } catch {
-    // Ignore storage errors (quota exceeded, etc.)
+interface PendingRoomRecovery {
+  scope: string | null
+  roomJid: string
+  record: PendingRetraction
+  onSnapshot: (containsRecord: boolean) => void
+  finish: () => void
+}
+
+const pendingRoomRecoveries = new Set<PendingRoomRecovery>()
+let roomPendingWriteKey: string | undefined
+
+function cancelRoomPendingRecovery(): void {
+  pendingRoomRecoveries.clear()
+  if (roomPendingWriteKey) cancel(roomPendingWriteKey)
+  roomPendingWriteKey = undefined
+}
+
+function coversRoomRetraction(saved: PendingRetraction, requested: PendingRetraction): boolean {
+  return saved.targetId === requested.targetId && saved.actorJid === requested.actorJid
+    && saved.actorOccupantId === requested.actorOccupantId && (!requested.moderation || !!saved.moderation)
+}
+
+function savePendingRetractionsToStorage(pending: Map<string, PendingRetraction[]>, scope = getStorageScopeJid()): void {
+  const key = getRoomPendingRetractionsStorageKey(scope)
+  const produce = () => JSON.stringify([...pending.entries()])
+  // Cleanup of a retired account must not queue a write that can outlive its data.
+  if (scope !== getStorageScopeJid()) {
+    try { localStorage.setItem(key, produce()) } catch { /* Leave the already-saved record. */ }
+    return
   }
+  roomPendingWriteKey = key
+  schedule(key, produce, () => {
+    for (const recovery of pendingRoomRecoveries) {
+      if (recovery.scope !== scope) continue
+      recovery.onSnapshot(pending.get(recovery.roomJid)?.some(record => coversRoomRetraction(record, recovery.record)) ?? false)
+    }
+  })
+  flushKey(key)
 }
 
 // Serializes this store's archive-page writes; see shared/archiveSaveChain.ts.
@@ -496,7 +538,7 @@ export const roomReadTracker = createReadTracker('room', {
     void (options ? store.recomputeUnreadForRoom(roomJid, options) : store.recomputeUnreadForRoom(roomJid))
   },
   loadStashedMarkerRows: async (roomJid, stanzaId) => {
-    const marker = await messageCache.getRoomMessageByStanzaId(roomJid, stanzaId)
+    const marker = await messageCache.getMessageByStanzaId('room', roomJid, stanzaId)
     return marker ? withFloorPointerRow(roomJid, marker) : null
   },
   captureCacheRead: captureRoomCacheRead,
@@ -513,7 +555,7 @@ export const roomReadTracker = createReadTracker('room', {
   countUnreadFromArchive: (roomJid, range) => {
     const users = ignoreStore.getState().getIgnoredForRoom(roomJid)
     const cache = roomStore.getState().roomRuntime.get(roomJid)?.nickToJidCache
-    return messageCache.countRoomUnreadInArchive(roomJid, range,
+    return messageCache.countUnreadInArchive('room', roomJid, range,
       users.length ? (message => matchesRoomVisibility(message, users, cache)) : undefined)
   },
   archiveReadyForCounting: (roomJid) => {
@@ -560,11 +602,10 @@ const roomArchiveMerge = createArchiveMerge<RoomMessage>('room', {
   replayRetractions: (roomJid, page) => {
     if (!roomStore.getState().rooms.has(roomJid)) return page
     const replay = resolveRoomPendingRetractions(roomStore.getState(), roomJid, page, { persist: false })
-    if (replay.pendingRetractions) roomStore.setState({ pendingRetractions: replay.pendingRetractions })
     return replay.messages
   },
   lastHeldTimestamp: (roomJid) => roomStore.getState().getRoomLastTimestamp(roomJid),
-  saveRows: (rows) => messageCache.saveRoomMessages(rows),
+  saveRows: (rows) => messageCache.saveMessages('room', rows),
   saves: roomArchiveSaves,
   readTracker: roomReadTracker,
   pendingRemoteMarker: (roomJid) => roomReadView(roomStore.getState(), roomJid)?.pendingRemoteMarker,
@@ -712,7 +753,7 @@ function roomTimelineConfig(): timeline.TimelineConfig<RoomMessage> {
 const ROOM_ENTITY_FIELDS = Object.keys({
   jid: true, name: true, nickname: true, joined: true, isJoining: true,
   subject: true, avatar: true, avatarHash: true, avatarFromPresence: true,
-  isBookmarked: true, autojoin: true, password: true, isQuickChat: true,
+  isBookmarked: true, autojoin: true, password: true, bookmarkNick: true, bookmarkExtensions: true, isQuickChat: true,
   supportsMAM: true, supportsReactions: true, supportsHats: true,
   supportsModeration: true, isIrcGateway: true, isNonAnonymous: true,
   isPrivate: true, muted: true,
@@ -720,7 +761,7 @@ const ROOM_ENTITY_FIELDS = Object.keys({
 
 const ROOM_META_FIELDS = Object.keys({
   unreadCount: true, mentionsCount: true, typingUsers: true, notifyAll: true,
-  notifyAllPersistent: true, readPointer: true, historyFloor: true,
+  notifyAllPersistent: true, notifyOff: true, notifyOffPersistent: true, readPointer: true, historyFloor: true,
   pendingRemoteDisplayedStanzaId: true, lastMessage: true, lastInteractedAt: true,
 } satisfies Record<keyof RoomMetadata, true>) as readonly (keyof RoomMetadata)[]
 
@@ -740,6 +781,14 @@ function pickFields<T extends object>(source: object, fields: readonly (keyof T 
     if (field in source) picked[field] = (source as Record<string, unknown>)[field]
   }
   return picked as Partial<T>
+}
+
+function clearEmptyRoomArchiveProof(states: Map<string, HistoryQueryState>, roomJid: string): Map<string, HistoryQueryState> {
+  const current = states.get(roomJid)
+  if (!current?.emptyArchiveProof && !current?.emptyArchiveMembership) return states
+  const next = new Map(states)
+  next.set(roomJid, { ...current, emptyArchiveProof: undefined, emptyArchiveMembership: undefined })
+  return next
 }
 
 /**
@@ -762,6 +811,7 @@ function commitRoomUpdate(
   const newRooms = new Map(state.rooms)
   newRooms.set(roomJid, { ...existing, ...update })
   const result: Partial<RoomState> = { rooms: newRooms }
+  if (update.joined === false) result.mamQueryStates = clearEmptyRoomArchiveProof(state.mamQueryStates, roomJid)
 
   const entityPatch = pickFields<RoomEntity>(update, ROOM_ENTITY_FIELDS as readonly (keyof RoomEntity & string)[])
   if (Object.keys(entityPatch).length > 0) {
@@ -819,7 +869,7 @@ function resolveRoomPendingRetractions(
   roomJid: string,
   slice: StoredRoomMessage[],
   options: { persist?: boolean } = {}
-): { messages: StoredRoomMessage[]; pendingRetractions?: RoomState['pendingRetractions'] } {
+): { messages: StoredRoomMessage[] } {
   const pending = state.pendingRetractions.get(roomJid)
   if (!pending || pending.length === 0) return { messages: slice }
 
@@ -830,17 +880,34 @@ function resolveRoomPendingRetractions(
   )
   if (remaining.length === pending.length) return { messages }
 
-  if (options.persist !== false) {
-    for (const { message, retractedAt } of resolved) {
-      void retractRoomMessageInStorage(roomJid, message, { retractedAt, ...moderationMetadata(message) })
+  const accountScope = getStorageScopeJid()
+  const isCurrent = captureRoomCacheRead(roomJid)
+  const resolvedRecords = new Set(pending.filter(record => !remaining.includes(record)))
+  const durability = options.persist === false
+    ? persistPendingRetractionTombstones({ kind: 'room', entityId: roomJid, accountScope }, resolved)
+    : Promise.all(resolved.map(({ message, retractedAt }) =>
+        retractRoomMessageInStorage(roomJid, message, { retractedAt, ...moderationMetadata(message) }, accountScope, true)
+      )).then(results => results.every(Boolean))
+  void durability.then(confirmed => {
+    if (!confirmed || !isCurrent()) return
+    const retired = [...resolvedRecords]
+    for (const recovery of pendingRoomRecoveries) {
+      if (recovery.scope === accountScope && recovery.roomJid === roomJid
+        && retired.some(record => coversRoomRetraction(record, recovery.record))) recovery.finish()
     }
-  }
-
-  const nextPending = new Map(state.pendingRetractions)
-  if (remaining.length === 0) nextPending.delete(roomJid)
-  else nextPending.set(roomJid, remaining)
-  savePendingRetractionsToStorage(nextPending)
-  return { messages, pendingRetractions: nextPending }
+    roomStore.setState(current => {
+      const existing = current.pendingRetractions.get(roomJid)
+      if (!existing) return current
+      const retained = existing.filter(record => !resolvedRecords.has(record))
+      if (retained.length === existing.length) return current
+      const next = new Map(current.pendingRetractions)
+      if (retained.length) next.set(roomJid, retained)
+      else next.delete(roomJid)
+      savePendingRetractionsToStorage(next, accountScope)
+      return { pendingRetractions: next }
+    })
+  }, error => logWarn(`Failed to confirm retraction tombstone: ${String(error)}`))
+  return { messages }
 }
 
 /**
@@ -926,10 +993,11 @@ function mergeCachedRoomAround(
   roomJid: string,
   cachedMessages: RoomMessage[],
   anchorRow: MessageRowRef,
-  contextBefore: number
+  contextBefore: number,
+  tailTruncated = false
 ): Partial<Pick<RoomState, 'rooms' | 'messages' | 'windowAtLiveEdge' | 'roomMeta' | 'pendingRetractions'>> | null {
   if (!state.rooms.has(roomJid)) return null
-  const resident = state.messages.get(roomJid) ?? []
+  const resident = withoutRowsPastSlice(state.messages.get(roomJid) ?? [], cachedMessages, tailTruncated)
   const { merged, newestEvicted } = timeline.aroundSlice(
     reconcileCachedCorrections(resident, cachedMessages, getStorageScopeJid()),
     cachedMessages,
@@ -937,14 +1005,18 @@ function mergeCachedRoomAround(
     contextBefore,
     roomTimelineConfig()
   )
-  return commitCachedRoomMessages(state, roomJid, merged, newestEvicted ? false : undefined)
+  return commitCachedRoomMessages(state, roomJid, merged, newestEvicted || tailTruncated ? false : undefined)
 }
 
-function captureRoomCacheRead(roomJid: string): () => boolean {
+function captureRoomCacheRead(roomJid: string) {
   const scope = captureStorageScope()
   const epoch = roomCacheEpoch
   const entityEpoch = currentRoomEntityEpoch(roomJid)
-  return () => scope.isCurrent() && epoch === roomCacheEpoch && entityEpoch === currentRoomEntityEpoch(roomJid)
+  const sameAccount = () => scope.isCurrent() && epoch === roomCacheEpoch
+  const sameRoom = () => entityEpoch === currentRoomEntityEpoch(roomJid)
+  return Object.assign(() => sameAccount() && sameRoom(), {
+    discarded: () => sameAccount() && !sameRoom(),
+  })
 }
 
 function commitCachedRoomMessages(state: RoomState, roomJid: string, rawMerged: RoomMessage[], atLiveEdge?: boolean) {
@@ -979,8 +1051,35 @@ function commitCachedRoomMessages(state: RoomState, roomJid: string, rawMerged: 
   return {
     ...written,
     roomMeta: newMeta,
-    ...(resolvedRetractions.pendingRetractions ? { pendingRetractions: resolvedRetractions.pendingRetractions } : {}),
   }
+}
+
+/** Plugs the room window into the shared cache loaders (see shared/cacheLoaders.ts). */
+const roomCacheLoaderAdapter: CacheLoaderAdapter<RoomMessage, RoomState> = {
+  kind: 'room',
+  captureRead: captureRoomCacheRead,
+  cacheUnavailable: () => !messageCache.isMessageCacheAvailable(),
+  unknown: (state, id) => !state.rooms.has(id),
+  residentOf: (state, id) => state.messages.get(id) ?? [],
+  timelineConfig: roomTimelineConfig,
+  reconcileAround: (resident, cached) => reconcileCachedCorrections(resident, cached, getStorageScopeJid()),
+  reconcilePage: (resident, cached) => reconcileCachedCorrections(resident, cached, getStorageScopeJid()),
+  mergeLatest: mergeCachedRoomMessages,
+  mergeAround: mergeCachedRoomAround,
+  commit: commitCachedRoomMessages,
+  // The flag is forced true even when the merge changed nothing.
+  reachLiveEdge: (state, id, update) => {
+    const base = update?.windowAtLiveEdge ?? state.windowAtLiveEdge
+    if (base.get(id) === true) return update
+    return { ...(update ?? {}), windowAtLiveEdge: new Map(base).set(id, true) }
+  },
+  parked: (state, id) => timeline.isParkedOffLiveEdge(state.messages.get(id) ?? [], state.windowAtLiveEdge.get(id) !== false),
+  beforePublish: flushPendingRoomOccupants,
+  isHidden: isSpamModerated,
+  failure: (operation, error) => {
+    const what = { latest: 'room messages', around: 'room messages around anchor', older: 'older room messages', newer: 'newer room messages' }[operation]
+    console.error(`Failed to load ${what} from IndexedDB:`, error)
+  },
 }
 
 /**
@@ -1048,10 +1147,16 @@ export interface RoomState {
   // Lets the UI hold a neutral loading surface during the async gap instead of
   // flashing the "nothing selected" empty state on tab switch.
   activationPending: boolean
+  /** Requested room during hydration; never part of persisted room data. */
+  activationTarget: string | null
+  /** Identity lets observers capture operation guards before either hydration read. */
+  pendingActivation: { roomJid: string } | null
   // Easter egg animation state (ephemeral)
   activeAnimation: { roomJid: string; animation: string; senderName?: string } | null
   // Message drafts per room (persisted to localStorage separately)
   drafts: Map<string, string>
+  /** Only confirmed public text may be advertised as an ordinary draft. */
+  ordinaryDrafts: Set<string>
   // Poll state per room (persisted to localStorage separately)
   // votedPollIds: polls the local user has voted on — safety net when reactions are not yet loaded from MAM
   // dismissedPollIds: polls the user dismissed with X — UI preference
@@ -1062,7 +1167,8 @@ export interface RoomState {
   // Persisted history-gap intervals per room (survives reload; drives the gap marker)
   roomGaps: GapMap
   // Persisted contiguous-with-live coverage per room (positive twin of roomGaps;
-  // survives fresh sessions and gap closure). See shared/mamCoverage.ts.
+  // survives fresh sessions and gap closure). A durable live row after a proven
+  // empty room archive can establish the first anchor too. See shared/mamCoverage.ts.
   roomCoverage: Map<string, CoverageRecord>
   // Rooms the user has acknowledged as non-anonymous (issue #37) — warn once, not
   // on every reconnect. Persisted to localStorage separately and scoped per account.
@@ -1089,6 +1195,17 @@ export interface RoomState {
    * Stable public API. The versions are ephemeral and reset with the store.
    */
   interiorPlacementVersions: Map<string, number>
+  /**
+   * Whether `rooms` holds the account's bookmarked rooms: the session has read
+   * its bookmarks, or resumed a stream with the rooms it already had. A fresh
+   * start is online, and its roster loaded, before the bookmarks arrive, so a
+   * room missing from `rooms` until then may still be on its way.
+   *
+   * @remarks
+   * Ephemeral; it resets with the store on account switch and logout, and
+   * stays set through a reconnect, which keeps the rooms it had.
+   */
+  bookmarksLoaded: boolean
 
   // Actions
   /**
@@ -1101,6 +1218,8 @@ export interface RoomState {
   setRoomJoined: (roomJid: string, joined: boolean) => void
   /** Reset joined/isJoining for all rooms (called on fresh session after reconnect) */
   markAllRoomsNotJoined: () => void
+  /** Record that `rooms` holds the account's bookmarked rooms (see `bookmarksLoaded`). */
+  markBookmarksLoaded: () => void
   addOccupant: (roomJid: string, occupant: RoomOccupant) => void
   batchAddOccupants: (roomJid: string, occupants: RoomOccupant[]) => void
   removeOccupant: (roomJid: string, nick: string) => void
@@ -1124,14 +1243,18 @@ export interface RoomState {
     isLiveArrival?: boolean
     incrementUnread?: boolean
     incrementMentions?: boolean
+    /** A delayed message the sender marks as a missed live message, not join-time history: count it unread. */
+    treatDelayedAsNew?: boolean
     onAccepted?: () => void
   }) => void
-  waitForMessageArrivals: (roomJid: string) => Promise<boolean> | undefined
+  waitForMessageArrivals: (roomJid: string, discard?: () => void) => Promise<boolean> | undefined
   updateReactions: (roomJid: string, messageId: string, reactorNick: string, emojis: string[]) => void
   resolveCorrectionReferences: (roomJid: string, targetId: string, actor: MessageActor) => Promise<CorrectionReferences | null | undefined>
+  saveDateLookupPage: (roomJid: string, messages: RoomMessage[], reachesLive: boolean) => Promise<boolean>
   reconcileHistoryMessages: (messages: RoomMessage[], options?: { retractionsOnly?: boolean }) => Promise<RoomMessage[]>
   /** Room-scoped archive lookup for message links, without hydrating a resident window. */
   getMessageByArchiveId: (roomJid: string, stanzaId: string) => Promise<RoomMessage | null>
+  getMessageByReference: (roomJid: string, reference: string, additional: readonly RoomMessage[], from: string) => Promise<RoomMessage | null>
   /** Persist bounded context without changing live history, previews or read state. */
   saveMessageLinkContext: (roomJid: string, messages: RoomMessage[]) => Promise<boolean>
   updateMessage: (
@@ -1150,9 +1273,13 @@ export interface RoomState {
    * Reconcile a non-active room's unread count against the durable archive
    *: a coverage-gated cursor count from the effective read boundary,
    * plus the transient (`noLocalStore`) overlay, capped at 999 — never a
-   * bounded resident/cache slice. Commits only on an exact derivation; every
-   * uncertain case (pointerless-with-count, incomplete coverage) leaves the
-   * last TRUSTED count untouched rather than writing a provisional one.
+   * bounded resident/cache slice. Commits only a derivation that is exact for
+   * the history it covers; every uncertain case (a pointerless derivation
+   * below the shown count, incomplete coverage) leaves the last TRUSTED count
+   * untouched rather than writing a provisional one. With a read pointer the
+   * committed count is exact. Without one it is a lower bound: the derivation
+   * sees history from the floor only, and a higher one replaces unread from
+   * before the floor rather than adding to it (see `pointerlessDefers`).
    * Mentions stay on the live `+1` path, but a proven zero unread count
    * clears `mentionsCount` too. Latest-wins across concurrent recounts
    * for the same room.
@@ -1182,7 +1309,7 @@ export interface RoomState {
    * @param actorOccupantId - XEP-0421 occupant-id when advertised; preferred over the nick.
    * @param moderation - Metadata from an already verified room-service moderation event.
    */
-  recordPendingRetraction: (roomJid: string, targetId: string, actorJid: string, actorOccupantId?: string, moderation?: ModerationMetadata) => void
+  recordPendingRetraction: (roomJid: string, targetId: string, actorJid: string, actorOccupantId?: string, moderation?: ModerationMetadata, arrival?: object) => void
   /**
    * Epoch ms of the room's persisted last-known message (the entity preview),
    * or undefined. Used as a last-resort forward catch-up cursor so a persisted
@@ -1247,7 +1374,12 @@ export interface RoomState {
   setTyping: (roomJid: string, nick: string, isTyping: boolean) => void
 
   // Bookmark actions
-  setBookmark: (roomJid: string, bookmark: { name: string; nick: string; autojoin?: boolean; password?: string; notifyAll?: boolean }) => void
+  /**
+   * Record the room's bookmark. `nick` sets the nickname only while Fluux is
+   * neither in the room nor joining it; `bookmarkNick` always records the
+   * bookmark's own (see Room.bookmarkNick).
+   */
+  setBookmark: (roomJid: string, bookmark: { name: string; nick: string; bookmarkNick?: string; autojoin?: boolean; password?: string; notifyLevel?: NotifyLevel; extensions?: string[] }) => void
   removeBookmark: (roomJid: string) => void
 
   // Non-anonymous room acknowledgement (issue #37)
@@ -1258,13 +1390,15 @@ export interface RoomState {
 
   // Notification settings
   setNotifyAll: (roomJid: string, notifyAll: boolean, persistent?: boolean) => void
+  setNotifyLevel: (roomJid: string, level: NotifyLevel, persistent?: boolean) => void
 
   // Easter egg animations
   triggerAnimation: (roomJid: string, animation: string, senderName?: string) => void
   clearAnimation: () => void
 
   // Draft management
-  setDraft: (roomJid: string, text: string) => void
+  /** Unclassified restored text must not be marked ordinary without an explicit public edit. */
+  setDraft: (roomJid: string, text: string, options?: { ordinary?: boolean }) => void
   getDraft: (roomJid: string) => string
   clearDraft: (roomJid: string) => void
 
@@ -1294,8 +1428,9 @@ export interface RoomState {
   loadNewerMessagesFromCache: (roomJid: string, limit?: number) => Promise<RoomMessage[]>
   /**
    * Room counterpart of {@link ChatState.recenterToLatest} for the jump-to-latest action.
+   * Resolves false when the cache could not be read.
    */
-  recenterToLatest: (roomJid: string) => Promise<void>
+  recenterToLatest: (roomJid: string) => Promise<boolean>
   /** Load only the latest message from cache for sidebar preview (doesn't modify messages array) */
   loadPreviewFromCache: (roomJid: string) => Promise<RoomMessage | null>
   /**
@@ -1385,14 +1520,14 @@ function flushPendingRoomOccupants(roomJid: string): void {
 }
 
 function createEmptyRoomState(
-  drafts: Map<string, string> = new Map(),
+  draftStorage: Pick<RoomState, 'drafts' | 'ordinaryDrafts'> = { drafts: new Map(), ordinaryDrafts: new Set() },
   votedPollIds: Map<string, Set<string>> = new Map(),
   dismissedPollIds: Map<string, Set<string>> = new Map(),
   roomGaps: GapMap = new Map(),
   acknowledgedNonAnonymousRooms: Set<string> = new Set(),
   roomCoverage: Map<string, CoverageRecord> = new Map(),
   pendingRetractions: Map<string, PendingRetraction[]> = new Map(),
-): Pick<RoomState, 'rooms' | 'roomEntities' | 'roomMeta' | 'roomRuntime' | 'messages' | 'lastArrivedMessage' | 'windowAtLiveEdge' | 'activeRoomJid' | 'activationPending' | 'activeAnimation' | 'drafts' | 'votedPollIds' | 'dismissedPollIds' | 'mamQueryStates' | 'roomGaps' | 'roomCoverage' | 'acknowledgedNonAnonymousRooms' | 'pendingRetractions' | 'targetMessageId' | 'firstNewMessageMarkers' | 'firstNewMessageCounts' | 'interiorPlacementVersions'> {
+): Pick<RoomState, 'rooms' | 'roomEntities' | 'roomMeta' | 'roomRuntime' | 'messages' | 'lastArrivedMessage' | 'windowAtLiveEdge' | 'activeRoomJid' | 'activationPending' | 'activationTarget' | 'pendingActivation' | 'activeAnimation' | 'drafts' | 'ordinaryDrafts' | 'votedPollIds' | 'dismissedPollIds' | 'mamQueryStates' | 'roomGaps' | 'roomCoverage' | 'acknowledgedNonAnonymousRooms' | 'pendingRetractions' | 'targetMessageId' | 'firstNewMessageMarkers' | 'firstNewMessageCounts' | 'interiorPlacementVersions' | 'bookmarksLoaded'> {
   return {
     rooms: new Map(),
     roomEntities: new Map(),
@@ -1403,8 +1538,10 @@ function createEmptyRoomState(
     windowAtLiveEdge: new Map(),
     activeRoomJid: null,
     activationPending: false,
+    activationTarget: null,
+    pendingActivation: null,
     activeAnimation: null,
-    drafts,
+    ...draftStorage,
     votedPollIds,
     dismissedPollIds,
     mamQueryStates: new Map(),
@@ -1416,6 +1553,7 @@ function createEmptyRoomState(
     firstNewMessageMarkers: new Map(),
     firstNewMessageCounts: new Map(),
     interiorPlacementVersions: new Map(),
+    bookmarksLoaded: false,
   }
 }
 
@@ -1439,6 +1577,8 @@ export const roomStore = createStore<RoomState>()(
         isBookmarked: room.isBookmarked,
         autojoin: room.autojoin,
         password: room.password,
+        bookmarkNick: room.bookmarkNick,
+        bookmarkExtensions: room.bookmarkExtensions,
         isQuickChat: room.isQuickChat,
         supportsMAM: room.supportsMAM,
         supportsReactions: room.supportsReactions,
@@ -1464,6 +1604,8 @@ export const roomStore = createStore<RoomState>()(
         typingUsers: room.typingUsers,
         notifyAll: room.notifyAll,
         notifyAllPersistent: room.notifyAllPersistent,
+        notifyOff: room.notifyOff,
+        notifyOffPersistent: room.notifyOffPersistent,
         ...resolveRoomReadPosition(existingMeta, room, restoredReadState),
         // Written ONCE, when the room enters our world, and never again — that
         // is what makes it a lifecycle fact rather than a second read position.
@@ -1521,6 +1663,7 @@ export const roomStore = createStore<RoomState>()(
         roomMeta: newMeta,
         roomRuntime: newRuntime,
         messages: newMessages,
+        ...(!room.joined && { mamQueryStates: clearEmptyRoomArchiveProof(state.mamQueryStates, room.jid) }),
       }
     })
   },
@@ -1532,7 +1675,11 @@ export const roomStore = createStore<RoomState>()(
   removeRoom: (roomJid) => {
     clearMessageIngressVersions('room', roomJid)
     // Delete messages from IndexedDB (non-blocking)
-    void messageCache.deleteRoomMessages(roomJid)
+    void messageCache.deleteConversationMessages('room', roomJid)
+    // The search index keeps its own copy of every body: drop it too, or
+    // search keeps finding the removed room's text.
+    void searchIndex.removeConversation('room', roomJid)
+      .catch(error => logWarn(`Failed to purge search index for room: ${String(error)}`))
     // The durable cursors describe messages that no longer exist: drop them
     // with the cache, and invalidate in-flight deferred commits so one can't
     // resurrect an entry for the removed room.
@@ -1568,6 +1715,7 @@ export const roomStore = createStore<RoomState>()(
         messages: newMessages,
         lastArrivedMessage: newLastArrivedMessage,
         windowAtLiveEdge: newLiveEdge,
+        mamQueryStates: clearEmptyRoomArchiveProof(state.mamQueryStates, roomJid),
       }
       if (state.roomGaps.has(roomJid)) {
         const newGaps = new Map(state.roomGaps)
@@ -1611,6 +1759,7 @@ export const roomStore = createStore<RoomState>()(
         unreadCount: joined ? existing.unreadCount : 0,
         mentionsCount: joined ? existing.mentionsCount : 0,
         notifyAll: joined ? existing.notifyAll : undefined,
+        notifyOff: joined ? existing.notifyOff : undefined,
       }
       newRooms.set(roomJid, updatedRoom)
 
@@ -1630,10 +1779,12 @@ export const roomStore = createStore<RoomState>()(
           unreadCount: joined ? existingMeta.unreadCount : 0,
           mentionsCount: joined ? existingMeta.mentionsCount : 0,
           notifyAll: joined ? existingMeta.notifyAll : undefined,
+          notifyOff: joined ? existingMeta.notifyOff : undefined,
         })
       }
 
-      return { rooms: newRooms, roomEntities: newEntities, roomMeta: newMeta }
+      return { rooms: newRooms, roomEntities: newEntities, roomMeta: newMeta,
+        ...(!joined ? { mamQueryStates: clearEmptyRoomArchiveProof(state.mamQueryStates, roomJid) } : {}) }
     })
   },
 
@@ -1653,8 +1804,14 @@ export const roomStore = createStore<RoomState>()(
         }
       }
 
-      return { rooms: newRooms, roomEntities: newEntities }
+      let mamQueryStates = state.mamQueryStates
+      for (const jid of mamQueryStates.keys()) mamQueryStates = clearEmptyRoomArchiveProof(mamQueryStates, jid)
+      return { rooms: newRooms, roomEntities: newEntities, mamQueryStates }
     })
+  },
+
+  markBookmarksLoaded: () => {
+    if (!get().bookmarksLoaded) set({ bookmarksLoaded: true })
   },
 
   addOccupant: (roomJid, occupant) => {
@@ -2086,8 +2243,8 @@ export const roomStore = createStore<RoomState>()(
     // loadRoomReadState(A) against a blob predating A's last mutations, and
     // that stale load becomes the live state.
     flushThrottledStorage()
-    // Free after the flush above: every window is closed, so the next write's
-    // force-flush finds no pending thunk.
+    cancelRoomPendingRecovery()
+    // The account switch must not reuse another account's structural baseline.
     forgetAllDurableMapBaselines()
     // In-flight archive-save gates belong to the previous account; their
     // deferred commits must not land in the new account's maps.
@@ -2112,6 +2269,7 @@ export const roomStore = createStore<RoomState>()(
     roomCacheEpoch++
     roomEntityEpoch.clear()
     roomReadTracker.resetForLogout()
+    cancelRoomPendingRecovery()
     // Note: We don't clear IndexedDB on reset - room messages are valuable cache
     // They will be cleared when rooms are explicitly removed or user logs out
     // (The connection store's reset handles full logout cleanup via clearAllMessages)
@@ -2145,7 +2303,8 @@ export const roomStore = createStore<RoomState>()(
 
   // Message actions
   addMessage: async (roomJid, message, options = {}) => {
-    const { isLiveArrival = true, incrementUnread = true, incrementMentions = false } = options
+    const recover = holdInboundRecovery(message)
+    const { isLiveArrival = true, incrementUnread = true, incrementMentions = false, treatDelayedAsNew = false } = options
 
     // Get room to check if it's a Quick Chat (transient history)
     const room = get().rooms.get(roomJid)
@@ -2156,19 +2315,42 @@ export const roomStore = createStore<RoomState>()(
       : message
 
     const previous = roomMessageArrivals.get(roomJid)
-    const needsCache = incoming.isDelayed && !isNoLocalStore(incoming) && messageCache.isMessageCacheAvailable()
-    if (previous || needsCache) {
+    const readsCache = !isNoLocalStore(incoming) && messageCache.isMessageCacheAvailable()
+    const needsCache = incoming.isDelayed && readsCache
+    const accountScope = getStorageScopeJid()
+    const hydrateLedger = recover && readsCache && !isRetractionLedgerReady(accountScope)
+    let heldInArchive = false
+    if (previous || needsCache || hydrateLedger) {
       const isCurrent = captureRoomCacheRead(roomJid)
       let finish!: () => void
       const pending = new Promise<void>(resolve => { finish = resolve })
       roomMessageArrivals.set(roomJid, pending)
       try {
         if (previous) await previous
-        if (!isCurrent()) return
+        if (!isCurrent()) {
+          if (isCurrent.discarded()) recover?.()
+          return
+        }
+        if (hydrateLedger && !await ensureRetractionLedgerForArrival(accountScope)) {
+          if (isCurrent.discarded()) recover?.()
+          return
+        }
         if (needsCache) incoming = (await get().reconcileHistoryMessages([incoming], { retractionsOnly: true }))[0]
-        if (!isCurrent()) return
+        // A delayed copy of a message the archive already holds was counted, or
+        // read, when that copy arrived. The resident window cannot show this once
+        // the copy left memory, so only the archive can keep it from counting twice.
+        // Only a copy that would count needs the lookup: an own-server resend, or
+        // one reconciliation made a first delivery because it repeats a live row.
+        if (needsCache && incrementUnread && (treatDelayedAsNew || !incoming.isDelayed)) {
+          heldInArchive = (await messageCache.findMessageCopies('room', roomJid, incoming)).length > 0
+        }
+        if (!isCurrent()) {
+          if (isCurrent.discarded()) recover?.()
+          return
+        }
       } catch {
-        if (isCurrent()) logWarn('Room replay reconciliation failed')
+        if (isCurrent.discarded()) recover?.()
+        else if (isCurrent()) logWarn('Room replay reconciliation failed')
         return
       } finally {
         if (roomMessageArrivals.get(roomJid) === pending) roomMessageArrivals.delete(roomJid)
@@ -2191,7 +2373,6 @@ export const roomStore = createStore<RoomState>()(
     // below so it persists the tombstone — patching afterwards would race it.
     const arrival = resolveRoomPendingRetractions(get(), roomJid, [incoming], { persist: false })
     const messageToAdd = messageCache.reconcileRoomRetraction(arrival.messages[0])
-    if (arrival.pendingRetractions) set({ pendingRetractions: arrival.pendingRetractions })
 
     // The read tracker records an arrival the reader has not seen in its transient overlay:
     // until the cache write commits — and for a message never stored locally, for good — the
@@ -2202,9 +2383,10 @@ export const roomStore = createStore<RoomState>()(
       roomJid,
       messageToAdd,
       { isActive: get().activeRoomJid === roomJid, windowVisible: connectionStore.getState().windowVisible },
-      { increment: incrementUnread, diagnosticKey: badgeMessageKey(message) },
+      { increment: incrementUnread && !heldInArchive, diagnosticKey: badgeMessageKey(message), treatDelayedAsNew },
     )
     let acceptedMessage = false
+    let duplicate: StoredRoomMessage | undefined
 
     set((state) => {
       const newRooms = new Map(state.rooms)
@@ -2228,12 +2410,16 @@ export const roomStore = createStore<RoomState>()(
         appendObservation
       )
 
-      if (append.kind === 'duplicate-unchanged') return state
+      if (append.kind === 'duplicate-unchanged') {
+        duplicate = append.matched
+        return state
+      }
       if (append.kind === 'duplicate-backfilled') {
+        duplicate = append.patched[0]
         // Persist the backfilled archive ids so pagination cursors survive a reload.
         for (const p of append.patched) {
-          void messageCache.updateRoomMessage(
-            roomJid,
+          void messageCache.updateMessage(
+            'room', roomJid,
             p.id,
             { stanzaId: p.stanzaId!, localRowRef: p.localRowRef, occupantId: p.occupantId, ...(p.originId ? { originId: p.originId } : {}),
               ...(p.isRetracted && { isRetracted: true, retractedAt: p.retractedAt, ...moderationMetadata(p) }) },
@@ -2271,8 +2457,9 @@ export const roomStore = createStore<RoomState>()(
       const windowVisible = connectionStore.getState().windowVisible
       const existingMeta = state.roomMeta.get(roomJid)
       const read = roomReadTracker.arrivalCounts(arrivalNote, messageToAdd, { isActive, windowVisible }, {
-        increment: incrementUnread,
-        incrementMentions,
+        increment: incrementUnread && !heldInArchive,
+        incrementMentions: incrementMentions && !heldInArchive,
+        treatDelayedAsNew,
       })
       if (!read) return state
       const { unreadCount } = read
@@ -2369,20 +2556,59 @@ export const roomStore = createStore<RoomState>()(
       }
     })
 
+    const emptyProof = get().mamQueryStates.get(roomJid)?.emptyArchiveProof
+    const archiveId = messageToAdd.stanzaId
+    const stillCurrent = captureRoomCacheRead(roomJid)
     const durableWrite = acceptedMessage && !isNoLocalStore(messageToAdd)
-      ? messageCache.saveRoomMessageWithResult(messageToAdd)
+      ? messageCache.saveMessageWithResult('room', messageToAdd).then((committed) => {
+        // An empty archive has no RSM cursor. Materialize its coverage only from
+        // a durable live row, before endArrival retires that row's overlay.
+        // Loading defers counting, not this evidence: a failed overlapping
+        // query will not replay the committed row to create its anchor.
+        if (committed && stillCurrent() && emptyProof && !messageToAdd.isDelayed && archiveId) {
+          let anchored = false
+          set((state) => {
+            const mam = state.mamQueryStates.get(roomJid)
+            if (!mam || mam.emptyArchiveProof !== emptyProof || !mam.isCaughtUpToLive ||
+              state.roomCoverage.has(roomJid) || getGapList(state.roomGaps, roomJid).length > 0) return state
+            const roomCoverage = new Map(state.roomCoverage)
+            roomCoverage.set(roomJid, {
+              bottomId: archiveId, countBottomId: archiveId, topId: archiveId,
+            })
+            saveCoverageToStorage(roomCoverage, undefined, { roomJid, kind: 'created' })
+            anchored = true
+            return { roomCoverage }
+          })
+          if (anchored) roomReadTracker.scheduleRecount(roomJid)
+        }
+        // Deactivation can evict the row before its write, leaving a remote
+        // marker stashed after a cache miss. Recount alone cannot resolve it.
+        if (committed && stillCurrent() && archiveId &&
+          roomReadView(get(), roomJid)?.pendingRemoteMarker === archiveId) {
+          void roomReadTracker.resolvePendingFromCache(roomJid, { afterWrite: true })
+        }
+        return committed
+      })
       : undefined
     roomReadTracker.endArrival(arrivalNote, { accepted: acceptedMessage, durableWrite })
     if (durableWrite) {
       searchIndex.indexMessage(messageToAdd).catch((e) => console.warn('[searchIndex] indexMessage failed:', e))
     }
+    if (recover) {
+      const write = durableWrite ?? (duplicate && !isNoLocalStore(duplicate)
+        ? messageCache.saveMessageWithResult('room', duplicate) : undefined)
+      if (!write || await write) recover()
+    }
   },
 
-  waitForMessageArrivals: (roomJid) => {
+  waitForMessageArrivals: (roomJid, discard) => {
     const pending = roomMessageArrivals.get(roomJid)
     if (!pending) return undefined
     const isCurrent = captureRoomCacheRead(roomJid)
-    return pending.then(isCurrent)
+    return pending.then(() => {
+      if (isCurrent.discarded()) discard?.()
+      return isCurrent()
+    })
   },
 
   updateReactions: async (roomJid, messageId, reactorNick, emojis) => {
@@ -2403,7 +2629,7 @@ export const roomStore = createStore<RoomState>()(
         applyResident: async (_result, isLatest) => {
           const target = get().getMessage(roomJid, messageId)
           const before = target?.reactions
-          const cached = residentUpdate ?? await messageCache.getRoomMessageByReference(roomJid, messageId, target?.from)
+          const cached = residentUpdate ?? await messageCache.getMessageByReference('room', roomJid, messageId, target?.from)
           if (!cached || !isCurrent() || !isLatest(cached, 'reactions')) return
           set(state => {
             const rows = state.messages.get(roomJid) ?? []
@@ -2461,8 +2687,8 @@ export const roomStore = createStore<RoomState>()(
       // Update IndexedDB (non-blocking) — use actual message id, not the lookup key
       if (updatedMessage) {
         const message = updatedMessage
-        persistReactions(() => messageCache.updateRoomMessage(
-          roomJid,
+        persistReactions(() => messageCache.updateMessage(
+          'room', roomJid,
           message.id,
           { reactions: message.reactions },
           message.from,
@@ -2473,7 +2699,7 @@ export const roomStore = createStore<RoomState>()(
         // Message not in memory — update reactions directly in IndexedDB cache
         // so the correct state is restored when the message is loaded later
         logInfo(`Reaction for message ${messageId} not in memory — updating in cache`)
-        persistReactions(() => messageCache.updateRoomMessageReactions(roomJid, messageId, reactorNick, emojis))
+        persistReactions(() => messageCache.updateMessageReactions('room', roomJid, messageId, reactorNick, emojis))
       }
 
       const written = withRoomMessageWindow(state, roomJid, newMessages)
@@ -2496,6 +2722,17 @@ export const roomStore = createStore<RoomState>()(
     return references
   },
 
+  saveDateLookupPage: (roomJid, messages, reachesLive) => saveDateLookupPage(
+    'room', roomJid, messages, reachesLive, captureRoomCacheRead(roomJid),
+    (transition) => set(state => {
+      const gaps = setGapList(state.roomGaps, roomJid, transition(getGapList(state.roomGaps, roomJid)))
+      if (gaps === state.roomGaps) return state
+      saveGapsToStorage(gaps)
+      return { roomGaps: gaps }
+    }),
+    () => messageCache.saveMessages('room', messages),
+  ),
+
   reconcileHistoryMessages: async (messages, options) => {
     const scope = captureStorageScope()
     const rooms = new Set(messages.map(message => message.roomJid))
@@ -2507,7 +2744,7 @@ export const roomStore = createStore<RoomState>()(
       }
       return rows
     }
-    const reconciled = await messageCache.reconcileRoomHistoryMessages(messages, () => {
+    const reconciled = await messageCache.reconcileHistoryMessages('room', messages, () => {
       scope.assertCurrent()
       return Array.from(rooms, jid => get().messages.get(jid) ?? []).flat()
     }, scope.jid, options?.retractionsOnly)
@@ -2540,20 +2777,26 @@ export const roomStore = createStore<RoomState>()(
         if (!isCurrent()) return null
         const rows = get().messages.get(roomJid) ?? []
         const target = rows[findMessageIndexById(rows, messageId)] ??
-          await messageCache.getRoomMessage(roomJid, messageId) ?? await messageCache.getRoomMessageByReference(roomJid, messageId)
+          await messageCache.getMessage('room', roomJid, messageId) ?? await messageCache.getMessageByReference('room', roomJid, messageId)
         if (!target || !isCurrent()) return null
         return target
-      }, target => messageCache.updateRoomMessage(roomJid, target.id, updates, target.from, scope.jid, target), target => applyResidentUpdate(target, updates, scope.jid))
+      }, target => messageCache.updateMessage('room', roomJid, target.id, updates, target.from, scope.jid, target), target => applyResidentUpdate(target, updates, scope.jid))
     }
     if (updates.isRetracted && updates.isModerated && !resolvedRetractionTarget) {
-      get().recordPendingRetraction(roomJid, messageId, roomJid, undefined, moderationMetadata(updates))
+      const moderation = moderationMetadata(updates)
+      if (hasInboundRecovery(updates)) get().recordPendingRetraction(roomJid, messageId, roomJid, undefined, moderation, updates)
+      else get().recordPendingRetraction(roomJid, messageId, roomJid, undefined, moderation)
       return
     }
+    const recover = holdInboundRecovery(updates)
     const pending = roomMessageArrivals.get(roomJid)
     if (pending && !updates.isRetracted) {
       const isCurrent = captureRoomCacheRead(roomJid)
       await pending
-      if (!isCurrent()) return
+      if (!isCurrent()) {
+        if (isCurrent.discarded()) recover?.()
+        return
+      }
     }
     let recountNeeded = false
     const correctionPayload = updates
@@ -2561,6 +2804,7 @@ export const roomStore = createStore<RoomState>()(
     const liveCorrection = updates.liveCorrection
     const persistCorrection = (pendingUpdates: Partial<StoredRoomMessage>, targetId = messageId) => {
       if (!correctionActor) return
+      const recoverWrite = holdInboundRecovery(correctionPayload)
       const scope = captureStorageScope()
       const epoch = roomCacheEpoch
       const entityEpoch = currentRoomEntityEpoch(roomJid)
@@ -2570,12 +2814,15 @@ export const roomStore = createStore<RoomState>()(
         const current = get().messages.get(roomJid) ?? []
         const resolution = resolveMessageReference(current, messageId, 'archive-first')
         if (resolution?.candidates.some(({ message }) => roomMessageAuthor(message, correctionActor))) {
-          get().updateMessage(roomJid, messageId, { ...pendingUpdates, liveCorrection: false }, undefined, undefined, correctionActor)
+          const patch = { ...pendingUpdates, liveCorrection: false }
+          shareInboundRecovery(correctionPayload, patch)
+          get().updateMessage(roomJid, messageId, patch, undefined, undefined, correctionActor)
         } else if (!resolution?.authoritative) onCorrectionMissing()
       }
-      void messageCache.applyRoomCorrection(roomJid, targetId, pendingUpdates, correctionActor, scope.jid)
+      void messageCache.applyCorrection('room', roomJid, targetId, pendingUpdates, correctionActor, scope.jid)
         .then(message => {
           if (message) {
+            noteSavedCopyChanged()
             if (isCurrent()) set(current => {
               const rows = current.messages.get(roomJid) ?? []
               const index = rows.findIndex(row => matchesCorrectionTarget(row, message))
@@ -2586,7 +2833,7 @@ export const roomStore = createStore<RoomState>()(
               const written = withRoomMessageWindow(current, roomJid, rows.map((row, i) => i === index ? completed : row))
               const previewPatch = commitRoomCorrectionPreview(current, roomJid, completed.isRetracted
                 ? { ...message, isRetracted: true, retractedAt: completed.retractedAt } : message)
-              return { ...written, ...previewPatch, ...(replay.pendingRetractions && { pendingRetractions: replay.pendingRetractions }) }
+              return { ...written, ...previewPatch }
             })
             void searchIndex.updateMessage(message, scope.jid).catch(error => logWarn(`Failed to index correction: ${String(error)}`))
             if (isCurrent()) onCorrectionResolved?.(message, isCurrent)
@@ -2595,10 +2842,15 @@ export const roomStore = createStore<RoomState>()(
               const rows = get().messages.get(roomJid) ?? []
               const current = resolveMessageReference(rows, targetId, 'archive-first')?.candidates
                 .find(({ message }) => roomMessageAuthor(message, correctionActor))?.message
-              if (current) { onCorrectionResolved?.(current, isCurrent); return }
+              if (current) {
+                onCorrectionResolved?.(current, isCurrent)
+                recoverWrite?.()
+                return
+              }
             }
             fallback()
           }
+          recoverWrite?.()
         }, error => { logWarn(`Failed to persist room correction: ${String(error)}`) })
     }
     set((state) => {
@@ -2634,7 +2886,6 @@ export const roomStore = createStore<RoomState>()(
         if (!applicable) return state
         updates = applicable
       }
-      let pendingPatch: Partial<Pick<RoomState, 'pendingRetractions'>> = {}
       let updatedMessage: StoredRoomMessage | undefined
       const newMessages = targetIdx === -1 ? resident : resident.map((msg, i) => {
         if (i !== targetIdx) return msg
@@ -2647,7 +2898,6 @@ export const roomStore = createStore<RoomState>()(
         const replay = resolveRoomPendingRetractions(state, roomJid, [updatedMessage], { persist: false })
         updatedMessage = replay.messages[0]
         if (updatedMessage.isRetracted) updates = { ...updates, isRetracted: true, retractedAt: updatedMessage.retractedAt }
-        if (replay.pendingRetractions) pendingPatch = { pendingRetractions: replay.pendingRetractions }
         return updatedMessage
       })
 
@@ -2657,15 +2907,19 @@ export const roomStore = createStore<RoomState>()(
           // The whole durable side of a retraction — cache row and search
           // document — is the storage sink's, so the resident path and the
           // not-resident path cannot drift.
-          void retractRoomMessageInStorage(roomJid, updatedMessage, updates)
+          const recoverWrite = holdInboundRecovery(correctionPayload)
+          const deletion = retractRoomMessageInStorage(roomJid, updatedMessage, updates, getStorageScopeJid(), !!recoverWrite)
+          if (recoverWrite) void deletion.then(confirmed => {
+            if (confirmed) recoverWrite()
+          }, error => logWarn(`Failed to persist room retraction: ${String(error)}`))
         } else if (correctionActor) {
           persistCorrection({ ...correctionPayload, ...(updates.isEdited && { ...correctionContent(updatedMessage), correctionAlternatives: updatedMessage.correctionAlternatives }), liveCorrection: liveCorrection && sameCorrection(correctionPayload, updatedMessage) }, messageReferences(updatedMessage, 'archive-first')[0])
         } else {
           const scope = captureStorageScope()
           const reindex = updates.body !== undefined
           const message = updatedMessage
-          const persist = () => messageCache.updateRoomMessage(
-            roomJid,
+          const persist = () => messageCache.updateMessage(
+            'room', roomJid,
             message.id,
             { ...updates, ...(contentRecovery && { contentRecovery }) },
             message.from,
@@ -2703,7 +2957,7 @@ export const roomStore = createStore<RoomState>()(
       const written = withRoomMessageWindow(state, roomJid, newMessages)
       if (!written) return state
 
-      const result: Partial<RoomState> = { ...written, ...pendingPatch }
+      const result: Partial<RoomState> = { ...written }
       if (updatedMessage) {
         if (correctionActor || updates.isEdited || updates.correctionRevision || updates.correctionStanzaIds || contentRecovery) {
           Object.assign(result, commitRoomCorrectionPreview(state, roomJid, { ...updatedMessage, ...(contentRecovery && { contentRecovery }) }))
@@ -2719,6 +2973,7 @@ export const roomStore = createStore<RoomState>()(
     })
 
     if (recountNeeded) void get().recomputeUnreadForRoom(roomJid)
+    recover?.()
   },
 
   clearMessageStanzaId: (roomJid, stanzaId) => {
@@ -2733,9 +2988,11 @@ export const roomStore = createStore<RoomState>()(
       const newMessages = [...resident]
       const updatedMessage = { ...resident[targetIdx], stanzaId: undefined }
       newMessages[targetIdx] = updatedMessage
+      // The archive id is part of the same-millisecond order key; keep the window in cache order.
+      const ordered = sortMessagesByTimestamp(newMessages, 'room')
 
-      void messageCache.updateRoomMessage(
-        roomJid,
+      void messageCache.updateMessage(
+        'room', roomJid,
         resident[targetIdx].id,
         { stanzaId: undefined },
         resident[targetIdx].from,
@@ -2743,7 +3000,7 @@ export const roomStore = createStore<RoomState>()(
         resident[targetIdx],
       )
 
-      const written = withRoomMessageWindow(state, roomJid, newMessages)
+      const written = withRoomMessageWindow(state, roomJid, ordered)
       if (!written) return state
 
       const result: Partial<RoomState> = { ...written }
@@ -2765,8 +3022,10 @@ export const roomStore = createStore<RoomState>()(
     })
   },
 
-  recordPendingRetraction: (roomJid, targetId, actorJid, actorOccupantId, moderation) => {
+  recordPendingRetraction: (roomJid, targetId, actorJid, actorOccupantId, moderation, arrival) => {
+    const recover = arrival && holdInboundRecovery(arrival)
     const storageScopeAtStart = getStorageScopeJid()
+    const isCurrent = captureRoomCacheRead(roomJid)
     const record: PendingRetraction = {
       targetId,
       ...(moderation && { moderation }),
@@ -2782,20 +3041,16 @@ export const roomStore = createStore<RoomState>()(
     if (target) {
       // Resolved on the spot — updateMessage carries the write-through to
       // IndexedDB and the search-index removal.
-      get().updateMessage(
-        roomJid,
-        target.id,
-        {
-          ...moderation,
-          isRetracted: true,
-          retractedAt: target.retractedAt ?? new Date(record.retractedAt),
-        },
-        targetId,
-        target
-      )
+      const updates = { ...moderation, isRetracted: true, retractedAt: target.retractedAt ?? new Date(record.retractedAt) }
+      if (arrival) shareInboundRecovery(arrival, updates)
+      get().updateMessage(roomJid, target.id, updates, targetId, target)
+      recover?.()
       return
     }
-    if (resolution?.authoritative && !moderation) return
+    if (resolution?.authoritative && !moderation) {
+      recover?.()
+      return
+    }
 
     if (moderation) set(state => {
       const preview = state.roomMeta.get(roomJid)?.lastMessage ?? state.rooms.get(roomJid)?.lastMessage
@@ -2806,21 +3061,42 @@ export const roomStore = createStore<RoomState>()(
       } }) ?? state
     })
 
+    const before = get().pendingRetractions
     set((state) => {
       const existing = state.pendingRetractions.get(roomJid) ?? []
       const next = addPendingRetraction(existing, record)
       if (next === existing) return state
-      const nextPending = new Map(state.pendingRetractions)
-      nextPending.set(roomJid, next)
-      savePendingRetractionsToStorage(nextPending)
-      return { pendingRetractions: nextPending }
+      return { pendingRetractions: new Map(state.pendingRetractions).set(roomJid, next) }
     })
+    // A snapshot is sufficient only once the cache probe rules out a saved target.
+    let pendingSaved = false
+    let targetAbsent = false
+    const finish = () => {
+      if (recovery) pendingRoomRecoveries.delete(recovery)
+      if (isCurrent() || isCurrent.discarded()) recover?.()
+    }
+    const recovery: PendingRoomRecovery | undefined = recover ? {
+      scope: storageScopeAtStart, roomJid, record, finish,
+      onSnapshot: containsRecord => {
+        pendingSaved = containsRecord
+        if (pendingSaved && targetAbsent) finish()
+      },
+    } : undefined
+    if (recovery) pendingRoomRecoveries.add(recovery)
+    const pending = get().pendingRetractions
+    if (recover || pending !== before) savePendingRetractionsToStorage(pending, storageScopeAtStart)
 
     // The target is not resident, but it may well be CACHED — and the cache is
     // where its identity is still canonical. Resolve and tombstone it there now,
     // instead of leaving the body readable until something reloads the message.
     void retractUnresidentRoomTarget(roomJid, record, storageScopeAtStart).then((outcome) => {
-      if (outcome === 'pending') return
+      if (outcome === 'unconfirmed') return
+      if (outcome === 'pending') {
+        targetAbsent = true
+        if (pendingSaved) finish()
+        return
+      }
+      finish()
       if (getStorageScopeJid() !== storageScopeAtStart) {
         // The account switched during the probe, so the live state is another
         // account's. The settled record is removed from the starting account's
@@ -2855,7 +3131,7 @@ export const roomStore = createStore<RoomState>()(
         savePendingRetractionsToStorage(nextPending)
         return { pendingRetractions: nextPending, firstNewMessageCounts }
       })
-    })
+    }, error => logWarn(`Failed to resolve room retraction: ${String(error)}`))
   },
 
   getMessage: (roomJid, messageId) => {
@@ -2902,12 +3178,13 @@ export const roomStore = createStore<RoomState>()(
     if (prevJid && prevJid !== roomJid) roomReadTracker.deactivate(prevJid)
   },
 
-  activateRoom: async (roomJid) => {
+  activateRoom: timedActivation('roomOpen:room', async (roomJid) => {
     const token = ++activationToken
+    set({ activationTarget: roomJid })
     if (roomJid) {
       // Signal the hydration window so the UI can hold a neutral surface
       // instead of flashing the empty state while the cache read is in flight.
-      set({ activationPending: true })
+      set({ activationPending: true, pendingActivation: { roomJid } })
       await get().loadMessagesFromCache(roomJid, { limit: 100 })
       // A newer activation started while the cache read was in flight: it owns
       // the pending flag now, so bail without clearing it.
@@ -2974,8 +3251,8 @@ export const roomStore = createStore<RoomState>()(
     // Set active and clear pending atomically (same React commit) so the view
     // swaps straight from loading surface to content with no empty-state frame.
     get().setActiveRoom(roomJid)
-    set({ activationPending: false })
-  },
+    set({ activationPending: false, pendingActivation: null })
+  }),
 
   getActiveRoomJid: () => get().activeRoomJid,
 
@@ -3021,9 +3298,16 @@ export const roomStore = createStore<RoomState>()(
 
   resolvePendingRemoteDisplayedFromCache: (roomJid) => roomReadTracker.resolvePendingFromCache(roomJid),
 
+  getMessageByReference: async (roomJid, reference, additional, from) => {
+    const current = captureRoomCacheRead(roomJid)
+    const message = await messageCache.getMessageByReference('room', roomJid, reference, from,
+      [...(get().messages.get(roomJid) ?? []), ...additional])
+    return current() ? message : null
+  },
+
   getMessageByArchiveId: async (roomJid, stanzaId) => {
     const current = captureRoomCacheRead(roomJid)
-    const message = await messageCache.getRoomMessageByStanzaId(roomJid, stanzaId)
+    const message = await messageCache.getMessageByStanzaId('room', roomJid, stanzaId)
     if (!message || !current()) return null
     const [reconciled] = await get().reconcileHistoryMessages([message], { retractionsOnly: true })
     return current() ? reconciled : null
@@ -3036,10 +3320,10 @@ export const roomStore = createStore<RoomState>()(
     const last = rows.at(-1)
     if (!first || !last || rows.some(row => row.roomJid !== roomJid || row.isPrivate)) return false
     const [older, newer, heldFirst, heldLast] = await Promise.all([
-      messageCache.getRoomMessages(roomJid, { before: first.timestamp, limit: 1 }),
-      messageCache.getRoomMessages(roomJid, { after: last.timestamp, limit: 1 }),
-      messageCache.getRoomMessageByStanzaId(roomJid, first.stanzaId ?? ''),
-      messageCache.getRoomMessageByStanzaId(roomJid, last.stanzaId ?? ''),
+      messageCache.getMessages('room', roomJid, { before: first.timestamp, limit: 1 }),
+      messageCache.getMessages('room', roomJid, { after: last.timestamp, limit: 1 }),
+      messageCache.getMessageByStanzaId('room', roomJid, first.stanzaId ?? ''),
+      messageCache.getMessageByStanzaId('room', roomJid, last.stanzaId ?? ''),
     ])
     if (!current()) return false
     // Record uncertain seams BEFORE the cache island becomes visible. A crash can
@@ -3054,7 +3338,7 @@ export const roomStore = createStore<RoomState>()(
       saveGapsToStorage(roomGaps)
       return { roomGaps }
     })
-    if (!current() || !await messageCache.saveRoomMessages(rows) || !current()) return false
+    if (!current() || !await messageCache.saveMessages('room', rows) || !current()) return false
     await searchIndex.indexMessages(rows)
     return current()
   },
@@ -3120,15 +3404,22 @@ export const roomStore = createStore<RoomState>()(
 
       const existing = newRooms.get(roomJid)
       if (existing) {
+        // While Fluux is in the room or joining it, its nickname is the one the
+        // room knows it by: presence, leaving, nick changes, its own messages
+        // and mentions all use it. A bookmark only records its own nickname then.
+        const inRoom = existing.joined || !!existing.isJoining
         // Update existing room with bookmark info
         const updatedRoom = {
           ...existing,
           name: bookmark.name || existing.name,
-          nickname: bookmark.nick || existing.nickname,
+          nickname: inRoom ? existing.nickname : (bookmark.nick || existing.nickname),
           isBookmarked: true,
           autojoin: bookmark.autojoin,
           password: bookmark.password,
-          notifyAllPersistent: bookmark.notifyAll,
+          bookmarkNick: bookmark.bookmarkNick,
+          bookmarkExtensions: bookmark.extensions,
+          notifyAllPersistent: bookmark.notifyLevel === 'all',
+          notifyOffPersistent: bookmark.notifyLevel === 'none',
         }
         newRooms.set(roomJid, updatedRoom)
 
@@ -3138,17 +3429,23 @@ export const roomStore = createStore<RoomState>()(
           newEntities.set(roomJid, {
             ...existingEntity,
             name: bookmark.name || existingEntity.name,
-            nickname: bookmark.nick || existingEntity.nickname,
+            nickname: updatedRoom.nickname,
             isBookmarked: true,
             autojoin: bookmark.autojoin,
             password: bookmark.password,
+            bookmarkNick: bookmark.bookmarkNick,
+            bookmarkExtensions: bookmark.extensions,
           })
         }
 
         // Update metadata (notifyAllPersistent)
         const existingMeta = newMeta.get(roomJid)
         if (existingMeta) {
-          newMeta.set(roomJid, { ...existingMeta, notifyAllPersistent: bookmark.notifyAll })
+          newMeta.set(roomJid, {
+            ...existingMeta,
+            notifyAllPersistent: bookmark.notifyLevel === 'all',
+            notifyOffPersistent: bookmark.notifyLevel === 'none',
+          })
         }
       } else {
         // Create a new room entry from bookmark. This is the SECOND place a
@@ -3166,7 +3463,10 @@ export const roomStore = createStore<RoomState>()(
           isBookmarked: true,
           autojoin: bookmark.autojoin,
           password: bookmark.password,
-          notifyAllPersistent: bookmark.notifyAll,
+          bookmarkNick: bookmark.bookmarkNick,
+          bookmarkExtensions: bookmark.extensions,
+          notifyAllPersistent: bookmark.notifyLevel === 'all',
+          notifyOffPersistent: bookmark.notifyLevel === 'none',
           occupants: new Map(),
           unreadCount: 0,
           mentionsCount: 0,
@@ -3185,6 +3485,8 @@ export const roomStore = createStore<RoomState>()(
           isBookmarked: true,
           autojoin: bookmark.autojoin,
           password: bookmark.password,
+          bookmarkNick: bookmark.bookmarkNick,
+          bookmarkExtensions: bookmark.extensions,
         })
 
         // Create metadata
@@ -3192,7 +3494,8 @@ export const roomStore = createStore<RoomState>()(
           unreadCount: 0,
           mentionsCount: 0,
           typingUsers: new Set(),
-          notifyAllPersistent: bookmark.notifyAll,
+          notifyAllPersistent: bookmark.notifyLevel === 'all',
+          notifyOffPersistent: bookmark.notifyLevel === 'none',
           ...readPosition,
           historyFloor,
         })
@@ -3221,7 +3524,11 @@ export const roomStore = createStore<RoomState>()(
             isBookmarked: false,
             autojoin: undefined,
             password: undefined,
+            bookmarkNick: undefined,
+            // The bookmark is gone, so nothing of another client's is left to keep
+            bookmarkExtensions: [],
             notifyAllPersistent: undefined,
+            notifyOffPersistent: undefined,
           })
 
           // Update entity
@@ -3232,13 +3539,15 @@ export const roomStore = createStore<RoomState>()(
               isBookmarked: false,
               autojoin: undefined,
               password: undefined,
+              bookmarkNick: undefined,
+              bookmarkExtensions: [],
             })
           }
 
           // Update metadata
           const existingMeta = newMeta.get(roomJid)
           if (existingMeta) {
-            newMeta.set(roomJid, { ...existingMeta, notifyAllPersistent: undefined })
+            newMeta.set(roomJid, { ...existingMeta, notifyAllPersistent: undefined, notifyOffPersistent: undefined })
           }
         } else {
           // Room not joined and no longer bookmarked, remove it
@@ -3266,31 +3575,26 @@ export const roomStore = createStore<RoomState>()(
   isNonAnonymousRoomAcknowledged: (roomJid) => get().acknowledgedNonAnonymousRooms?.has(roomJid) ?? false,
 
   // Notification settings
-  setNotifyAll: (roomJid, notifyAll, persistent = false) => {
+  setNotifyLevel: (roomJid, level, persistent = false) => {
     set((state) => {
       const newRooms = new Map(state.rooms)
       const existing = newRooms.get(roomJid)
       if (!existing) return state
 
-      newRooms.set(roomJid, {
-        ...existing,
-        notifyAll: persistent ? undefined : notifyAll, // Session-only if not persistent
-        notifyAllPersistent: persistent ? notifyAll : existing.notifyAllPersistent,
-      })
+      const updates = notifyLevelUpdates(level, persistent)
+      newRooms.set(roomJid, { ...existing, ...updates })
 
       // Update metadata
       const newMeta = new Map(state.roomMeta)
       const existingMeta = newMeta.get(roomJid)
-      if (existingMeta) {
-        newMeta.set(roomJid, {
-          ...existingMeta,
-          notifyAll: persistent ? undefined : notifyAll,
-          notifyAllPersistent: persistent ? notifyAll : existingMeta.notifyAllPersistent,
-        })
-      }
+      if (existingMeta) newMeta.set(roomJid, { ...existingMeta, ...updates })
 
       return { rooms: newRooms, roomMeta: newMeta }
     })
+  },
+
+  setNotifyAll: (roomJid, notifyAll, persistent = false) => {
+    get().setNotifyLevel(roomJid, notifyAll ? 'all' : 'mentions', persistent)
   },
 
   // Easter egg animations
@@ -3307,11 +3611,15 @@ export const roomStore = createStore<RoomState>()(
   },
 
   // Draft management (persisted to localStorage)
-  setDraft: (roomJid, text) => {
+  setDraft: (roomJid, text, options) => {
     set((state) => {
       const newDrafts = draftState.setDraft(state.drafts, roomJid, text)
-      saveDraftsToStorage(newDrafts)
-      return { drafts: newDrafts }
+      const ordinaryDrafts = new Set(state.ordinaryDrafts)
+      if (!text.trim()) ordinaryDrafts.delete(roomJid)
+      else if (options?.ordinary) ordinaryDrafts.add(roomJid)
+      else if (state.drafts.get(roomJid) !== text) ordinaryDrafts.delete(roomJid)
+      saveDraftsToStorage(newDrafts, ordinaryDrafts)
+      return { drafts: newDrafts, ordinaryDrafts }
     })
   },
 
@@ -3322,8 +3630,10 @@ export const roomStore = createStore<RoomState>()(
   clearDraft: (roomJid) => {
     set((state) => {
       const newDrafts = draftState.clearDraft(state.drafts, roomJid)
-      saveDraftsToStorage(newDrafts)
-      return { drafts: newDrafts }
+      const ordinaryDrafts = new Set(state.ordinaryDrafts)
+      ordinaryDrafts.delete(roomJid)
+      saveDraftsToStorage(newDrafts, ordinaryDrafts)
+      return { drafts: newDrafts, ordinaryDrafts }
     })
   },
 
@@ -3377,230 +3687,7 @@ export const roomStore = createStore<RoomState>()(
 
   // IndexedDB cache loading
   // For initial load (no 'before'), loads the LATEST 100 messages to show most recent first
-  loadMessagesFromCache: async (roomJid, options = {}) => {
-    const isCurrent = captureRoomCacheRead(roomJid)
-    return withMessageCacheOperation('room', roomJid, async () => {
-      if (!isCurrent()) return []
-      if (!messageCache.isMessageCacheAvailable()) {
-        return []
-      }
-
-      try {
-        // Default to 100 messages and latest=true for initial load
-        const queryOptions = {
-          limit: options.limit ?? 100,
-          before: options.before,
-          after: options.after,
-          // When loading without 'before', get the latest messages (most recent).
-          // `oldest` opts out: ascending oldest-N (the true cache bottom).
-          latest: !options.before && !options.oldest,
-        }
-        const cachedMessages = await messageCache.getRoomMessages(roomJid, queryOptions).then(messages => refreshCachedCorrections(messages, isCurrent))
-        if (!isCurrent()) return []
-        // `peek`: a pure read that returns the messages WITHOUT pulling them into the
-        // store. Used to compute a catch-up cursor for a non-active room without
-        // breaking the invariant that only the active room is resident in RAM.
-        // `oldest` is always a pure read too: the cache bottom must never become
-        // the resident window (that would tear the UI off the live edge).
-        if (!options.peek && !options.oldest && cachedMessages.length > 0) {
-          flushPendingRoomOccupants(roomJid)
-          // A `before`-anchored load does not establish the live edge.
-          const recenter = queryOptions.latest
-          // Merge with existing messages in memory using the shared helper
-          set((state) => {
-            // A parked window keeps its place; the latest slice waits in the cache for
-            // jump-to-latest (see recenterToLatest).
-            if (recenter && timeline.isParkedOffLiveEdge(state.messages.get(roomJid) ?? [], state.windowAtLiveEdge.get(roomJid) !== false)) {
-              return state
-            }
-            const update = mergeCachedRoomMessages(state, roomJid, cachedMessages)
-            if (!recenter) return update ?? state
-            // Recenter: force the flag true (even when the merge was a no-op because the
-            // newest window was already resident).
-            const base = update?.windowAtLiveEdge ?? state.windowAtLiveEdge
-            if (base.get(roomJid) === true) return update ?? state
-            return { ...(update ?? {}), windowAtLiveEdge: new Map(base).set(roomJid, true) }
-          })
-        }
-        return cachedMessages
-      } catch (error) {
-        console.error('Failed to load room messages from IndexedDB:', error)
-        return []
-      }
-    })
-  },
-
-  loadMessagesAroundFromCache: async (roomJid, anchorRow, options = {}, signal) => {
-    const isCurrent = captureRoomCacheRead(roomJid)
-    const canPublish = () => !signal?.aborted && isCurrent()
-    return withMessageCacheOperation('room', roomJid, async () => {
-      if (!canPublish()) return []
-      if (!messageCache.isMessageCacheAvailable()) {
-        return []
-      }
-
-      try {
-        const slice = await messageCache.getRoomMessagesAround(roomJid, anchorRow, options).then(messages => refreshCachedCorrections(messages, canPublish))
-        if (!canPublish()) return []
-        if (slice.length > 0) {
-          flushPendingRoomOccupants(roomJid)
-          set((state) => !canPublish() ? state : mergeCachedRoomAround(state, roomJid, slice, anchorRow,
-            options.before ?? messageCache.AROUND_CONTEXT_BEFORE) ?? state)
-        }
-        return slice
-      } catch (error) {
-        console.error('Failed to load room messages around anchor from IndexedDB:', error)
-        return []
-      }
-    })
-  },
-
-  loadOlderMessagesFromCache: async (roomJid, limit = 50) => {
-    const isCurrent = captureRoomCacheRead(roomJid)
-    return withMessageCacheOperation('room', roomJid, async () => {
-      if (!isCurrent()) return []
-      if (!messageCache.isMessageCacheAvailable()) {
-        return []
-      }
-
-      try {
-        const resident = get().messages.get(roomJid) ?? []
-        if (!get().rooms.has(roomJid) || resident.length === 0) {
-          return []
-        }
-
-        // Get the oldest message timestamp we have in memory
-        const oldestInMemory = resident[0]
-        const beforeDate = oldestInMemory.timestamp
-
-        // Load older messages from IndexedDB
-        const cachedMessages = await messageCache.getRoomMessages(roomJid, {
-          before: beforeDate,
-          limit,
-        }).then(messages => refreshCachedCorrections(messages, isCurrent))
-        if (!isCurrent()) return []
-
-        if (cachedMessages.length > 0) {
-          flushPendingRoomOccupants(roomJid)
-          // Prepend to existing messages via the shared timeline machine
-          set((state) => {
-            const newRooms = new Map(state.rooms)
-            const existing = newRooms.get(roomJid)
-            if (!existing) return state
-            const resident = state.messages.get(roomJid) ?? []
-
-            // Reconcile edits, preserve resident identity, sort, and keep-oldest trim
-            // (load-older slides the window so scroll-back past the bound works).
-            // If keep-oldest evicted the newest resident message, the window has
-            // slid off the live edge → gate live appends in addMessage.
-            const { merged, newestEvicted } = timeline.loadOlderSlice(
-              reconcileCachedCorrections(resident, cachedMessages, getStorageScopeJid()),
-              cachedMessages,
-              roomTimelineConfig()
-            )
-
-            const written = commitCachedRoomMessages(state, roomJid, merged,
-              newestEvicted ? false : undefined)
-            if (!written) return state
-            return written
-          })
-        }
-
-        return cachedMessages
-      } catch (error) {
-        console.error('Failed to load older room messages from IndexedDB:', error)
-        return []
-      }
-    })
-  },
-
-  loadNewerMessagesFromCache: async (roomJid, limit = 50) => {
-    const isCurrent = captureRoomCacheRead(roomJid)
-    return withMessageCacheOperation('room', roomJid, async () => {
-      if (!isCurrent()) return []
-      if (!messageCache.isMessageCacheAvailable()) {
-        return []
-      }
-
-      try {
-        while (isCurrent()) {
-          const resident = get().messages.get(roomJid) ?? []
-          if (!get().rooms.has(roomJid) || resident.length === 0) {
-            return []
-          }
-
-          // Get the newest message timestamp we have in memory
-          const newestInMemory = resident[resident.length - 1]
-          const afterDate = newestInMemory.timestamp
-
-          // Load newer messages from IndexedDB
-          const cachedMessages = await messageCache.getRoomMessages(roomJid, {
-            after: afterDate,
-            limit,
-          }).then(messages => refreshCachedCorrections(messages, isCurrent))
-          if (!isCurrent()) return []
-
-          // Fewer than the requested limit came back ⇒ nothing more newer remains in the
-          // cache, so the window has reached the tail (live edge) regardless of whether the
-          // batch was empty or partial.
-          const reachedTail = cachedMessages.length < limit
-
-          if (cachedMessages.length > 0) {
-            flushPendingRoomOccupants(roomJid)
-            // Append to existing messages via the shared timeline machine
-            set((state) => {
-              const newRooms = new Map(state.rooms)
-              const existing = newRooms.get(roomJid)
-              if (!existing) return state
-              const resident = state.messages.get(roomJid) ?? []
-
-              // Reconcile edits, preserve resident identity, sort, and keep-newest trim
-              // (load-newer slides the window back down toward the live edge).
-              const { merged } = timeline.loadNewerSlice(
-                reconcileCachedCorrections(resident, cachedMessages, getStorageScopeJid()),
-                cachedMessages,
-                roomTimelineConfig()
-              )
-
-              const written = commitCachedRoomMessages(state, roomJid, merged,
-                reachedTail ? true : undefined)
-              if (!written) return state
-              return written
-            })
-          } else if (reachedTail) {
-            // Empty batch: still need to flip the flag if the room isn't already at the edge.
-            set((state) => {
-              if (state.windowAtLiveEdge.get(roomJid) !== false) return state
-              return { windowAtLiveEdge: new Map(state.windowAtLiveEdge).set(roomJid, true) }
-            })
-          }
-
-          if (reachedTail || cachedMessages.some(message => !isSpamModerated(message))) return cachedMessages
-          const nextTimestamp = get().messages.get(roomJid)?.at(-1)?.timestamp.getTime()
-          if (nextTimestamp === undefined || nextTimestamp <= afterDate.getTime()) return cachedMessages
-        }
-        return []
-      } catch (error) {
-        console.error('Failed to load newer room messages from IndexedDB:', error)
-        return []
-      }
-    })
-  },
-
-  recenterToLatest: async (roomJid) => {
-    // Jump-to-latest is the one latest-slice load that replaces a parked window, which
-    // loadMessagesFromCache leaves in place, so it merges the peeked slice itself. A full
-    // window's worth keeps the merge contiguous: keep-newest drops the parked rows.
-    const latest = await get().loadMessagesFromCache(roomJid, { limit: getResidentWindowSize(), peek: true })
-    if (latest.length > 0) flushPendingRoomOccupants(roomJid)
-    // The flag is forced true even when the newest window was already fully resident.
-    set((state) => {
-      const update = latest.length > 0 ? mergeCachedRoomMessages(state, roomJid, latest) : null
-      const base = update?.windowAtLiveEdge ?? state.windowAtLiveEdge
-      if (base.get(roomJid) === true) return update ?? state
-      return { ...(update ?? {}), windowAtLiveEdge: new Map(base).set(roomJid, true) }
-    })
-  },
+  ...createCacheLoaders(roomCacheLoaderAdapter, set, get),
 
   // Load the latest non-ignored message from cache for sidebar preview
   // This doesn't modify the messages array - it only updates lastMessage
@@ -3617,7 +3704,7 @@ export const roomStore = createStore<RoomState>()(
 
     try {
       // Fetch a small batch so we can skip ignored users' messages
-      const cachedMessages = await messageCache.getRoomMessages(roomJid, {
+      const cachedMessages = await messageCache.getMessages('room', roomJid, {
         limit: 10,
         latest: true,
       })
@@ -3675,7 +3762,7 @@ export const roomStore = createStore<RoomState>()(
       rooms.map(async (room) => {
         const isCurrent = captureRoomCacheRead(room.jid)
         try {
-          const cachedMessages = await messageCache.getRoomMessages(room.jid, { limit: 10, latest: true })
+          const cachedMessages = await messageCache.getMessages('room', room.jid, { limit: 10, latest: true })
           if (!isCurrent() || cachedMessages.length === 0) return null
           return { roomJid: room.jid, cachedMessages, isCurrent }
         } catch {
@@ -3685,7 +3772,7 @@ export const roomStore = createStore<RoomState>()(
       })
     )
 
-    const updates = previews.filter((p): p is { roomJid: string; cachedMessages: RoomMessage[]; isCurrent: () => boolean } => p !== null)
+    const updates = previews.filter(p => p !== null)
     if (updates.length === 0) return
     for (const { roomJid, isCurrent } of updates) {
       if (isCurrent()) flushPendingRoomOccupants(roomJid)
@@ -3716,9 +3803,16 @@ export const roomStore = createStore<RoomState>()(
 
   // MAM state management (XEP-0313 for MUC rooms)
   setRoomMAMLoading: (roomJid, isLoading, requestId) => {
-    set((state) => ({
-      mamQueryStates: mamState.setMAMLoading(state.mamQueryStates, roomJid, isLoading, requestId),
-    }))
+    set((state) => {
+      const mamQueryStates = mamState.setMAMLoading(state.mamQueryStates, roomJid, isLoading, requestId)
+      if (isLoading) {
+        mamQueryStates.set(roomJid, { ...mamState.getMAMQueryState(mamQueryStates, roomJid),
+          emptyArchiveMembership: state.roomEntities.get(roomJid)?.joined
+            ? mamState.getMAMQueryState(mamQueryStates, roomJid).emptyArchiveMembership ?? {}
+            : undefined })
+      }
+      return { mamQueryStates }
+    })
     if (!isLoading) roomReadTracker.resumeDeferredRecounts(roomJid)
   },
 
@@ -4032,7 +4126,7 @@ export const roomStore = createStore<RoomState>()(
     for (const [jid, entity] of get().roomEntities) {
       if (entity.joined) {
         const meta = get().roomMeta.get(jid)
-        if (meta && (meta.notifyAll || meta.notifyAllPersistent)) {
+        if (meta && notifiesForAllMessages(meta)) {
           total += meta.unreadCount
         }
       }
@@ -4049,10 +4143,7 @@ export const roomStore = createStore<RoomState>()(
       if (entity.joined) {
         const meta = get().roomMeta.get(jid)
         if (meta) {
-          const hasActivity =
-            meta.mentionsCount > 0 ||
-            ((meta.notifyAll || meta.notifyAllPersistent) && meta.unreadCount > 0)
-          if (hasActivity) count++
+          if (hasBadgeActivity(meta)) count++
         }
       }
     }

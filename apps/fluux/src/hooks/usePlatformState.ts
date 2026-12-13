@@ -183,7 +183,8 @@ export function parseKeepalivePayload(raw: unknown): KeepalivePayload {
  *     (closed lid with no external screen, idle screen-off, DarkWake); we hold
  *     reconnect attempts to avoid PowerNap/DarkWake battery churn.
  *  2. `intent !== 'active'` -> false. The user deliberately logged out; never
- *     log them back in on a tick that lands during a logout race.
+ *     log them back in on a tick that lands during a logout race. Desktop
+ *     cancellation gates startup only, not recovery of an explicit connection.
  *
  * A missing/undefined `displayActive` (legacy binary emitting the `()`
  * payload) fails open to "display active" — losing the field must never
@@ -635,6 +636,11 @@ export function usePlatformState() {
   useEffect(() => {
     if (status !== 'online' && status !== 'reconnecting') return
 
+    const refreshRoomConsent = () => {
+      void client.roomReadMarkers.refreshForegroundConsent().catch(err => {
+        console.error('[PlatformState] Error refreshing room consent:', err)
+      })
+    }
     const handleVisibilityChange = async () => {
       if (document.hidden) {
         hiddenAtRef.current = Date.now()
@@ -646,7 +652,8 @@ export function usePlatformState() {
         return
       }
 
-      // Page became visible
+      // Consent freshness cannot depend on connection wake thresholds or debouncing.
+      refreshRoomConsent()
       const now = Date.now()
       const hiddenDuration = hiddenAtRef.current ? now - hiddenAtRef.current : 0
       hiddenAtRef.current = null
@@ -702,6 +709,7 @@ export function usePlatformState() {
     // are frozen by the OS, gaining focus unfreezes JS and this handler
     // immediately triggers the stalled reconnect.
     const handleWindowFocus = () => {
+      if (!document.hidden) refreshRoomConsent()
       if (statusRef.current !== 'reconnecting') return
       // Reconnect is display-gated: if the last keepalive tick reported the
       // primary display off, a focus event must not nudge a reconnect.
@@ -714,12 +722,19 @@ export function usePlatformState() {
       })
     }
 
+    const handleWindowBlur = () => {
+      void client.roomReadMarkers.suspendViewing().catch(err => {
+        console.error('[PlatformState] Error suspending room viewing:', err)
+      })
+    }
     document.addEventListener('visibilitychange', handleVisibilityChange)
     window.addEventListener('focus', handleWindowFocus)
+    window.addEventListener('blur', handleWindowBlur)
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('focus', handleWindowFocus)
+      window.removeEventListener('blur', handleWindowBlur)
     }
   }, [status, client, shouldHandleWake, maybeReloadOnLongWake, logEvent])
 
@@ -753,8 +768,8 @@ export function usePlatformState() {
         const active = payload.displayActive !== false
         displayActiveRef.current = active
         setDisplayActive(active)
-        // Intent gate (defense-in-depth, change #5) + display gate (contract
-        // rule 1): never even nudge when logged-out or while display asleep.
+        // Logout blocks ticks even if credentials survived cleanup. Cancellation
+        // only blocks startup, so a later explicit sign-in can recover here.
         if (!shouldRunKeepaliveReconnect(payload, getReconnectIntent())) return
         // A sleep-gap tick is a wake signal: honor the post-reload cooldown
         // and the cross-source debounce. A steady-state ~30s tick skips that

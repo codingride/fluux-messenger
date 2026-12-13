@@ -7,19 +7,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ContactIdentity } from '@fluux/sdk'
+import { useSavedCountInConversation } from '@fluux/sdk'
 import { useRosterStore, useContactTime, useLastActivity } from '@fluux/sdk/react'
 import { Avatar } from './Avatar'
 import { useWindowDrag, useAnchoredMenu } from '@/hooks'
+import { useContextMenu } from '@/hooks/useContextMenu'
+import { copyToClipboard } from '@/utils/clipboard'
+import { ConfirmDialog } from './ConfirmDialog'
+import { RenameContactModal } from './RenameContactModal'
+import { ChatHeaderContactMenu } from './header/ChatHeaderContactMenu'
+import { selectionAtButtonDown, selectionForMenu } from '@/utils/menuSelection'
 import { getTranslatedStatusText } from '@/utils/statusText'
 import { Tooltip } from './Tooltip'
 import { ConnectionStepSlot } from './ConnectionStep'
 import { UpdateStatus } from './UpdateStatus'
-import { Archive, ArchiveRestore, ArrowLeft, Clock, Hash, Loader2, Lock, Search, Shield, ShieldAlert, ShieldCheck, ShieldOff, ShieldX, User } from 'lucide-react'
-import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
+import { Archive, ArchiveRestore, ArrowLeft, Ban, CalendarDays, Clock, Copy, Hash, Bookmark, Loader2, Lock, Pencil, Pin, PinOff, Search, Shield, ShieldAlert, ShieldCheck, ShieldOff, ShieldX, Trash2, User, UserPlus } from 'lucide-react'
+import { waitsOnlyForTrustData, type ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
+import { usePinAction } from '@/hooks/usePinnedConversations'
 import { HeaderOverflowKebab, type OverflowEntry } from './header/HeaderOverflowKebab'
 import { inlineClass, kebabClass } from './header/headerOverflow'
 import { trustVisual } from '@/e2ee/trustVisual'
+import { encryptionLabel } from '@/e2ee/encryptionLabel'
 
 export interface ChatHeaderProps {
   name: string
@@ -28,10 +37,16 @@ export interface ChatHeaderProps {
   jid: string
   onBack?: () => void
   onSearchInConversation?: () => void
+  /** Open the jump-to-date dialog. */
+  onJumpToDate?: () => void
+  /** Open the Saved tab narrowed to this conversation. The button shows only where something is saved. */
+  onShowSavedInConversation?: () => void
   encryptionState?: ConversationEncryptionState
   onEncryptionClick?: () => void
   onDisableEncryptionClick?: () => void
   onEnableEncryptionClick?: () => void
+  /** Open the contact's Security details, where keys that wait for a decision are trusted or verified. */
+  onReviewKeysClick?: () => void
   /** Open the contact profile / management screen. 1:1 chats only. */
   onShowProfile?: () => void
   /** Whether the conversation is archived — selects the menu's Archive vs Unarchive item. 1:1 chats only. */
@@ -40,6 +55,18 @@ export interface ChatHeaderProps {
   onArchive?: () => void
   /** Unarchive the conversation from the overflow menu. 1:1 chats only. */
   onUnarchive?: () => void
+  /** Whether the contact is blocked — selects Block vs Unblock. 1:1 chats only. */
+  isBlocked?: boolean
+  /** Rename the contact. Given only for a contact in the contact list. */
+  onRenameContact?: (name: string) => Promise<void>
+  /** Send a subscription request. Given only for a peer outside the contact list. */
+  onAddContact?: () => void
+  /** Block the contact; the header asks first. */
+  onBlock?: () => void
+  /** Unblock the contact. Acts at once. */
+  onUnblock?: () => void
+  /** Remove the contact from the contact list; the header asks first. Given only for a contact in the list. */
+  onRemoveContact?: () => void
 }
 
 export function ChatHeader({
@@ -49,14 +76,23 @@ export function ChatHeader({
   jid,
   onBack,
   onSearchInConversation,
+  onJumpToDate,
+  onShowSavedInConversation,
   encryptionState,
   onEncryptionClick,
   onDisableEncryptionClick,
   onEnableEncryptionClick,
+  onReviewKeysClick,
   onShowProfile,
   isArchived,
   onArchive,
   onUnarchive,
+  isBlocked,
+  onRenameContact,
+  onAddContact,
+  onBlock,
+  onUnblock,
+  onRemoveContact,
 }: ChatHeaderProps) {
   const { t } = useTranslation()
   const isGroupChat = type === 'groupchat'
@@ -69,39 +105,112 @@ export function ChatHeader({
   const contactTime = useContactTime(!isGroupChat ? jid : null)
   useLastActivity(!isGroupChat ? jid : null)
 
-  // 1:1 overflow entries: search (collapses on narrow widths) + profile/archive
-  // (always in the kebab). Group chats expose none of these.
+  // Contact actions that ask first or open a dialog. Shared by the ⋯ menu and the right-click menu.
+  const [pending, setPending] = useState<'block' | 'remove' | 'rename' | null>(null)
+
+  const savedCount = useSavedCountInConversation(jid)
+  const pin = usePinAction(jid ?? '', 'chat')
+  const showSaved = !!onShowSavedInConversation && savedCount > 0
+
+  // One list for the ⋯ menu and the right-click menu: saved messages, search (inline on wide
+  // headers, in the ⋯ menu on narrow ones) and the contact actions, which group chats do not have.
   const overflowEntries: OverflowEntry[] = []
-  if (onSearchInConversation) {
-    overflowEntries.push({ kind: 'action', key: 'search', label: t('chat.searchInConversation', 'Search in conversation'), icon: Search, onSelect: onSearchInConversation, kebabClassName: kebabClass('search') })
+  if (showSaved && onShowSavedInConversation) {
+    overflowEntries.push({ kind: 'action', key: 'saved', label: `${t('saved.title')} (${savedCount})`, icon: Bookmark, onSelect: onShowSavedInConversation })
   }
   if (!isGroupChat) {
     if (onShowProfile) {
       overflowEntries.push({ kind: 'action', key: 'profile', label: t('sidebar.viewProfile'), icon: User, onSelect: onShowProfile })
+    }
+    overflowEntries.push({ kind: 'action', key: 'copyAddress', label: t('contacts.copyAddress'), icon: Copy, onSelect: () => { void copyToClipboard(jid) } })
+  }
+  if (onSearchInConversation) {
+    overflowEntries.push({ kind: 'action', key: 'search', label: t('chat.searchInConversation', 'Search in conversation'), icon: Search, onSelect: onSearchInConversation, kebabClassName: kebabClass('search') })
+  }
+  if (onJumpToDate) {
+    overflowEntries.push({ kind: 'action', key: 'jumpToDate', label: t('chat.jumpToDate.title'), icon: CalendarDays, onSelect: onJumpToDate })
+  }
+  if (pin && jid) {
+    overflowEntries.push({ kind: 'action', key: 'pin', label: pin.label, icon: pin.pinned ? PinOff : Pin, onSelect: pin.toggle })
+  }
+  if (!isGroupChat) {
+    if (onRenameContact) {
+      overflowEntries.push({ kind: 'action', key: 'rename', label: t('contacts.rename'), icon: Pencil, onSelect: () => setPending('rename') })
+    }
+    if (onAddContact) {
+      overflowEntries.push({ kind: 'action', key: 'add', label: t('contacts.addToContacts'), icon: UserPlus, onSelect: onAddContact })
     }
     if (isArchived && onUnarchive) {
       overflowEntries.push({ kind: 'action', key: 'unarchive', label: t('conversations.unarchive'), icon: ArchiveRestore, onSelect: onUnarchive })
     } else if (!isArchived && onArchive) {
       overflowEntries.push({ kind: 'action', key: 'archive', label: t('conversations.archive'), icon: Archive, onSelect: onArchive })
     }
+    let separate = true
+    if (isBlocked && onUnblock) {
+      overflowEntries.push({ kind: 'action', key: 'unblock', label: t('contacts.unblockUser'), icon: Ban, onSelect: onUnblock, separatorBefore: separate })
+      separate = false
+    } else if (!isBlocked && onBlock) {
+      overflowEntries.push({ kind: 'action', key: 'block', label: t('contacts.blockUser'), icon: Ban, danger: true, onSelect: () => setPending('block'), separatorBefore: separate })
+      separate = false
+    }
+    if (onRemoveContact) {
+      overflowEntries.push({ kind: 'action', key: 'remove', label: t('contacts.removeFromRoster'), icon: Trash2, danger: true, onSelect: () => setPending('remove'), separatorBefore: separate })
+    }
   }
 
-  // When the kebab holds an always-shown entry (profile/archive on a 1:1), it must
+  // Right-click menu. Shift + right-click and text fields keep the system menu. A word that only
+  // the right-click itself selected is not a selection: the text is read as the button goes down.
+  const contactMenu = useContextMenu()
+  // The header stays mounted across a switch between two chats: a dialog or menu opened for the
+  // previous contact must not rebind to the new one.
+  const { close: closeContactMenu } = contactMenu
+  useEffect(() => { setPending(null); closeContactMenu() }, [jid, closeContactMenu])
+  const [menuSelection, setMenuSelection] = useState({ text: '' })
+  const selectionBeforeClick = useRef<string | null>(null)
+  const handleMouseDown = (event: React.MouseEvent) => { selectionBeforeClick.current = selectionAtButtonDown(event) }
+  const handleContextMenu = (event: React.MouseEvent<HTMLElement>) => {
+    const el = event.target instanceof Element ? event.target : null
+    if (isGroupChat || event.shiftKey || event.defaultPrevented || overflowEntries.length === 0) return
+    if (el?.closest('input, textarea, [contenteditable="true"], [data-header-actions]')) return
+    const before = selectionBeforeClick.current
+    selectionBeforeClick.current = null
+    setMenuSelection(selectionForMenu(event.currentTarget, before))
+    contactMenu.handleContextMenu(event)
+  }
+
+  const confirmConfig = pending === 'remove'
+    ? { title: t('contacts.removeFromRoster'), message: t('contacts.removeConfirm', { name }), confirmLabel: t('contacts.remove') }
+    : pending === 'block'
+      ? { title: t('contacts.blockUser'), message: t('contacts.blockConfirm', { name }), confirmLabel: t('contacts.block') }
+      : null
+  const handleConfirm = () => {
+    if (pending === 'remove') onRemoveContact?.()
+    else if (pending === 'block') onBlock?.()
+    setPending(null)
+  }
+
+  // When the kebab holds an always-shown entry (saved, profile, archive), it must
   // stay visible at every width. When its only entry is the tier-collapsible search
-  // (e.g. a group chat), the trigger should hide once search goes inline — otherwise
+  // (e.g. a group chat with nothing saved), the trigger should hide once search goes inline — otherwise
   // a wide header shows a kebab whose single row is container-query-hidden, i.e. an
   // empty menu. kebabClass('search') matches search's reveal threshold.
   const hasAlwaysShownEntry = overflowEntries.some((e) => !e.kebabClassName)
   const kebabWrapperClass = hasAlwaysShownEntry ? undefined : kebabClass('search')
 
   return (
-    <header className="@container relative aurora-horizon h-14 px-4 flex items-center border-b border-fluux-bg shadow-sm gap-2 md:gap-3" {...dragRegionProps}>
+    <>
+    <header
+      className="@container relative aurora-horizon px-4 flex items-center border-b border-fluux-bg gap-2 md:gap-3"
+      onMouseDown={handleMouseDown}
+      onContextMenu={handleContextMenu}
+      {...dragRegionProps}
+    >
       {/* Back button - mobile only */}
       {onBack && (
         <button
           type="button"
           onClick={onBack}
-          className="p-1 -ms-1 rounded hover:bg-fluux-hover md:hidden tap-target"
+          className="p-1 -ms-1 rounded hover:bg-fluux-hover multi-pane:hidden tap-target"
           aria-label={t('conversations.backToConversations')}
         >
           <ArrowLeft className="size-5 text-fluux-muted rtl-mirror" />
@@ -126,7 +235,7 @@ export function ChatHeader({
 
       {/* Name and status — the name is intentionally not clickable; "View Profile" lives in the kebab menu */}
       <div className="flex-1 min-w-0">
-        <h2 className="font-semibold text-fluux-text truncate leading-tight">{name}</h2>
+        <h2 className="type-view-title text-fluux-text truncate !leading-tight">{name}</h2>
         <ConnectionStepSlot>
         <UpdateStatus scope={`chat:${jid}`} target={name}>
         {!isGroupChat && (
@@ -149,15 +258,18 @@ export function ChatHeader({
 
       {/* Trailing action cluster — grouped tightly on mobile (gap-1) so the
           shield reads as part of the menu; desktop keeps the header's md gap. */}
-      <div className="flex items-center gap-1 md:gap-3">
-        {/* Encryption status icon — only for 1:1 chats with active E2EE */}
-        {encryptionState && encryptionState.kind !== 'disabled' && encryptionState.kind !== 'unsupported' && (
+      <div className="flex items-center gap-1 md:gap-3" data-header-actions="">
+        {/* Encryption status icon — only for 1:1 chats with E2EE on. A contact
+            without keys shows none; one whose every key waits shows a warning. */}
+        {encryptionState && encryptionState.kind !== 'disabled' &&
+          (encryptionState.kind !== 'unsupported' || encryptionState.needsDecision === true) && (
           <EncryptionIcon
             state={encryptionState}
             peerName={name}
             onVerifyClick={onEncryptionClick}
             onDisableClick={onDisableEncryptionClick}
             onEnableClick={onEnableEncryptionClick}
+            onReviewKeysClick={onReviewKeysClick}
           />
         )}
 
@@ -182,6 +294,21 @@ export function ChatHeader({
         </div>
       </div>
     </header>
+    {contactMenu.isOpen && <ChatHeaderContactMenu menu={contactMenu} entries={overflowEntries} selection={menuSelection} />}
+    {confirmConfig && (
+      <ConfirmDialog
+        title={confirmConfig.title}
+        message={confirmConfig.message}
+        confirmLabel={confirmConfig.confirmLabel}
+        onConfirm={handleConfirm}
+        onCancel={() => setPending(null)}
+        variant="danger"
+      />
+    )}
+    {pending === 'rename' && onRenameContact && (
+      <RenameContactModal contact={{ jid, name }} onRename={onRenameContact} onClose={() => setPending(null)} />
+    )}
+    </>
   )
 }
 
@@ -221,12 +348,14 @@ function EncryptionIcon({
   onVerifyClick,
   onDisableClick,
   onEnableClick,
+  onReviewKeysClick,
 }: {
   state: ConversationEncryptionState
   peerName: string
   onVerifyClick?: () => void
   onDisableClick?: () => void
   onEnableClick?: () => void
+  onReviewKeysClick?: () => void
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -290,16 +419,53 @@ function EncryptionIcon({
     return <KeyLockedIcon fingerprint={state.fingerprint} />
   }
 
+  // Every key of the contact waits for the person's decision, or for trust
+  // data from an earlier version or another device. Nothing can be sent, so
+  // the header must not look like a contact without keys.
+  if (state.kind === 'unsupported') {
+    const pending = waitsOnlyForTrustData(state)
+    const label = t(pending ? 'contacts.encryption.trustPendingTitle' : 'contacts.encryption.needsDecisionTitle')
+    const tooltip = (
+      <div>
+        <div>{label}</div>
+        <div className="text-xs mt-0.5 opacity-75">
+          {t(pending ? 'contacts.encryption.trustPendingDescription' : 'contacts.encryption.needsDecisionDescription')}
+        </div>
+      </div>
+    )
+    const colorClass = trustVisual('keyChanged').colorClass
+    return (
+      <Tooltip content={tooltip} position="bottom">
+        {onReviewKeysClick ? (
+          <button
+            type="button"
+            onClick={onReviewKeysClick}
+            className={`${btnClass} ${colorClass} cursor-pointer`}
+            aria-label={label}
+          >
+            <ShieldAlert className="size-4" />
+          </button>
+        ) : (
+          <div className={`${btnClass} ${colorClass}`} role="status" aria-label={label}>
+            <ShieldAlert className="size-4" />
+          </div>
+        )}
+      </Tooltip>
+    )
+  }
+
   if (state.kind === 'rejected') {
+    // Every key refused by the person, rather than certificates that failed validation.
+    const distrusted = state.distrusted === true
     return (
       <div ref={containerRef} className="relative">
-        <Tooltip content={t('chat.encryption.rejectedTooltip')} position="bottom" disabled={open}>
+        <Tooltip content={t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTooltip')} position="bottom" disabled={open}>
           <button
             ref={menu.triggerRef}
             type="button"
             onClick={() => setOpen((v) => !v)}
             className={`${btnClass} ${trustVisual('rejected').colorClass} cursor-pointer`}
-            aria-label={t('chat.encryption.rejected')}
+            aria-label={t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejected')}
             aria-expanded={open}
           >
             <ShieldX className="size-4" />
@@ -308,25 +474,30 @@ function EncryptionIcon({
         {open && (
           <div
             ref={menu.menuRef}
+            data-keyboard-overlay
             style={{ left: menu.position.x, top: menu.position.y }}
             className="fixed w-72 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-2 px-3 overflow-hidden">
             <div className="text-sm font-medium text-fluux-error mb-1.5">
-              {t('chat.encryption.rejectedTitle')}
+              {t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTitle')}
             </div>
-            <ul className="space-y-1.5">
-              {state.reasons.map((r, i) => (
-                <li key={i} className="text-xs text-fluux-muted">
-                  <span className="font-medium text-fluux-text">
-                    {t(`chat.encryption.rejectionCode.${r.code}`)}
-                  </span>
-                  {r.detail && (
-                    <span className="block text-xs text-fluux-muted mt-0.5 font-mono break-all">
-                      {r.detail}
+            {distrusted ? (
+              <p className="text-xs text-fluux-muted">{t('contacts.encryption.distrustedDescription')}</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {state.reasons.map((r, i) => (
+                  <li key={i} className="text-xs text-fluux-muted">
+                    <span className="font-medium text-fluux-text">
+                      {t(`chat.encryption.rejectionCode.${r.code}`)}
                     </span>
-                  )}
-                </li>
-              ))}
-            </ul>
+                    {r.detail && (
+                      <span className="block text-xs text-fluux-muted mt-0.5 font-mono break-all">
+                        {r.detail}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
       </div>
@@ -352,6 +523,7 @@ function EncryptionIcon({
         {open && (
           <div
             ref={menu.menuRef}
+            data-keyboard-overlay
             style={{ left: menu.position.x, top: menu.position.y }}
             className="fixed w-56 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden">
             {onEnableClick && (
@@ -372,13 +544,11 @@ function EncryptionIcon({
 
   // encrypted — shield/lock icon + popover with verify + disable options.
   const verified = state.kind === 'encrypted' && state.trust === 'verified'
-  const tofuNew = state.kind === 'encrypted' && state.trust === 'tofu-new'
-  const unverifiedKeyset = state.kind === 'encrypted' && state.unverifiedKeyset === true
-  // `tofu-new` (freshly TOFU-pinned, unchanged, not yet OOB-verified) renders
-  // the same neutral gray Shield as `unverified` — homogeneous with the Settings
-  // → Encryption screen and the Security tab. `tofuNew` survives only to pick a
-  // gentler tooltip below. The yellow ShieldAlert is reserved exclusively
-  // for the genuine `blocked` (key-changed) alert, so the two states do not
+  // A contact met recently and not yet verified renders the same neutral gray
+  // Shield as any other unverified contact — homogeneous with the Settings
+  // → Encryption screen and the Security tab. The flag only picks a gentler
+  // tooltip below. The yellow ShieldAlert is reserved for keys that wait for
+  // a decision (and the retired `blocked` alert), so the two states do not
   // share an alarming icon.
   const Icon = verified ? ShieldCheck : Shield
   const colorClass = verified
@@ -389,15 +559,8 @@ function EncryptionIcon({
   if (!hasActions) {
     const tooltip = (
       <div>
-        <div>{verified
-          ? t('chat.encryption.verifiedTooltip')
-          : unverifiedKeyset
-            ? t('chat.encryption.unverifiedKeysetTooltip')
-            : tofuNew
-              ? t('chat.encryption.tofuNewTooltip', 'New contact. Verify fingerprint for full trust')
-              : t('chat.encryption.openpgpTooltip')
-        }</div>
-        {state.kind === 'encrypted' && (
+        <div>{state.kind === 'encrypted' && encryptionLabel(t, state, { withNewContact: true })}</div>
+        {state.kind === 'encrypted' && state.fingerprint && (
           <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(state.fingerprint)}</div>
         )}
       </div>
@@ -420,15 +583,10 @@ function EncryptionIcon({
       <Tooltip
         content={state.kind === 'encrypted' ? (
           <div>
-            <div>{verified
-              ? t('chat.encryption.verifiedTooltip')
-              : unverifiedKeyset
-                ? t('chat.encryption.unverifiedKeysetTooltip')
-                : tofuNew
-                  ? t('chat.encryption.tofuNewTooltip', 'New contact. Verify fingerprint for full trust')
-                  : t('chat.encryption.openpgpTooltip')
-            }</div>
-            <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(state.fingerprint)}</div>
+            <div>{encryptionLabel(t, state, { withNewContact: true })}</div>
+            {state.fingerprint && (
+              <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(state.fingerprint)}</div>
+            )}
           </div>
         ) : null}
         position="bottom"
@@ -448,6 +606,7 @@ function EncryptionIcon({
       {open && (
         <div
           ref={menu.menuRef}
+          data-keyboard-overlay
           style={{ left: menu.position.x, top: menu.position.y }}
           className="fixed w-56 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden">
           {onVerifyClick && (

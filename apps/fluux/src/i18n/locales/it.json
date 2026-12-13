@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "{{shown}} di {{total}} risultati. Continua a digitare per restringere la ricerca",
         "cancel": "Annulla",
         "save": "Salva",
         "saving": "Salvataggio...",
@@ -22,6 +23,29 @@
         "dismiss": "Scarta"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Inserisci l’impronta SHA-256 fornita dall’amministratore del server, non quella mostrata qui.",
+            "administratorFingerprint": "Impronta fornita dall’amministratore del server",
+            "review": "Esamina il certificato",
+            "intro": "Fluux non ha potuto verificare chi ha emesso questo certificato. Se l’amministratore del server ti ha dato la sua impronta SHA-256, puoi verificarla qui sotto. La password viene inviata solo dopo che hai considerato attendibile il certificato e la connessione è stata verificata.",
+            "account": "Account",
+            "domain": "Server",
+            "address": "Indirizzo",
+            "validity": "Valido dal {{from}} al {{to}}",
+            "fingerprint": "Impronta SHA-256",
+            "paste": "Impronta fornita dall’amministratore del server (facoltativa)",
+            "risk": "Se lasci questo campo vuoto, consideri attendibile il certificato mostrato senza verificarlo. Chiunque sia in grado di intercettare questa connessione potrebbe presentare un certificato diverso.",
+            "mismatch": "L’impronta non corrisponde.",
+            "trust": "Considera attendibile e riprova",
+            "cancel": "Annulla",
+            "changedTitle": "Certificato cambiato",
+            "trusted": "Certificato che hai considerato attendibile",
+            "sent": "Certificato inviato dal server",
+            "forget": "Dimentica il certificato",
+            "forgotten": "Certificato dimenticato. Il prossimo accesso userà i consueti controlli sui certificati.",
+            "notReviewable": "Questo certificato è scaduto o è stato emesso per un altro nome, quindi non può essere considerato attendibile.",
+            "failed": "Impossibile completare questo passaggio: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Connettiti al tuo server XMPP",
         "jidLabel": "JID (Jabber ID)",
@@ -58,7 +82,8 @@
                 "expired": "Il certificato del server è scaduto. Contatta l'amministratore del server. Se l'indirizzo è errato, modifica il campo server in basso.",
                 "nameMismatch": "Il certificato del server è stato emesso per un nome host diverso. Controlla l'indirizzo del server in basso o contatta l'amministratore del server.",
                 "untrusted": "Il certificato del server è auto-firmato o emesso da un'autorità sconosciuta, quindi non può essere considerato affidabile. Controlla l'indirizzo del server o contatta l'amministratore del server.",
-                "generic": "Impossibile verificare il certificato di sicurezza del server. Controlla l'indirizzo del server in basso o contatta l'amministratore del server."
+                "generic": "Impossibile verificare il certificato di sicurezza del server. Controlla l'indirizzo del server in basso o contatta l'amministratore del server.",
+                "changed": "Il server ha inviato un certificato diverso da quello che avevi considerato attendibile per questo account, quindi l’accesso è stato interrotto. Verifica con l’amministratore del server prima di fidarti del nuovo."
             }
         },
         "advancedMode": "Modalità avanzata"
@@ -77,7 +102,8 @@
         "viewProfile": "Visualizza profilo",
         "resizeHint": "Trascina per ridimensionare, doppio clic per reimpostare",
         "dismiss": "Ignora",
-        "search": "Cerca"
+        "search": "Cerca",
+        "saved": "Salvati"
     },
     "newMessage": {
         "title": "Nuovo messaggio",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Cosa stai facendo?",
         "active": "Attivo",
         "activeNow": "Attivo ora",
-        "idle": "Inattivo",
+        "idleMinutes": "Inattivo {{count}} min",
+        "idleHours": "Inattivo {{count}} h",
+        "idleDays": "Inattivo {{count}} g",
         "lastSeen": "Visto l'ultima volta {{time}}",
         "justNow": "adesso",
         "minutesAgo": "{{count}} min fa",
@@ -104,6 +132,7 @@
         "yesterday": "ieri",
         "daysAgo": "{{count}} giorni fa",
         "weeksAgo": "{{count}} settimane fa",
+        "weeksAgo_one": "{{count}} settimana fa",
         "changeStatus": "Cambia stato",
         "localTime": "Ora locale del contatto",
         "monthsAgo": "{{count}} mesi fa",
@@ -133,6 +162,7 @@
         "deleteConfirmMessage": "La cronologia dei messaggi sara eliminata definitivamente.",
         "draft": "Bozza",
         "messageRequestPreview": "Richiesta di messaggio",
+        "messageRequestCapNotice": "Vengono mostrati i {{limit}} messaggi più recenti. Il resto passa alla chat quando accetti.",
         "messageRequestsHeading": "Richieste di messaggio"
     },
     "contacts": {
@@ -144,6 +174,7 @@
         "rename": "Rinomina",
         "removeContact": "Rimuovi contatto",
         "removeFromRoster": "Rimuovi dai miei contatti",
+        "removeFromSelection": "Rimuovi {{name}} dalla selezione",
         "addContact": "Aggiungi contatto",
         "renameContact": "Rinomina contatto",
         "displayName": "Nome visualizzato",
@@ -162,6 +193,7 @@
         "contact": "Contatto",
         "startConversation": "Inizia conversazione",
         "addToContacts": "Aggiungi ai Contatti",
+        "copyAddress": "Copia indirizzo",
         "connectedDevices": "Dispositivi connessi",
         "about": "Informazioni",
         "groups": "Gruppi",
@@ -174,7 +206,7 @@
         "manage": "Gestisci",
         "searchContacts": "Cerca contatti...",
         "addMoreContacts": "Aggiungi altri contatti...",
-        "keyboardHint": "Tab/frecce per navigare, Invio per selezionare",
+        "keyboardHint": "Tab/frecce per navigare, Invio per selezionare, Esc per chiudere",
         "noContactsFound": "Nessun contatto trovato",
         "pressEnterToAdd": "Premi Invio per aggiungere",
         "blockUser": "Blocca utente",
@@ -203,7 +235,38 @@
             "glanceEncrypted": "Cifrato, non verificato",
             "glanceNotEncrypted": "Non cifrato",
             "glanceDisabled": "Cifratura disattivata",
-            "glanceLocked": "Cifrato, bloccato"
+            "glanceLocked": "Cifrato, bloccato",
+            "methodInUse": "In uso",
+            "receivesMessages": "Riceve i tuoi messaggi",
+            "receivesNoMessages": "Non riceve i tuoi messaggi",
+            "wouldReceiveMessages": "Riceverebbe con questo metodo",
+            "listErrorTitle": "Impossibile caricare le chiavi",
+            "listErrorDescription": "Non è stato possibile leggere le chiavi di questo contatto. Riprova.",
+            "tryAgain": "Riprova",
+            "needsDecisionTitle": "In attesa della tua decisione",
+            "needsDecisionDescription": "I messaggi a questo contatto non possono essere cifrati finché non decidi su una chiave.",
+            "trustPendingTitle": "In attesa delle tue decisioni di fiducia precedenti",
+            "trustPendingDescription": "I messaggi a questo contatto non possono essere cifrati finché questo dispositivo non ha le tue decisioni di fiducia di una versione precedente o degli altri tuoi dispositivi. Viene ritentato automaticamente.",
+            "distrustedTitle": "Nessuna chiave fidata",
+            "distrustedDescription": "Non è possibile inviare messaggi a questo contatto finché non ti fidi di una delle sue chiavi.",
+            "receivesWhenUnlocked": "Riceverà i tuoi messaggi dopo lo sblocco",
+            "keyTrust": {
+                "verified": "Verificata",
+                "introduced": "Presentata",
+                "tofu": "Fidata, non verificata",
+                "unknown": "In attesa della tua decisione",
+                "untrusted": "Non fidata"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "in attesa della tua decisione",
+                "distrusted": "non ti fidi di essa",
+                "no-key": "il contatto non la pubblica più",
+                "invalid-key": "certificato non valido",
+                "over-limit": "troppi dispositivi, questo viene saltato",
+                "trust-pending": "in attesa delle tue decisioni di fiducia di una versione precedente o degli altri tuoi dispositivi"
+            },
+            "trustButton": "Fidati di questa chiave",
+            "distrustButton": "Non fidarti di questa chiave"
         },
         "actionsMenu": "Altre azioni",
         "requestsHeading": "Richieste"
@@ -249,6 +312,7 @@
         "nicknamePlaceholder": "Il tuo nome visualizzato nella stanza",
         "pleaseEnterNickname": "Inserisci un soprannome",
         "failedToSaveBookmark": "Impossibile salvare il preferito",
+        "failedToRemoveBookmark": "Impossibile rimuovere il preferito",
         "autoJoinLabel": "Ingresso automatico",
         "autoJoinDescription": "Entra automaticamente in questa stanza alla connessione",
         "joinRoomTitle": "Entra nella stanza",
@@ -284,6 +348,7 @@
         "allMessages": "Tutti i messaggi",
         "thisSessionOnly": "Solo questa sessione",
         "alwaysSavedToBookmark": "Sempre (salvato nei preferiti)",
+        "notificationsOff": "Disattivate",
         "showMembers": "Mostra membri",
         "hideMembers": "Nascondi membri",
         "members": "Membri",
@@ -386,6 +451,7 @@
         "invitingTo": "Invita contatti in {{room}}",
         "selectContacts": "Seleziona contatti",
         "searchContactsToInvite": "Cerca contatti da invitare...",
+        "alreadyInRoom": "Già nella stanza",
         "inviteReason": "Motivo (opzionale)",
         "inviteReasonPlaceholder": "Perche li stai invitando?",
         "inviteError": "Impossibile inviare gli inviti",
@@ -415,6 +481,95 @@
         "destroyRoomConfirm": "Questo distruggerà permanentemente la stanza e rimuoverà tutti i membri. Questa azione non può essere annullata.",
         "destroyRoomError": "Impossibile distruggere la stanza.",
         "dangerZone": "Zona Pericolosa",
+        "settings": {
+            "sectionsLabel": "Sezioni delle impostazioni della stanza",
+            "unsaved": "Modifiche non salvate",
+            "footer": "Le impostazioni della stanza valgono per tutti una volta salvate. Le notifiche valgono solo per te, e subito.",
+            "currentTopic": "Argomento attuale",
+            "noTopic": "Nessun argomento impostato",
+            "topicHint": "Mostrato sotto il nome della stanza nell'intestazione. Cambiarlo pubblica un avviso nella stanza.",
+            "membersDesc": "Concedi o revoca l'appartenenza, nomina amministratori e metti al bando indirizzi.",
+            "bulkModerationDesc": "Rimuovi molti messaggi in una volta.",
+            "destroyTitle": "Distruggi questa stanza",
+            "sections": {
+                "general": {
+                    "label": "Generale",
+                    "description": "Nome, descrizione e argomento visibili a tutti."
+                },
+                "notifications": {
+                    "label": "Notifiche",
+                    "description": "Riguarda solo te e si applica subito."
+                },
+                "access": {
+                    "label": "Accesso e privacy",
+                    "description": "Chi può trovare la stanza ed entrarvi, e cosa può vedere."
+                },
+                "permissions": {
+                    "label": "Permessi",
+                    "description": "Cosa possono fare i partecipanti."
+                },
+                "moderation": {
+                    "label": "Moderazione",
+                    "description": "Diritto di parola, visitatori e chi gestisce la stanza."
+                },
+                "advanced": {
+                    "label": "Cronologia e avanzate",
+                    "description": "Archiviazione e opzioni specifiche del server."
+                },
+                "danger": {
+                    "label": "Zona pericolosa",
+                    "description": "Azioni irreversibili."
+                }
+            },
+            "groups": {
+                "identity": "Identità",
+                "notifyMe": "Avvisami per",
+                "visibility": "Visibilità",
+                "joining": "Ingresso",
+                "participantsCan": "I partecipanti possono",
+                "privateMessages": "Messaggi privati",
+                "memberList": "Elenco membri",
+                "voice": "Diritto di parola",
+                "visitors": "Visitatori",
+                "people": "Persone",
+                "history": "Cronologia",
+                "features": "Funzionalità",
+                "other": "Altre opzioni del server"
+            },
+            "fields": {
+                "roomName": "Nome della stanza",
+                "roomDesc": "Descrizione",
+                "lang": "Lingua",
+                "publicRoom": "Elenca nella directory pubblica",
+                "persistentRoom": "Mantieni la stanza quando è vuota",
+                "publicList": "Chiunque può vedere chi è nella stanza",
+                "whois": "Indirizzi reali visibili a",
+                "membersOnly": "Solo membri",
+                "passwordProtected": "Richiedi una password",
+                "roomSecret": "Password",
+                "captchaProtected": "Richiedi un CAPTCHA",
+                "captchaWhitelist": "Salta il CAPTCHA per questi indirizzi",
+                "maxUsers": "Numero massimo di partecipanti",
+                "allowSubscription": "Consenti l'iscrizione senza entrare",
+                "changeSubject": "Cambiare l'argomento",
+                "allowInvites": "Invitare altri",
+                "allowQueryUsers": "Cercare informazioni su altri partecipanti",
+                "allowPm": "Chi può inviare messaggi privati",
+                "allowPmFromVisitors": "I visitatori possono scrivere a",
+                "getMemberList": "Chi può ottenere l'elenco dei membri",
+                "presenceBroadcast": "Annuncia ingressi e uscite di",
+                "moderatedRoom": "Stanza moderata",
+                "membersByDefault": "I nuovi utenti hanno diritto di parola",
+                "allowVoiceRequests": "I visitatori possono chiedere la parola",
+                "voiceRequestMinInterval": "Secondi tra le richieste di parola",
+                "allowVisitorStatus": "I visitatori possono impostare un messaggio di stato",
+                "allowVisitorNickChange": "I visitatori possono cambiare soprannome",
+                "mam": "Archivia i messaggi (MAM)",
+                "enableLogging": "Registro pubblico",
+                "enableHats": "Distintivi (badge di ruolo)",
+                "pubsub": "Nodo PubSub associato"
+            }
+        },
         "createRoom": "Crea Stanza",
         "roomName": "Nome della Stanza",
         "roomNamePlaceholder": "es., Chat di Squadra",
@@ -517,6 +672,26 @@
         "reply": "Rispondi",
         "copyMessage": "Copia testo",
         "replyQuoteHiddenEncrypted": "Citazione nascosta: l'originale era cifrato",
+        "forwardMessageLink": "Inoltra messaggio",
+        "forwardLinkOnly": "Invia il tuo commento, una copia citata del messaggio e un link all'originale. Tutti nella destinazione possono leggere la citazione.",
+        "forwardQuotedCopy": "Copia citata di un messaggio inoltrato",
+        "forwardedCopyUnknownAuthor": "un mittente sconosciuto",
+        "forwardedFromLabel": "Inoltrato da",
+        "forwardedCopyDirectChat": "Chat diretta",
+        "forwardedCopyOpen": "Apri il messaggio originale",
+        "forwardedCopyUnknownSource": "una stanza sconosciuta",
+        "forwardedCopyDiffers": "La copia di chi ha inoltrato differisce dal messaggio originale",
+        "forwardedCopyClaimed": "Copia inviata da chi ha inoltrato:",
+        "forwardedOriginNotFound": "Il messaggio originale non è nella tua cronologia",
+        "forwardQuoteOnly": "Invia il tuo commento e una copia citata del messaggio. Tutti nella destinazione possono leggere la citazione.",
+        "forwardEncryptedOnly": "Questo messaggio proviene da una chat cifrata, quindi può essere inoltrato solo a una chat cifrata.",
+        "forwardDestination": "Chat o stanza",
+        "forwardChoose": "Scegli una chat o una stanza",
+        "forwardUnavailable": "Destinazione non disponibile",
+        "forwardComment": "Commento (facoltativo)",
+        "forwardSend": "Invia",
+        "forwardSending": "Invio in corso…",
+        "forwardFailed": "Impossibile inviare il messaggio. La selezione e il commento sono stati conservati.",
         "forwardMessage": "Inoltra messaggio (in arrivo)",
         "moreReactions": "Altre reazioni",
         "reactions": "Reazioni",
@@ -540,14 +715,18 @@
         "scrollToBottom": "Scorri in fondo",
         "edited": "(modificato)",
         "originalMessage": "Originale: {{body}}",
+        "originalMessageNotFound": "Messaggio originale non trovato",
         "messageWasEdited": "Il messaggio e stato modificato",
         "audioFile": "File audio",
         "audio": "Audio",
         "file": "File",
+        "fileTypeText": "File di testo",
         "loadingPreview": "Caricamento anteprima...",
         "previewUnavailable": "Anteprima non disponibile",
         "truncated": "troncato",
         "messageDeleted": "Messaggio eliminato",
+        "joinRoomToSeeMessage": "Entra nella stanza per vedere il messaggio",
+        "linkedMessagePreview": "Apri il messaggio nella stanza",
         "messageModerated": "Messaggio rimosso da {{moderator}}",
         "deleteMessage": "Elimina messaggio",
         "deleteMessageConfirm": "Questo eliminerà questo messaggio. Questa azione non può essere annullata.",
@@ -562,6 +741,22 @@
         "copyMessageLink": "Copia il link al messaggio",
         "linkedMessageUnavailable": "Questo messaggio non è più disponibile",
         "linkedMessageLoadFailed": "Impossibile caricare questo messaggio",
+        "jumpToDate": {
+            "title": "Vai a una data",
+            "date": "Data",
+            "go": "Vai",
+            "searching": "Ricerca...",
+            "today": "Oggi",
+            "weekAgo": "Una settimana fa",
+            "monthAgo": "Un mese fa",
+            "yearAgo": "Un anno fa",
+            "none": "Nessun messaggio il {{date}} o dopo",
+            "failed": "Impossibile raggiungere l'archivio dei messaggi. Riprova quando sei online.",
+            "showingLater": "Nessun messaggio il {{date}}. Viene mostrato il {{shown}}.",
+            "invalid": "Scegli un giorno che non sia nel futuro.",
+            "fromPill": "{{date}}. Vai a una data",
+            "showingLatest": "Nessun messaggio il {{date}} o dopo. Viene mostrato l'ultimo messaggio."
+        },
         "copyLinkChoose": "Quale link copiare?",
         "openInBrowser": "Apri nel browser",
         "saveImage": "Salva immagine",
@@ -591,19 +786,34 @@
             "verifiedTooltip": "Chiave OpenPGP verificata",
             "tofuNewTooltip": "Nuovo contatto. Verifica l'impronta per la piena fiducia",
             "unverifiedKeysetTooltip": "Questo contatto ha una nuova chiave che non è stata verificata.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Cifratura in pausa",
+            "blockedTooltip": "La chiave del contatto è cambiata. Risolvi il problema per riprendere la cifratura",
             "sendBlockedEncryptionRequired": "Messaggio non inviato. La cifratura è obbligatoria per questa conversazione ma al momento non è disponibile.",
             "sendBlockedKeyChanged": "Messaggio non inviato. La chiave di cifratura di questo contatto è cambiata. Verifica il cambio della chiave prima di inviare.",
             "sendBlockedKeyLocked": "Messaggio non inviato. Sblocca la tua chiave di cifratura per inviare questo messaggio.",
             "sendBlockedKeyConflict": "Messaggio non inviato. Risolvi il conflitto della tua chiave di cifratura prima di inviare.",
             "sendBlockedGeneric": "Messaggio non inviato. Cifratura non riuscita.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Messaggio non inviato. Non ti fidi di nessuna chiave di questo contatto. Fidati di una di esse prima di inviare.",
+            "sendBlockedTrustPending": "Messaggio non inviato. Le chiavi di questo contatto attendono le tue decisioni di fiducia di una versione precedente o degli altri tuoi dispositivi. Riprova tra un momento.",
+            "heldKeys": {
+                "partial": "{{name}} ha aggiunto una nuova chiave dopo che l'hai verificato. Non riceve messaggi finché non ti fidi di essa o non la verifichi.",
+                "all": "{{name}} ha aggiunto una nuova chiave dopo che l'hai verificato. Non riceve messaggi finché non ti fidi di essa o non la verifichi. Fino ad allora non puoi inviare messaggi.",
+                "distrusted": "Non ti fidi di nessuna chiave di {{name}}. Non puoi inviare messaggi finché non ti fidi di una di esse.",
+                "pendingPartial": "Alcune chiavi di {{name}} non ricevono messaggi finché questo dispositivo non ha le tue decisioni di fiducia di una versione precedente o degli altri tuoi dispositivi. Viene ritentato automaticamente.",
+                "pendingAll": "Le chiavi di {{name}} non ricevono messaggi finché questo dispositivo non ha le tue decisioni di fiducia di una versione precedente o degli altri tuoi dispositivi. Fino ad allora non puoi inviare messaggi. Viene ritentato automaticamente.",
+                "review": "Rivedi le chiavi"
+            },
+            "plaintextForced": "Cifratura disattivata",
+            "plaintextForcedTooltip": "Hai disattivato la cifratura per questa conversazione, quindi i messaggi vengono inviati in chiaro",
             "keyLocked": "Cifratura bloccata",
             "keyLockedTooltip": "Cifratura bloccata. Fai clic per sbloccare",
             "encryptedClickToUnlock": "Messaggio cifrato. Fai clic per sbloccare",
             "encryptedCouldNotDecrypt": "Impossibile decifrare questo messaggio",
+            "previewDecrypting": "Decifratura…",
+            "previewWaiting": "Messaggio cifrato · in attesa",
+            "previewLocked": "Messaggio cifrato · bloccato",
+            "previewDisabled": "Messaggio cifrato · disattivato",
+            "previewVerification": "Messaggio cifrato · in attesa di verifica",
             "encryptedDecrypting": "Messaggio crittografato, decrittazione...",
             "encryptedDisabled": "Crittografia disattivata. Attivala nelle impostazioni",
             "unsupportedMethodTooltip": "Crittografato con {{method}}, un metodo non ancora supportato da questo dispositivo",
@@ -617,8 +827,8 @@
                 "fingerprint_mismatch": "L'impronta non corrisponde al valore dichiarato",
                 "uid_mismatch": "L'identità del certificato non corrisponde all'indirizzo dell'interlocutore"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Disattiva la cifratura per questa conversazione",
+            "enableEncryption": "Riattiva la cifratura",
             "tooltip": {
                 "header": "Cifrato",
                 "protocol": {
@@ -660,22 +870,15 @@
             "confirmSuccess": "Impronta verificata",
             "revokeAction": "Rimuovi verifica"
         },
-        "keyChangeBanner": {
-            "title": "La chiave di cifratura di {{name}} è cambiata",
-            "body": "Questo contatto sembra aver ruotato la propria chiave di cifratura. Puoi verificare la nuova impronta per ripristinare la piena fiducia, oppure accettarla senza verificare per continuare con fiducia di base.",
-            "reVerify": "Verifica di nuovo",
-            "encryptionBlocked": "La cifratura è sospesa per questa conversazione finché non risolvi la modifica.",
-            "acceptWithoutVerifying": "Accetta senza verificare",
-            "acceptedWithoutVerifying": "Nuova chiave accettata. Il contatto non è verificato",
-            "acceptFailed": "Impossibile accettare la nuova chiave. Riprova"
-        },
         "offlinePlaceholder": "Offline. Potrai inviare non appena ti riconnetti.",
         "loadImage": "Carica immagine",
         "loadVideo": "Carica video",
         "loadAudio": "Carica audio",
         "loadFilePreview": "Carica anteprima",
         "showLinkImage": "Mostra immagine",
-        "emojiSuggestions": "Suggerimenti emoji"
+        "emojiSuggestions": "Suggerimenti emoji",
+        "saveMessage": "Salva messaggio",
+        "removeFromSaved": "Rimuovi dai salvati"
     },
     "dates": {
         "today": "Oggi",
@@ -696,6 +899,9 @@
     "oxNotificationPreviewNeedsPassword": "Inserisci la password per consentire all'estensione delle notifiche di recuperare i messaggi cifrati.",
     "oxNotificationPreviewKeyUnavailable": "La tua chiave OpenPGP non può essere usata per le anteprime. Verifica che OpenPGP sia sbloccato e che la chiave abbia una sottochiave di cifratura non scaduta.",
     "oxNotificationPreviewServerUnreachable": "Impossibile raggiungere il server per configurare le anteprime. Controlla la connessione e riprova.",
+    "oxNotificationPreviewPolicyRefused": "Il tuo server non ha potuto rispettare il livello minimo di connessione che hai scelto, quindi le anteprime non sono state configurate. Le notifiche restano generiche.",
+    "oxNotificationPreviewPolicyUnsupported": "Questo dispositivo non può offrire il livello minimo di connessione impostato, quindi le anteprime non sono state configurate. Le notifiche restano generiche.",
+    "oxNotificationPreviewCertificateUntrusted": "Il certificato del server è stato rifiutato, quindi le anteprime non sono state configurate. Le notifiche restano generiche.",
     "oxNotificationPreviewPasswordRefused": "Il server ha rifiutato questa password.",
     "oxNotificationPreviewPasswordSubmit": "Attiva le anteprime",
         "title": "Impostazioni",
@@ -712,6 +918,20 @@
             "privacy": "Privacy",
             "mcp": "Integrazione Claude",
             "advanced": "Avanzate"
+        },
+        "categoryDescriptions": {
+            "profile": "Il tuo profilo, il tuo account e i dispositivi connessi.",
+            "appearance": "Tema, modalità, densità di visualizzazione e colore di risalto.",
+            "accessibility": "Dimensione del testo, larghezza di lettura, animazioni e trasparenza.",
+            "language": "Lingua dell'interfaccia e formati regionali.",
+            "notifications": "Scegli come e quando Fluux ti avvisa.",
+            "encryption": "Chiavi di crittografia end-to-end per le tue conversazioni.",
+            "privacy": "Archiviazione dei messaggi sul server e download automatico dei contenuti multimediali.",
+            "blocked": "Persone che non possono scriverti né vedere il tuo stato.",
+            "storage": "Contenuti multimediali in cache su questo dispositivo e spazio occupato.",
+            "updates": "Mantieni Fluux aggiornato.",
+            "mcp": "Impostazioni del bridge Claude locale.",
+            "advanced": "Strumenti per sviluppatori e diagnostica."
         },
         "groups": {
             "general": "Generale",
@@ -804,6 +1024,17 @@
         "notificationStatus": "Notifiche desktop",
         "notificationStatusWeb": "Notifiche",
         "notificationEnabled": "Attivate. Riceverai notifiche",
+        "notificationDeniedMac": "Notifiche bloccate in macOS. Attivale nelle impostazioni di sistema.",
+        "notificationUnknownMac": "Impossibile leggere il permesso delle notifiche macOS. Torna su questa pagina per ricontrollare.",
+        "notificationUnsupportedMac": "Il permesso delle notifiche non è supportato in questo ambiente.",
+        "badgesEnabled": "Badge dell’icona attivati",
+        "badgesDisabledMac": "Badge dell’icona disattivati in macOS. Attivali nelle impostazioni di sistema.",
+        "badgesUnsupported": "I badge dell’icona non sono supportati.",
+        "badgesUnknown": "Il permesso dei badge dell’icona è sconosciuto.",
+        "alertsEnabledMac": "Avvisi attivati in macOS",
+        "alertsDisabledMac": "Avvisi disattivati in macOS",
+        "alertsUnsupported": "Gli avvisi non sono supportati",
+        "alertsUnknown": "Le impostazioni degli avvisi macOS sono sconosciute",
         "notificationDenied": "Disattivate. Attiva nelle impostazioni di sistema",
         "notificationDefault": "Non configurate. Clicca per attivare",
         "notificationUnavailable": "Non disponibili in questo browser",
@@ -869,10 +1100,55 @@
             "indexRebuilt": "{{count}} messaggi indicizzati",
             "logs": "Registri",
             "logsDescription": "Apre la cartella contenente i registri diagnostici di Fluux.",
-            "openLogs": "Apri cartella dei registri"
+            "openLogs": "Apri cartella dei registri",
+            "saveDiagnostics": "Salva diagnostica…",
+            "saveDiagnosticsDescription": "Salva un file di testo con i dettagli del sistema e gli ultimi 7 giorni del registro. Gli indirizzi di chat sono sostituiti e non viene caricato nulla. Possono restare nomi di stanze e soprannomi. Controllalo prima di condividerlo.",
+            "diagnosticsSaved": "Diagnostica salvata",
+            "diagnosticsSaveFailed": "Impossibile salvare la diagnostica"
         },
         "encryption": {
-            "experimental": "Sperimentale",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Ogni chat usa un solo metodo di cifratura. Quando sono disponibili entrambi, OMEMO ha la precedenza su OpenPGP, a meno che una chat sia impostata su un metodo specifico.",
+                "stateOff": "Disattivato",
+                "stateOn": "Attivo",
+                "stateLocked": "Bloccato",
+                "stateOnBackedUp": "Attivo, con backup",
+                "stateOnNoBackup": "Attivo, nessun backup ancora",
+                "stateOnBackupUnconfirmed": "Attivo, backup non confermato",
+                "stateOnBackupChanged": "Attivo, backup modificato",
+                "stateOnBackupOutOfDate": "Attivo, backup non aggiornato",
+                "stateWaiting": "Attivo, in attesa di connessione",
+                "stateNeedsAttention": "Richiede attenzione",
+                "omemoNotUsed": "Non ancora usato",
+                "omemoNotUsedDevices": "Non ancora usato · dispositivi sul tuo account: {{devices}}",
+                "omemoDescription": "Controlla e rimuovi i dispositivi OMEMO registrati sul tuo account."
+            },
+            "omemoDevices": {
+                "title": "I tuoi dispositivi OMEMO",
+                "description": "Dispositivi che altre app hanno registrato sul tuo account per OMEMO. Fluux non usa ancora OMEMO; questo elenco serve solo a controllarli e rimuoverli.",
+                "offline": "Connettiti per vedere i tuoi dispositivi OMEMO.",
+                "loading": "Caricamento dei dispositivi…",
+                "loadFailed": "Impossibile leggere i tuoi dispositivi OMEMO.",
+                "retry": "Riprova",
+                "listUnreadable": "Impossibile leggere questo elenco.",
+                "empty": "Nessun dispositivo.",
+                "unnamed": "Dispositivo senza nome",
+                "deviceId": "ID dispositivo {{id}}",
+                "noFingerprint": "Chiave non disponibile",
+                "remove": "Rimuovi",
+                "removeDevice": "Rimuovi {{name}}",
+                "removeTitle": "Rimuovere questo dispositivo?",
+                "removeMessage": "{{name}} sarà rimosso dall'elenco dei dispositivi OMEMO del tuo account e i contatti smetteranno di cifrargli i messaggi. Può aggiungersi di nuovo alla prossima connessione.",
+                "removeAction": "Rimuovi dispositivo",
+                "removed": "Dispositivo rimosso.",
+                "removeFailed": "Impossibile rimuovere il dispositivo.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "OMEMO legacy"
+                }
+            },
             "openpgpLabel": "Crittografia end-to-end OpenPGP",
             "openpgpDescription": "Pubblica una chiave pubblica sul tuo server e cifra i messaggi 1:1 con i contatti che ne hanno una.",
             "statusLabel": "Stato",
@@ -912,6 +1188,11 @@
             "backupLabel": "Backup della chiave",
             "backupDescription": "Pubblica una copia cifrata della tua chiave sul tuo server XMPP. Protetta da una passphrase che conosci solo tu, leggibile solo dal tuo account (access_model: whitelist). Ti permette di leggere lo storico cifrato su un nuovo dispositivo dopo l'accesso e l'inserimento della passphrase.",
             "backupAction": "Salva sul server",
+            "backupCheckAction": "Verifica con il codice",
+            "backupCheckDialogTitle": "Verifica il backup del server",
+            "backupCheckDialogBody": "Inserisci il codice del backup. Il backup viene aperto solo per verificarlo: nulla viene ripristinato, sostituito o pubblicato.",
+            "backupCheckConfirm": "Verifica",
+            "backupCheckSuccess": "Backup confermato",
             "backupDialogTitle": "Salva la tua chiave OpenPGP",
             "backupDialogBody": "È stata generata una passphrase per proteggere la tua chiave. Annotala o salvala in un gestore di password. Ti servirà per ripristinare la chiave su un altro dispositivo.",
             "backupDialogWarning": "Se perdi questa passphrase, il backup non sarà recuperabile e il tuo storico cifrato sarà illeggibile su un nuovo dispositivo. Salvala adesso.",
@@ -933,6 +1214,8 @@
             "backupStatusInSync": "Questa chiave è salvata sul server.",
             "backupStatusMismatch": "Esiste un backup sul server, ma non corrisponde alla chiave di questo dispositivo.",
             "backupStatusUnconfirmed": "Su questo server esiste un backup, ma non è confermato che contenga questa chiave.",
+            "backupStatusChanged": "Backup modificato. Inserisci il suo codice per confermarlo.",
+            "backupStatusOutOfDate": "Backup non aggiornato. Manca una parte di questa chiave. Esegui di nuovo il backup per aggiornarlo.",
             "backupStatusUnknown": "Impossibile verificare se esiste un backup su questo server.",
             "backupStatusRetry": "Verifica di nuovo",
             "statusRecoveryNeeded": "Impossibile sbloccare la chiave locale. Ripristina un backup per recuperare l’identità di crittografia di questo account.",
@@ -1000,7 +1283,7 @@
             "rotatePluginUnavailable": "Modulo OpenPGP non disponibile",
             "trustStateCompromised": {
                 "title": "Verifica dell'integrità dello stato di fiducia non riuscita",
-                "description": "I dati di fiducia locali potrebbero essere stati manomessi. Il ri-pinning silenzioso della chiave è bloccato per prevenire la sostituzione delle chiavi.",
+                "description": "I dati di fiducia locali potrebbero essere stati manomessi. Controlla le chiavi dei tuoi contatti prima di continuare.",
                 "reestablishButton": "Riverifica e continua"
             },
             "ownKeyConflict": {
@@ -1115,6 +1398,7 @@
             "toolLocations": "Dove trovare questi strumenti",
             "consoleLocation": "Dopo aver attivato questa modalità, apri la console dalla tavolozza dei comandi.",
             "serverLocation": "Il campo del server personalizzato appare nella schermata di accesso.",
+            "minimumLocation": "Il livello minimo di connessione compare nella schermata di accesso e, dopo l’accesso, sotto Connessione in Profilo › Account.",
             "title": "Avanzate",
             "warning": "Queste opzioni sono per utenti esperti. Modificarle può compromettere la connessione o indebolire la sicurezza.",
             "empty": "Le opzioni avanzate appariranno qui.",
@@ -1155,6 +1439,7 @@
         "whatsNew": "Novita",
         "keyboardShortcuts": "Scorciatoie da tastiera",
         "about": "Informazioni",
+        "helpAndInfo": "Aiuto e informazioni",
         "reportIssue": "Segnala un problema",
         "logOut": "Esci",
         "logoutConfirm": "Sei sicuro di volerti disconnettere?",
@@ -1166,7 +1451,8 @@
         "added": "Aggiunto",
         "changed": "Modificato",
         "fixed": "Corretto",
-        "removed": "Rimosso"
+        "removed": "Rimosso",
+        "viewFull": "Vedi il registro completo delle modifiche"
     },
     "about": {
         "title": "Informazioni",
@@ -1180,6 +1466,8 @@
         "copyVersionInfo": "Copia info versione"
     },
     "profile": {
+        "trustedCertificate": "Certificato attendibile",
+        "trustedCertificateDescription": "Hai considerato attendibile questo certificato del server per {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Autenticazione",
         "deviceDetails": "Dettagli dei dispositivi",
         "sessionId": "Identificativo sessione",
@@ -1209,6 +1497,38 @@
         "priority": "Priorita",
         "offlineNotice": "La modifica del profilo non è disponibile offline",
         "connection": "Connessione",
+        "tls": {
+            "level0": "Livello 0 · Cifrato con un algoritmo obsoleto",
+            "level1": "Livello 1 · TLS 1.2 classico",
+            "level2": "Livello 2 · TLS 1.3 classico",
+            "level3": "Livello 3 · TLS 1.3 ibrido post-quantistico",
+            "unknown": "Cifrato · livello sconosciuto",
+            "outside-defined-levels": "Cifrato · fuori dai livelli definiti",
+            "plaintext": "Non cifrato",
+            "encrypted": "Cifrato",
+            "identity-unverified": "Identità del server non verificata",
+            "checking": "Verifica della connessione",
+            "disconnected": "Non connesso",
+            "details": "Sicurezza della connessione",
+            "unavailable": "Non disponibile",
+            "route": "Trasporto",
+            "route_websocket": "WebSocket gestito dal browser",
+            "route_direct-tls": "TCP nativo · TLS diretto",
+            "route_starttls": "TCP nativo · STARTTLS",
+            "version": "Versione TLS",
+            "suite": "Suite crittografica",
+            "group": "Gruppo di scambio delle chiavi",
+            "identity": "Identità del server",
+            "identity_pinned": "Certificato che hai considerato attendibile",
+            "identity_verified": "Verificata",
+            "identity_bypassed": "Aggirata",
+            "identity_unknown": "Non disponibile",
+            "identity_browser": "Gestita dal browser",
+            "retired-draft": "Bozza di scambio delle chiavi ritirata; non necessariamente compromessa",
+            "prohibited-rc4": "Suite RC4 vietata dalla RFC 7465",
+            "hybridNote": "Il livello 3 riguarda lo scambio delle chiavi, non l’autenticazione post-quantistica del server.",
+            "reportingOnly": "Il livello della connessione attiva è distinto dal minimo scelto."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Notifiche push web",
@@ -1255,6 +1575,10 @@
             "description": "Seleziona una conversazione dalla barra laterale o creane una dalla lista contatti.",
             "action": "Inizia una conversazione"
         },
+        "welcome": {
+            "title": "Ti diamo il benvenuto in Fluux",
+            "description": "Inizia una conversazione con uno dei tuoi contatti o trova una chat di gruppo a cui unirti."
+        },
         "rooms": {
             "title": "Stanze di chat",
             "description": "Entra in una stanza dai preferiti o crea una nuova chat di gruppo per iniziare.",
@@ -1271,7 +1595,7 @@
         },
         "search": {
             "title": "Risultati di ricerca",
-            "description": "Seleziona un risultato dalla barra laterale per visualizzare la conversazione."
+            "description": "Le anteprime dei messaggi appaiono qui."
         }
     },
     "avatar": {
@@ -1293,6 +1617,18 @@
         "chooseDifferentSource": "Scegli altra sorgente",
         "takePhoto": "Scatta foto"
     },
+    "pins": {
+        "group": "Conversazioni fissate",
+        "pinChat": "Fissa chat",
+        "unpinChat": "Rimuovi chat dai fissati",
+        "pinRoom": "Fissa stanza",
+        "unpinRoom": "Rimuovi stanza dai fissati",
+        "pinned": "Fissata",
+        "unpin": "Rimuovi",
+        "moveLeft": "Sposta a sinistra",
+        "moveRight": "Sposta a destra",
+        "more": "Altre conversazioni fissate"
+    },
     "shortcuts": {
         "title": "Scorciatoie da tastiera",
         "navigation": "Navigazione",
@@ -1304,12 +1640,15 @@
         "toggleLightDarkMode": "Attiva/disattiva modalità chiara/scura",
         "javascriptConsole": "Console JavaScript (se abilitata)",
         "nextUnread": "Prossima conversazione non letta",
+        "openPinned": "Apri la conversazione fissata",
+        "togglePin": "Fissa o rimuovi la conversazione dai fissati",
         "messagesView": "Messaggi",
         "roomsView": "Stanze",
         "connectionsView": "Contatti",
         "archiveView": "Archivio",
         "eventsView": "Eventi",
         "adminView": "Amministrazione",
+        "closeConversation": "Chiudi conversazione",
         "findInConversation": "Cerca nella conversazione",
         "nextMatch": "Corrispondenza successiva",
         "previousMatch": "Corrispondenza precedente",
@@ -1330,6 +1669,9 @@
         "notSupported": "Il caricamento file non e supportato da questo server",
         "fileTooLarge": "File troppo grande (max {{max}}MB)",
         "failed": "Caricamento fallito",
+        "uploadingFile": "Caricamento di {{name}}",
+        "cancelUpload": "Annulla caricamento",
+        "timedOut": "Tempo scaduto per il caricamento",
         "dropToUpload": "Rilascia il file per caricarlo"
     },
     "admin": {
@@ -1445,6 +1787,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Bozze",
+        "searchDrafts": "Cerca una bozza…",
+        "confirmResumeTitle": "Aprire la bozza?",
+        "confirmResumeEdit": "L’apertura della bozza scarterà le modifiche non salvate a questo messaggio.",
+        "confirmResumeWhisper": "L’apertura della bozza della stanza scarterà il testo privato non inviato.",
+        "confirmResumeWhisperFile": "L’apertura della bozza della stanza scarterà il testo privato non inviato e il file allegato.",
+        "confirmResumeAction": "Scarta e apri la bozza",
+        "moreMatches": "Altri risultati",
         "open": "Apri la palette dei comandi",
         "placeholder": "Vai a...",
         "noResults": "Nessun risultato trovato",
@@ -1488,11 +1838,11 @@
         "members_by_default": "I nuovi utenti ottengono automaticamente il ruolo di partecipante, permettendo loro di parlare nelle stanze moderate.",
         "allow_private_messages_from_visitors": "Controlla se i visitatori (utenti senza diritto di parola) possono inviare messaggi privati.",
         "allow_query_users": "Consenti agli utenti di inviare richieste di informazioni (scoperta dei servizi) ad altri partecipanti.",
-        "allow_visitor_status": "Consenti ai visitatori di includere un messaggio di stato con la loro presenza.",
-        "allow_visitor_nickchange": "Consenti ai visitatori di cambiare il loro soprannome nella stanza.",
-        "allow_voice_requests": "Consenti ai visitatori in una stanza moderata di richiedere il permesso di parlare.",
+        "muc#roomconfig_allowvisitorstatus": "Consenti ai visitatori di includere un messaggio di stato con la loro presenza.",
+        "muc#roomconfig_allowvisitornickchange": "Consenti ai visitatori di cambiare il loro soprannome nella stanza.",
+        "muc#roomconfig_allowvoicerequests": "Consenti ai visitatori in una stanza moderata di richiedere il permesso di parlare.",
         "allow_subscription": "Consenti agli utenti di iscriversi ai messaggi della stanza senza essere presenti. Gli iscritti ricevono messaggi senza entrare nella stanza, utile per client mobili o notifiche.",
-        "voice_request_min_interval": "Tempo minimo di attesa (in secondi) tra le richieste di parola dallo stesso visitatore.",
+        "muc#roomconfig_voicerequestmininterval": "Tempo minimo di attesa (in secondi) tra le richieste di parola dallo stesso visitatore.",
         "enable_hats": "Abilita la visualizzazione di badge accanto ai nomi dei partecipanti, mostrando ruoli o affiliazioni speciali.",
         "mam": "Abilita l'archivio messaggi (MAM) in modo che i client possano recuperare i messaggi precedenti quando si uniscono o si riconnettono. Questa è la cronologia che i partecipanti vedono nella loro app di chat."
     },
@@ -1540,7 +1890,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} ha reagito a '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} ha reagito al tuo messaggio",
         "see": "Vedi"
     },
     "commands": {
@@ -1625,6 +1975,65 @@
         "sent": "Messaggio inviato. Puoi eliminare questo elemento importato."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Cerca mittenti…",
+            "noSenders": "Nessun mittente corrispondente",
+            "title": "Filtri",
+            "from": "Da",
+            "anyone": "Chiunque",
+            "me": "Io",
+            "date": "Data",
+            "anyTime": "Qualsiasi periodo",
+            "custom": "Intervallo personalizzato",
+            "start": "Primo giorno",
+            "end": "Ultimo giorno",
+            "contains": "Contiene",
+            "image": "Immagini",
+            "link": "Link",
+            "file": "File",
+            "poll": "Sondaggi",
+            "clear": "Cancella filtri",
+            "apply": "Applica",
+            "localEmpty": "Nessuna corrispondenza nella cronologia di questo dispositivo.",
+            "archiveEmpty": "Nessun'altra corrispondenza nell'archivio del server.",
+            "pageEmpty": "Nessun'altra corrispondenza in questa pagina. Carica altro per controllare i messaggi precedenti.",
+            "invalidRange": "Il primo giorno non deve essere successivo all'ultimo.",
+            "invalidFilters": "Completa o correggi i filtri prima di cercare.",
+            "incomplete": "Alcune corrispondenze meno recenti potrebbero mancare perché i dettagli del loro contenuto non sono disponibili su questo dispositivo.",
+            "unavailable": "Fluux non ha potuto preparare i filtri di ricerca su questo dispositivo."
+        },
+        "filtersBuilding": "Fluux sta preparando i filtri per mittente e contenuto della cronologia su questo dispositivo. I risultati appariranno quando sarà pronto.",
+        "needsWords": "Aggiungi una parola o scegli un mittente o un contenuto in Filtri per cercare in queste date",
+        "values": {
+            "mine": "I tuoi messaggi",
+            "link": "Messaggi con un link",
+            "image": "Messaggi con un'immagine",
+            "file": "Messaggi con un file",
+            "poll": "Messaggi con un sondaggio"
+        },
+        "chip": {
+            "from": "Da {{name}}",
+            "mine": "Inviati da me",
+            "link": "Con link",
+            "image": "Con immagine",
+            "file": "Con file",
+            "poll": "Con sondaggio",
+            "list": "Filtri di ricerca",
+            "after": "Dopo {{date}}",
+            "before": "Prima di {{date}}",
+            "on": "Data: {{date}}",
+            "invalid": "Fluux non capisce {{filter}}",
+            "remove": "Rimuovi {{label}}"
+        },
+        "dates": {
+            "today": "Oggi",
+            "yesterday": "Ieri",
+            "thisMonth": "Questo mese",
+            "thisYear": "Quest'anno"
+        },
+        "operators": {
+            "label": "Filtri"
+        },
         "filter": {
             "all": "Tutto",
             "conversations": "Chat",
@@ -1644,7 +2053,9 @@
         "previewBanner": "Stai visualizzando l'anteprima di un risultato di ricerca",
         "goToMessage": "Vai al messaggio",
         "loadingContext": "Caricamento dei messaggi…",
+        "previewCapNotice": "L’anteprima è limitata a {{limit}} messaggi. I messaggi precedenti sono nella conversazione.",
         "errors": {
+            "serverNeedsWords": "L'archivio del server ha bisogno di parole da cercare, tranne in una conversazione a due",
             "failed": "Ricerca non riuscita",
             "archiveRooms": "Il server non supporta la ricerca nell'archivio delle stanze",
             "archiveUnsupported": "Il server non supporta la ricerca nell'archivio. Prova a cercare all'interno di una conversazione.",
@@ -1657,5 +2068,149 @@
         "edit": "{{nickname}} (modifica): {{text}}",
         "retraction": "{{nickname}} ha eliminato un messaggio",
         "messages": "{{nickname}}: {{count}} nuovi messaggi"
+    },
+    "saved": {
+        "title": "Messaggi salvati",
+        "marker": "Salvato",
+        "empty": "Nessun messaggio salvato",
+        "emptyHint": "Apri il menu Altro di un messaggio e scegli Salva messaggio per conservarlo qui.",
+        "remove": "Rimuovi dai salvati",
+        "encrypted": "Messaggio cifrato",
+        "deleted": "Messaggio eliminato",
+        "tryAgain": "Riprova",
+        "full": "L'elenco dei messaggi salvati è pieno ({{count}}). Rimuovine uno per salvarne un altro.",
+        "refused": "Il tuo server ha rifiutato di archiviare questo messaggio.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Salvati in questa conversazione ({{count}}). Solo tu li vedi.",
+        "scopeLabel": "In {{name}}",
+        "clearScope": "Mostra tutti i messaggi salvati",
+        "onlyYou": "Solo tu vedi i tuoi messaggi salvati",
+        "zeroTitle": "Conserva i messaggi che contano",
+        "factPrivate": "Solo tu li vedi, anche nelle stanze",
+        "factDevices": "Disponibili su tutti i tuoi dispositivi",
+        "factOriginal": "Un clic per tornare all’originale",
+        "paneSavedOn": "Salvato il {{date}}",
+        "panePosition": "{{index}} di {{total}}",
+        "copyOnly": "La cronologia della conversazione non è su questo dispositivo: questa è la copia che hai salvato."
+    },
+    "errorBoundary": {
+        "title": "Si è verificato un problema",
+        "description": "Impossibile visualizzare questa parte di Fluux. Il resto dell'app continua a funzionare.",
+        "panel": "Impossibile visualizzare questo pannello.",
+        "message": "Impossibile visualizzare questo messaggio.",
+        "retry": "Riprova",
+        "appDescription": "Fluux ha riscontrato un errore imprevisto. Di solito ricaricare risolve il problema.",
+        "renderLoopTitle": "Fluux ha interrotto un ciclo di rendering",
+        "renderLoopDescription": "Fluux ha rilevato un ciclo di rendering e lo ha interrotto prima che l'app si bloccasse. È un bug. Copiare le informazioni diagnostiche ci aiuta a correggerlo.",
+        "recentStateChanges": "Modifiche di stato recenti ({{count}})",
+        "technicalDetails": "Dettagli tecnici",
+        "copyDiagnostic": "Copia informazioni diagnostiche",
+        "copyFailed": "Copia non riuscita",
+        "reloadApp": "Ricarica Fluux",
+        "forceReloadHint": "Se continua a succedere, premi Cmd+Maiusc+R (Ctrl+Maiusc+R su Windows e Linux) per forzare il ricaricamento."
+    },
+    "storageOutdated": {
+        "title": "Fluux è stato aggiornato in un'altra scheda",
+        "description": "Ricarica questa scheda per usare la nuova versione. Fino ad allora cronologia e ricerca potrebbero essere più lente.",
+        "reload": "Ricarica"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Requisiti per la condivisione",
+        "shareInRoom": "Condividi la mia posizione di lettura",
+        "roomDescription": "Invia solo in stanze verificate, non elencate, non anonime e riservate ai membri, con meno di 20 presenti con identità stabili nella stanza. I messaggi cifrati sono esclusi.",
+        "offHidesReaders": "Disattivare la condivisione nasconde le posizioni altrui e interrompe gli aggiornamenti, ma non cancella le posizioni archiviate.",
+        "metadata": "La stanza riceve la tua posizione di lettura e può archiviarla. Le persone nella stanza possono vederla.",
+        "readThroughHere": "Letto fino a qui:",
+        "others_one": "+{{count}} altra persona",
+        "others_other": "+{{count}} altre persone",
+        "readerCount_one": "{{count}} lettore",
+        "readerCount_other": "{{count}} lettori",
+        "exactPosition": "Le persone con posizioni di lettura successive non sono incluse in questo elenco.",
+        "readThrough": "Letto fino a questo messaggio",
+        "readers": "Letto fino a questo messaggio: {{names}}",
+        "saveFailed": "Impossibile salvare questa scelta sul dispositivo. La condivisione è disattivata qui, ma potrebbe riprendere riaprendo l’app. Controlla l’accesso alla memoria.",
+        "sharedChoice": "L’impostazione si sincronizza tra le app aggiornate di questo account. Le app meno recenti possono usare la propria impostazione locale.",
+        "syncFailed": "La condivisione è disattivata su questo dispositivo. Non è stato possibile confermare la scelta dell’account o l’ultima modifica. Altri dispositivi potrebbero ancora condividere."
+    },
+    "connectionMinimum": {
+        "label": "Livello minimo della connessione",
+        "none": "Nessun minimo",
+        "atLeast": "Livello {{level}} o superiore",
+        "only": "Solo livello 3",
+        "saveReconnect": "Salva e riconnetti",
+        "description": "Si applica a questo account su questo dispositivo.",
+        "invalid": "Il minimo salvato non è valido o non è supportato",
+        "notSaved": "Il livello scelto non è stato salvato, quindi resta valido quello precedente. Riprova.",
+        "accountAddress": "Impossibile salvare un livello per questo indirizzo dell'account. Inseriscilo come name@example.com, senza porta né percorso.",
+        "refusal": {
+            "server": {
+                "title": "Il server non raggiunge il tuo livello minimo",
+                "body": "Nessun dato di accesso è stato inviato. Per mantenere il minimo, riconnettiti o modifica l'indirizzo del server. Per usare comunque questo server, scegli un livello inferiore."
+            },
+            "unavailable": {
+                "title": "Livello minimo non disponibile su questo dispositivo",
+                "body": "Questo dispositivo non può offrire il livello minimo salvato per questo account, quindi nessun dato di accesso è stato inviato. Scegli un altro livello, poi connettiti."
+            },
+            "endpoint": {
+                "title": "Il livello minimo richiede una connessione diretta",
+                "body": "Un livello minimo funziona solo con una connessione TLS o STARTTLS diretta, non con un indirizzo WebSocket, quindi nessun dato di accesso è stato inviato. Lascia vuoto l'indirizzo del server, inserisci un indirizzo tls:// o tcp://, oppure scegli «Nessun minimo»."
+            },
+            "changed": {
+                "title": "Livello minimo cambiato durante l'accesso",
+                "body": "Questo accesso si è interrotto prima di inviare dati di accesso. Riconnettiti per usare il livello scelto ora."
+            },
+            "notSaved": {
+                "title": "Livello minimo non salvato",
+                "body": "L'ultima modifica al livello minimo non è stata salvata, quindi resta valido il livello precedente. Nessun dato di accesso è stato inviato. Scegli di nuovo il livello, oppure connettiti per accedere con il livello precedente."
+            },
+            "invalid": {
+                "title": "Impossibile leggere il livello minimo",
+                "body": "Il livello minimo salvato per questo account non può essere letto, quindi nessun dato di accesso è stato inviato. Scegli un livello, poi connettiti."
+            },
+            "setup": {
+                "title": "Impossibile preparare la connessione",
+                "body": "L'app non è riuscita a preparare una connessione al tuo livello minimo, quindi nessun dato di accesso è stato inviato. Riconnettiti. Se continua a non funzionare, riavvia l'app."
+            },
+            "account": {
+                "title": "Controlla l'indirizzo dell'account",
+                "body": "Questo indirizzo dell'account non può essere usato per accedere, quindi nessun dato di accesso è stato inviato. Inseriscilo come name@example.com, senza porta né percorso, poi connettiti."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "Informazioni sui livelli TLS",
+        "minimumTitle": "Informazioni sui livelli minimi",
+        "rule": "Se imposti un minimo, Fluux blocca l’accesso quando la connessione non lo soddisfa.",
+        "scope": "Questi livelli descrivono TLS tra Fluux e il tuo server, non la crittografia end-to-end dei messaggi o le connessioni tra server.",
+        "requirements": "I livelli 1–3 richiedono un’identità del server verificata, una suite crittografica approvata e un metodo di scambio delle chiavi approvato. Nell’app desktop vale anche un certificato che hai considerato attendibile per l’account, anche se non ne hai confrontato l’impronta.",
+        "requirementsMobile": "I livelli 1–3 richiedono un’identità del server verificata, una suite crittografica approvata e un metodo di scambio delle chiavi approvato. Un certificato considerato attendibile per questo account dopo aver verificato che la sua impronta corrisponda a quella fornita dall’amministratore del server vale come identità verificata. La connessione deve comunque soddisfare i requisiti di cifratura del livello.",
+        "level": "Livello {{level}}",
+        "level1": "TLS 1.2 con scambio di chiavi classico.",
+        "level2": "TLS 1.3 con scambio di chiavi classico.",
+        "level3": "TLS 1.3 con scambio di chiavi ibrido post-quantistico (classico e ML-KEM).",
+        "level0": "Il livello 0 segnala un algoritmo obsoleto; non può essere scelto come minimo.",
+        "none": "Mantiene la normale negoziazione senza aggiungere un requisito di livello TLS.",
+        "accept1": "Accetta i livelli 1, 2 e 3.",
+        "accept2": "Accetta i livelli 2 e 3.",
+        "accept3": "Accetta solo il livello 3.",
+        "availability": "Le nuove opzioni dipendono da ciò che questa versione dell’app può imporre, non dal livello della connessione attuale."
+    },
+    "preview": {
+        "pollClosed": "Sondaggio chiuso: {{title}}",
+        "photo": "Foto",
+        "video": "Video",
+        "audio": "Audio",
+        "code": "Codice",
+        "text": "Testo",
+        "pdf": "PDF",
+        "book": "Libro",
+        "spreadsheet": "Foglio di calcolo",
+        "presentation": "Presentazione",
+        "document": "Documento",
+        "archive": "Archivio",
+        "file": "File"
     }
 }

@@ -21,9 +21,11 @@ import { xml } from '@xmpp/client'
 import type { Element } from '@xmpp/client'
 import { BaseModule } from './BaseModule'
 import { getBareJid } from '../jid'
-import { NS_PUBSUB, NS_NICK, NS_OPENPGP_PUBLIC_KEYS, NS_BOOKMARKS, NS_MDS, NS_CONVERSATIONS } from '../namespaces'
+import { NS_PUBSUB, NS_NICK, NS_OPENPGP_PUBLIC_KEYS, NS_BOOKMARKS, NS_MDS, NS_CONVERSATIONS, NS_SAVED_MESSAGES, NS_PINNED_CONVERSATIONS } from '../namespaces'
 import { parseMdsItems } from './Mds'
 import { parseConversationsItem } from './ConversationSync'
+import { parseSavedItems } from './SavedMessages'
+import { parsePinnedItem } from './PinnedConversations'
 import { generateUUID } from '../../utils/uuid'
 import { dataToElement, elementToData } from '../e2ee/stanzaAdapter'
 import type { PEPItem, Subscription, XMLElementData } from '../e2ee'
@@ -152,6 +154,16 @@ export class PubSub extends BaseModule {
     // the list in sync live instead of only on the next reconnect's fetch.
     if (node === NS_CONVERSATIONS) {
       this.handleConversationsUpdate(bareFrom, items)
+    }
+
+    // Fluux saved messages: another of our own clients saved or removed one.
+    if (node === NS_SAVED_MESSAGES) {
+      this.handleSavedMessagesUpdate(bareFrom, items)
+    }
+
+    // Fluux pinned conversations: another of our own clients changed the list.
+    if (node === NS_PINNED_CONVERSATIONS) {
+      this.handlePinnedUpdate(bareFrom, items)
     }
 
     // Dispatch to any user-registered subscribers for (bareFrom, node).
@@ -350,10 +362,12 @@ export class PubSub extends BaseModule {
         roomJid: parsed.jid,
         bookmark: {
           name: parsed.name,
-          nick: parsed.nick || 'user',
+          nick: parsed.nick || this.defaultMucNick(),
+          bookmarkNick: parsed.nick,
           autojoin: parsed.autojoin,
           password: parsed.password,
-          notifyAll: parsed.notifyAll,
+          notifyLevel: parsed.notifyLevel,
+          extensions: parsed.extensions,
         },
       })
     }
@@ -400,6 +414,23 @@ export class PubSub extends BaseModule {
     })
   }
 
+  /** Saved messages: apply a notification from our own node (other entities' nodes are ignored). */
+  private handleSavedMessagesUpdate(bareFrom: string, items: Element): void {
+    const ownBareJid = getBareJid(this.deps.getCurrentJid() ?? '')
+    if (!ownBareJid || bareFrom !== ownBareJid) return
+    const { upserts, removedIds } = parseSavedItems(items, ownBareJid)
+    if (upserts.length === 0 && removedIds.length === 0) return
+    this.deps.emitSDK('saved:synced', { upserts, removedIds })
+  }
+
+  /** Pinned conversations: the notification carries the whole list (our own node only). */
+  private handlePinnedUpdate(bareFrom: string, items: Element): void {
+    const ownBareJid = getBareJid(this.deps.getCurrentJid() ?? '')
+    if (!ownBareJid || bareFrom !== ownBareJid) return
+    const pins = parsePinnedItem(items.getChild('item'))
+    if (pins) this.deps.emitSDK('pinned:synced', { pins })
+  }
+
   private dispatchToSubscribers(bareFrom: string, node: string, items: Element): void {
     const subs = this.subscriptions.get(subscriptionKey(bareFrom, node))
     if (!subs || subs.size === 0) return
@@ -422,11 +453,27 @@ function subscriptionKey(jid: string, node: string): string {
   return `${jid}\u0000${node}`
 }
 
+/**
+ * `elementToData` copies only the attributes the payload carries itself, so a prefix or default namespace
+ * declared on `item`, `items`, `pubsub`, `event` or the stanza is lost, and a payload that uses it (or one of
+ * its children does) reaches a plugin with that prefix unbound. Copy every declaration in scope onto the
+ * detached root, the nearest for each name, unless the payload declares that name itself.
+ */
+function withInheritedNamespaces(payload: XMLElementData, source: Element): XMLElementData {
+  const attrs = { ...payload.attrs }
+  for (let node = (source as Element & { parent?: Element | null }).parent ?? null; node; node = (node as Element & { parent?: Element | null }).parent ?? null) {
+    for (const [attr, value] of Object.entries(node.attrs)) {
+      if ((attr === 'xmlns' || attr.startsWith('xmlns:')) && attrs[attr] === undefined) attrs[attr] = value
+    }
+  }
+  return { ...payload, attrs }
+}
+
 function parseItems(itemsEl: Element): PEPItem[] {
   return itemsEl.getChildren('item').flatMap((itemEl) => {
     const firstChild = itemEl.children.find((c): c is Element => typeof c !== 'string')
     if (!firstChild) return []
-    const payload: XMLElementData = elementToData(firstChild)
+    const payload = withInheritedNamespaces(elementToData(firstChild), firstChild)
     return [{
       id: itemEl.attrs.id ?? '',
       payload,

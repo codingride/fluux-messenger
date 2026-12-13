@@ -173,6 +173,12 @@ export interface SecurityContext {
    * a stale out-of-band verification.
    */
   fingerprint?: string
+  /**
+   * Device identity that authenticated the recovered content, independent of
+   * whether the user trusts that identity. Set only on authenticated plaintext;
+   * never infer it from a ciphertext header, a duplicate or a failed decrypt.
+   */
+  authenticatedDevice?: DeviceIdentifier & { fingerprint: string }
 }
 
 /**
@@ -345,6 +351,111 @@ export interface SecurityContextUpdate {
  */
 export type TrustState = 'verified' | 'introduced' | 'tofu' | 'untrusted' | 'unknown'
 
+/**
+ * One trustable identity of a peer, protocol-agnostic. OMEMO maps each of a
+ * peer's DEVICES to a `PeerIdentity` (`id` = device id string); an
+ * OpenPGP plugin maps each of a contact's keys to one entry (a contact may hold several). The host renders a
+ * uniform per-identity list from `listPeerIdentities`, feature-detecting the
+ * optional trait methods below.
+ */
+export interface PeerIdentity {
+  /** Stable identity id within the protocol (OMEMO: the device id; OpenPGP: the key fingerprint). */
+  id: string
+  /** Hex fingerprint/safety-number for out-of-band comparison; `''` if no key is known yet. */
+  fingerprint: string
+  /** Resolved trust for this identity. A key waiting for a decision reads `unknown`. */
+  trust: TrustState
+  /** Whether messages to the peer are encrypted to this identity. */
+  usedForEncryption: boolean
+  /** Why this identity receives no messages. Set only when `usedForEncryption` is false. */
+  notUsedReason?: IdentityNotUsedReason
+  /** What is wrong with the identity itself, e.g. a rejected OpenPGP certificate. */
+  problem?: { code: string; detail: string }
+  /** Device name, when the protocol publishes one. */
+  label?: string
+  /** True while the identity appeared without the user having seen it; drives the "new contact" nudge. */
+  isNew?: boolean
+  /** Decisions {@link E2EEPlugin.setIdentityTrust} accepts for this identity right now. */
+  allowedDecisions: IdentityTrustDecision[]
+}
+
+/**
+ * Why an identity receives no messages.
+ *
+ * - `awaiting-decision`: the user has to trust, verify or refuse it first.
+ * - `trust-pending`: the protocol cannot tell yet whether the identity may
+ *   receive messages, because trust data it keeps is still being prepared,
+ *   such as trust saved by an earlier version that is still being moved, or
+ *   the keys the account's other devices hold, not read yet. It receives
+ *   nothing until that is done; a decision may be refused meanwhile.
+ * - `distrusted`: the user refused it.
+ * - `no-key`: the peer no longer publishes it.
+ * - `invalid-key`: its key failed validation.
+ * - `over-limit`: the peer has more identities than are encrypted to.
+ */
+export type IdentityNotUsedReason =
+  | 'awaiting-decision'
+  | 'trust-pending'
+  | 'distrusted'
+  | 'no-key'
+  | 'invalid-key'
+  | 'over-limit'
+
+/**
+ * An explicit trust decision for one identity.
+ * `verified` pins the fingerprint after an out-of-band comparison; `tofu`
+ * accepts the identity without verifying (it approves a waiting identity and
+ * is how a verification is removed); `untrusted` refuses it.
+ */
+export type IdentityTrustDecision = 'verified' | 'tofu' | 'untrusted'
+
+/** One protocol's identities for a peer, as the manager aggregates them. */
+export interface PeerIdentityGroup {
+  protocolId: string
+  displayName: string
+  /** True for the protocol {@link E2EEManager.getConversationSecurity} would use. */
+  inUse: boolean
+  identities: PeerIdentity[]
+}
+
+/**
+ * The encryption state of one conversation, computed by the manager from the
+ * registered plugins so the app needs no protocol branches.
+ *
+ * - `plaintextForced`: the user turned encryption off for this chat.
+ * - `unsupported`: no registered protocol is usable with this chat.
+ * - `unusable`: keys exist but none can receive messages; `problems` says why.
+ * - `needsDecision`: the contact is verified and every usable key is waiting for a decision.
+ * - `locked`: the own key is present but not usable now.
+ * - `encrypted`: messages are encrypted; `trust` is the aggregate and
+ *   `fingerprint` is set when exactly one key is used.
+ *
+ * `waiting` counts the identities that receive nothing until something
+ * changes: the user's decision (`awaiting-decision`) or trust data still being
+ * prepared (`trust-pending`). `pending` counts the latter among them.
+ */
+export type ConversationSecurity =
+  | { kind: 'plaintextForced' }
+  | { kind: 'unsupported' }
+  | { kind: 'unusable'; protocolId: string; displayName: string; problems: { id: string; code: string; detail: string }[] }
+  | { kind: 'needsDecision'; protocolId: string; displayName: string; waiting: number; pending: number }
+  | { kind: 'locked'; protocolId: string; displayName: string }
+  | {
+      kind: 'encrypted'
+      protocolId: string
+      displayName: string
+      trust: TrustState
+      fingerprint?: string
+      used: number
+      verified: number
+      waiting: number
+      pending: number
+      /** Set when a verified key exists for this contact yet at least one key that receives messages is not verified. */
+      partlyVerified?: true
+      /** Set when the contact is not verified and a used key appeared recently without the user having seen it. */
+      isNew?: true
+    }
+
 /** A verification flow a plugin supports. */
 export interface VerificationMethod {
   id: string
@@ -407,7 +518,7 @@ export interface PEPPublishOptions {
   /** `pubsub#access_model` — who may read the node. */
   accessModel?: 'open' | 'whitelist' | 'presence' | 'roster' | 'authorize'
   /** `pubsub#max_items` — cap retained items. `1` produces a current-value node. */
-  maxItems?: number
+  maxItems?: number | 'max'
   /** `pubsub#persist_items` — retain across sessions (defaults to server policy). */
   persistItems?: boolean
   /** `pubsub#send_last_published_item` — when the server replays the last item. */
@@ -505,6 +616,17 @@ export interface PluginContext {
    * plugin-registered event, so firing here too would be redundant.
    */
   notifyKeyUnlocked?(): void
+
+  /**
+   * Tell the host that `peer`'s identities changed (keys announced or
+   * retired, a trust decision, a rejection). The host emits its
+   * conversation-security change event. Optional like
+   * {@link PluginContext.notifyKeyUnlocked}.
+   */
+  reportPeerIdentitiesChanged?(peer: BareJID): void
+
+  /** Tell the host that the account's own key became usable or locked, which changes every conversation. */
+  reportLocalKeyStateChanged?(): void
 }
 
 /**
@@ -621,6 +743,55 @@ export interface E2EEPlugin {
   startVerification(peer: BareJID, method: VerificationMethod): Promise<VerificationFlow>
   getPeerTrust(peer: BareJID): Promise<TrustState>
   getDeviceTrust(peer: BareJID, deviceId: string): Promise<TrustState>
+
+  /**
+   * Re-evaluate an authenticated device's exact fingerprint for stored content.
+   * Use only local trust records: do not discover devices, fetch keys, or
+   * decrypt the message again. Return `unknown` if no local decision applies.
+   */
+  getStoredDeviceTrust?(device: NonNullable<SecurityContext['authenticatedDevice']>): Promise<TrustState>
+
+  /**
+   * Optional: enumerate a peer's trustable identities (OMEMO: one per device)
+   * for the per-identity verification UI. Returns `[]` if the peer has none.
+   * The host feature-detects (`if (plugin.listPeerIdentities) …`); a plugin
+   * that omits it keeps the aggregate-only trust surface.
+   */
+  listPeerIdentities?(peer: BareJID): Promise<PeerIdentity[]>
+
+  /** Optional: the account's own fingerprint for out-of-band comparison; `null` when there is none yet. */
+  getOwnFingerprint?(): string | null | Promise<string | null>
+
+  /** Optional: true while the account's own key exists but cannot be used now (e.g. a web passphrase not entered). */
+  isLocked?(): boolean
+
+  /**
+   * Optional: whether text can be sealed to the account's own key now.
+   * `unavailable` when the account has no key for this protocol, `locked` when
+   * it has one it cannot use yet, `ready` when it can seal and open. Saved
+   * messages seal every entry while a plugin reports `ready` or `locked`.
+   */
+  selfSealState?(): 'unavailable' | 'locked' | 'ready'
+  /**
+   * Optional: sign text with the account's key and encrypt it to that same key. Returns armored ciphertext; throws while locked.
+   */
+  sealToSelf?(plaintext: string): Promise<string>
+  /**
+   * Optional: open text sealed by {@link E2EEPlugin.sealToSelf}. Returns the
+   * text only when the account's own primary key signed it, `null` for
+   * anything unsigned, foreign-signed or unreadable; throws while locked.
+   */
+  openFromSelf?(armored: string): Promise<string | null>
+
+  /**
+   * Optional: record an explicit trust decision for one identity. `id` is the
+   * `PeerIdentity.id` (OMEMO: the device id string). `'verified'` pins the
+   * current fingerprint out-of-band; `'tofu'` accepts it without verifying
+   * (approves a waiting identity, removes a verification); `'untrusted'`
+   * refuses it. Only decisions in the identity's `allowedDecisions` are
+   * accepted. All operations are idempotent.
+   */
+  setIdentityTrust?(peer: BareJID, id: string, decision: IdentityTrustDecision): Promise<void>
 
   /**
    * If an incoming stanza's encrypted element belongs to this plugin, return

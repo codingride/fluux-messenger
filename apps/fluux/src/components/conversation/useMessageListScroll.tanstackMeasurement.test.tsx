@@ -9,6 +9,7 @@ import { PositioningController } from './positioningController'
 import { getScrollShadowSnapshot, resetScrollShadowDiagnostics } from './scrollPositionShadow'
 import { useMessageListScroll, type UseMessageListScrollResult } from './useMessageListScroll'
 import * as scrollBinding from './useScrollContainerBinding'
+import * as telemetry from './scrollGestureTelemetry'
 import { useTanstackMessageVirtualizer } from './tanstackMessageVirtualizer'
 import { MEDIA_LOAD_DEBOUNCE_MS } from './useMediaGrowthPreservation'
 
@@ -77,6 +78,7 @@ function fixture() {
   const loadOlder = vi.fn()
   const loadNewer = vi.fn()
   const liveEdgeMeasurements = vi.fn()
+  const typingBandRef = React.createRef<HTMLDivElement>()
 
   function Harness() {
     const scrollRef = React.useRef<HTMLDivElement | null>(null)
@@ -84,7 +86,7 @@ function fixture() {
     const currentApi = useMessageListScroll({
       conversationId: 'room', messageCount: rows.length,
       firstMessageId: rows[0].rowId, lastMessageId: rows.at(-1)!.rowId,
-      rowGrowthSignature: '', windowAtLiveEdge: true, virtualizer: currentVirtualizer,
+      rowGrowthSignature: '', windowAtLiveEdge: true, virtualizer: currentVirtualizer, typingBandRef,
       onScrollToTop: loadOlder, onLoadNewer: loadNewer, onLiveEdgeMeasured: liveEdgeMeasurements,
     })
     const setContainer = currentApi.setScrollContainerRef
@@ -110,7 +112,7 @@ function fixture() {
       setContainer(node)
     }, [setContainer])
     React.useLayoutEffect(() => { virtualizer = currentVirtualizer; api = currentApi })
-    return <div ref={setScroller} data-message-list onScroll={event => {
+    return <><div ref={setScroller} data-message-list onScroll={event => {
       scrollEvents.push(event.currentTarget.scrollTop)
       currentApi.handleScroll(event)
     }}>
@@ -123,14 +125,14 @@ function fixture() {
             currentVirtualizer.measureElement(node)
           }} />)}
       </div>
-    </div>
+    </div><div ref={typingBandRef} data-typing-band /></>
   }
 
   const view = render(<Harness />)
   settle()
   expect(scroller.scrollTop).toBe(4700)
   return {
-    rows, writes, scrollEvents, loadOlder, loadNewer, liveEdgeMeasurements, scroller, totalHeight,
+    rows, writes, scrollEvents, loadOlder, loadNewer, liveEdgeMeasurements, scroller, totalHeight, typingBand: typingBandRef.current!,
     get virtualizer() { return virtualizer },
     get api() { return api },
     move: (value: number, deliver = false) => {
@@ -168,6 +170,23 @@ function fixture() {
     unmount: view.unmount,
   }
 }
+
+it('measures typing space during a hold, not ordinary layout reconciliation', () => {
+  const scope = fixture()
+  const measureBand = vi.spyOn(scope.typingBand, 'getBoundingClientRect')
+  scope.resizeViewport(280)
+  scope.measure([[49, 140]], 'resize')
+  scope.mediaLoad()
+  scope.beginMediaCorrection()
+  settle()
+  expect(measureBand).not.toHaveBeenCalled()
+  act(() => { expect(scope.api.beginInteractionHold(scope.rows[48].rowId)).toBe(true) })
+  settle()
+  measureBand.mockClear()
+  scope.resizeViewport(260)
+  settle()
+  expect(measureBand).toHaveBeenCalled()
+})
 
 // Native navigation wins even when compositor pixels precede the application's scroll event.
 it('observes native movement before resuming a disengaged message hold', () => {
@@ -268,6 +287,24 @@ describe.each(['ref', 'resize'] as const)('installed TanStack measurement throug
   })
 })
 
+// Intent: FLM-1041 part 2, a [ScrollGesture] line counts the corrections that moved the reader.
+describe('size corrections counted for a gesture', () => {
+  it.each([
+    { browser: 'applies', counted: [['measurement']] },
+    { browser: 'drops', counted: [] },
+  ])('follows the resulting position when the browser $browser the write', ({ browser, counted }) => {
+    const scope = fixture()
+    scope.move(2000, true)
+    settle()
+    if (browser === 'drops') {
+      Object.defineProperty(scope.scroller, 'scrollTop', { configurable: true, get: () => 2000, set: () => {} })
+    }
+    const noted = vi.spyOn(telemetry, 'noteScrollWrite')
+    scope.measure([[5, 200]], 'resize')
+    expect(noted.mock.calls).toEqual(counted)
+  })
+})
+
 describe('installed TanStack media preservation during viewport resize', () => {
   it.each([200, 400].flatMap(client =>
     ['settle', 'takeover', 'navigate'].map(action => ({ client, action })),
@@ -317,4 +354,18 @@ describe('installed TanStack media preservation during viewport resize', () => {
       messageId: scope.rows[client / 100 - 1].rowId, fraction: 1,
     })
   })
+})
+
+// A growth scroll can be observed before the active pin loop gets its next frame.
+it('keeps passive-hover following eligible during an owned pin catch-up', () => {
+  const scope = fixture()
+  scope.toBottom()
+  // Intrinsic row growth is visible to scroll events before its measurement callback.
+  scope.rows.at(-1)!.height += scope.scroller.clientHeight
+  fireEvent.scroll(scope.scroller)
+  expect(scope.totalHeight() - scope.scroller.clientHeight - scope.scroller.scrollTop).toBeGreaterThan(1)
+  expect(scope.api.isFollowingLatest()).toBe(true)
+  scope.measure([[scope.rows.length - 1, scope.rows.at(-1)!.height]], 'resize')
+  settle()
+  expect(scope.api.isFollowingLatest()).toBe(true)
 })

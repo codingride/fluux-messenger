@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { RoomHeader } from './RoomHeader'
-import type { Room, RoomOccupant } from '@fluux/sdk'
+import { savedStore, type Room, type RoomOccupant } from '@fluux/sdk'
+import { useToastStore } from '@/stores/toastStore'
 
 // Mock i18next
 vi.mock('react-i18next', () => ({
@@ -14,6 +15,8 @@ vi.mock('react-i18next', () => ({
         'rooms.allMessages': 'All messages',
         'rooms.thisSessionOnly': 'This session only',
         'rooms.alwaysSavedToBookmark': 'Always (saved to bookmark)',
+        'rooms.notificationsOff': 'Off',
+        'rooms.failedToSaveBookmark': 'Failed to save bookmark',
         'rooms.manageRoom': 'Manage room',
         'rooms.roomSettings': 'Room settings',
         'rooms.configureRoom': 'Configure room',
@@ -101,7 +104,13 @@ vi.mock('@/utils/messageStyles', () => ({
 }))
 
 // Mock SDK
-vi.mock('@fluux/sdk', () => ({
+vi.mock('@fluux/sdk', async (importOriginal) => ({
+  // The notification level resolvers are pure; keep the real ones.
+  resolveNotifyLevel: (await importOriginal<typeof import('@fluux/sdk')>()).resolveNotifyLevel,
+  savedNotifyLevel: (await importOriginal<typeof import('@fluux/sdk')>()).savedNotifyLevel,
+  // The saved count reads the real saved store, so the test saves real entries.
+  useSavedCountInConversation: (await importOriginal<typeof import('@fluux/sdk')>()).useSavedCountInConversation,
+  savedStore: (await importOriginal<typeof import('@fluux/sdk')>()).savedStore,
   generateConsistentColorHexSync: () => '#4a90d9',
   getUniqueOccupantCount: (occupants: Iterable<{ jid?: string }>) => {
     const bareJids = new Set<string>()
@@ -147,7 +156,7 @@ const createOccupant = (overrides: Partial<RoomOccupant> = {}): RoomOccupant => 
 })
 
 // Mock functions
-const mockSetRoomNotifyAll = vi.fn().mockResolvedValue(undefined)
+const mockSetRoomNotifyLevel = vi.fn().mockResolvedValue(undefined)
 const mockSetRoomAvatar = vi.fn().mockResolvedValue(undefined)
 const mockClearRoomAvatar = vi.fn().mockResolvedValue(undefined)
 const mockSubmitRoomConfig = vi.fn().mockResolvedValue(undefined)
@@ -155,6 +164,17 @@ const mockSetSubject = vi.fn().mockResolvedValue(undefined)
 const mockDestroyRoom = vi.fn().mockResolvedValue(undefined)
 const mockOnToggleOccupants = vi.fn()
 const mockOnBack = vi.fn()
+
+/** Opens the room's ⋮ menu and scopes queries to it. */
+function openRoomMenu() {
+  fireEvent.click(screen.getByLabelText('rooms.roomActions'))
+  return within(screen.getByRole('menu'))
+}
+
+/** Picks an entry of the room's ⋮ menu; a submenu entry opens its items. */
+function pickRoomMenuEntry(label: string) {
+  fireEvent.click(openRoomMenu().getByText(label))
+}
 
 describe('RoomHeader', () => {
   beforeEach(() => {
@@ -168,7 +188,7 @@ describe('RoomHeader', () => {
           room={createRoom({ name: 'My Room' })}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -186,7 +206,7 @@ describe('RoomHeader', () => {
           room={createRoom({ name: 'My Room' })}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -206,7 +226,7 @@ describe('RoomHeader', () => {
             room={createRoom({ name: 'My Room' })}
             showOccupants={false}
             onToggleOccupants={mockOnToggleOccupants}
-            setRoomNotifyAll={mockSetRoomNotifyAll}
+            setRoomNotifyLevel={mockSetRoomNotifyLevel}
             setRoomAvatar={mockSetRoomAvatar}
             clearRoomAvatar={mockClearRoomAvatar}
             submitRoomConfig={mockSubmitRoomConfig}
@@ -235,7 +255,7 @@ describe('RoomHeader', () => {
           room={createRoom({ name: 'My Room' })}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -255,7 +275,7 @@ describe('RoomHeader', () => {
           room={createRoom({ subject: 'Welcome to our room!' })}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -273,7 +293,7 @@ describe('RoomHeader', () => {
           room={createRoom({ jid: 'room@conference.example.com', subject: undefined })}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -291,7 +311,7 @@ describe('RoomHeader', () => {
           room={createRoom({ avatar: 'https://example.com/avatar.png' })}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -310,7 +330,7 @@ describe('RoomHeader', () => {
           room={createRoom({ avatar: undefined })}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -335,7 +355,7 @@ describe('RoomHeader', () => {
           onBack={mockOnBack}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -354,7 +374,7 @@ describe('RoomHeader', () => {
           onBack={mockOnBack}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -383,7 +403,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -401,7 +421,7 @@ describe('RoomHeader', () => {
           room={createRoom()}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -421,7 +441,7 @@ describe('RoomHeader', () => {
           room={createRoom()}
           showOccupants={true}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -441,7 +461,7 @@ describe('RoomHeader', () => {
           room={createRoom()}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -462,7 +482,7 @@ describe('RoomHeader', () => {
           room={createRoom()}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -471,20 +491,20 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Notification settings'))
+      pickRoomMenuEntry('Notification settings')
 
       expect(screen.getByText('Mentions only')).toBeInTheDocument()
       // "All messages" appears twice (session-only and always options)
       expect(screen.getAllByText('All messages').length).toBeGreaterThanOrEqual(1)
     })
 
-    it('calls setRoomNotifyAll when selecting all-session mode', async () => {
+    it('calls setRoomNotifyLevel when selecting all-session mode', async () => {
       render(
         <RoomHeader
           room={createRoom()}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -493,17 +513,87 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Notification settings'))
+      pickRoomMenuEntry('Notification settings')
 
       // Click the "All messages" option with "This session only" subtitle
       const allMessagesButtons = screen.getAllByText('All messages')
       fireEvent.click(allMessagesButtons[0])
 
-      expect(mockSetRoomNotifyAll).toHaveBeenCalledWith(
+      expect(mockSetRoomNotifyLevel).toHaveBeenCalledWith(
         'room@conference.example.com',
-        true,
+        'all',
         false
       )
+    })
+
+    const renderNotifyMenu = (room: Room) => {
+      render(
+        <RoomHeader
+          room={room}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+        />
+      )
+      pickRoomMenuEntry('Notification settings')
+    }
+
+    it('saves Off to the bookmark when the Off row is chosen', () => {
+      renderNotifyMenu(createRoom({ isBookmarked: true, isQuickChat: false }))
+
+      fireEvent.click(screen.getByText('Off'))
+
+      expect(mockSetRoomNotifyLevel).toHaveBeenCalledWith('room@conference.example.com', 'none', true)
+    })
+
+    it('holds Off for the session in a quick chat', () => {
+      renderNotifyMenu(createRoom({ isQuickChat: true }))
+
+      fireEvent.click(screen.getByText('Off'))
+
+      expect(mockSetRoomNotifyLevel).toHaveBeenCalledWith('room@conference.example.com', 'none', false)
+    })
+
+    it('shows the crossed bell inline for an Off room, and keeps Mentions only in the menu with the @ icon', () => {
+      const { unmount } = render(
+        <RoomHeader
+          room={createRoom({ notifyOffPersistent: true })}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+        />
+      )
+      // A changed level shows inline as a status icon.
+      expect(screen.getByLabelText('Notification settings').querySelector('.lucide-bell-off')).not.toBeNull()
+      unmount()
+
+      // The default level keeps the bell in the ⋮ menu only, where its row carries the @ icon.
+      render(
+        <RoomHeader
+          room={createRoom()}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+        />
+      )
+      expect(screen.queryByLabelText('Notification settings')).toBeNull()
+      const row = openRoomMenu().getByText('Notification settings').closest('button')!
+      expect(row.querySelector('.lucide-at-sign')).not.toBeNull()
     })
 
     it('shows "always" option only for bookmarked rooms', () => {
@@ -512,7 +602,7 @@ describe('RoomHeader', () => {
           room={createRoom({ isBookmarked: true, isQuickChat: false })}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -521,9 +611,10 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Notification settings'))
+      pickRoomMenuEntry('Notification settings')
 
-      expect(screen.getByText('Always (saved to bookmark)')).toBeInTheDocument()
+      // All messages · Always and Off · Always
+      expect(screen.getAllByText('Always (saved to bookmark)')).toHaveLength(2)
     })
 
     it('hides "always" option for quick chat rooms', () => {
@@ -532,7 +623,7 @@ describe('RoomHeader', () => {
           room={createRoom({ isQuickChat: true })}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -541,9 +632,52 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Notification settings'))
+      pickRoomMenuEntry('Notification settings')
 
       expect(screen.queryByText('Always (saved to bookmark)')).not.toBeInTheDocument()
+    })
+
+    // The menu closes on click, so a level the bookmark save refuses must be
+    // reported in a toast, not dropped as an unhandled promise rejection.
+    describe('when the saved level reaches the bookmark', () => {
+      /** The rejection the SDK passes on when the server answers the bookmark publish with an error. */
+      const serverRefusal = Object.assign(new Error('conflict'), { name: 'StanzaError', condition: 'conflict' })
+      const chooseAllMessagesAlways = () => {
+        renderNotifyMenu(createRoom({ isBookmarked: true, isQuickChat: false }))
+        fireEvent.click(screen.getByRole('menuitem', { name: /All messages\s*Always \(saved to bookmark\)/ }))
+      }
+      const unhandled: unknown[] = []
+      const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+
+      beforeEach(() => {
+        useToastStore.setState({ toasts: [] })
+        unhandled.length = 0
+        process.on('unhandledRejection', onUnhandled)
+      })
+      afterEach(() => {
+        process.off('unhandledRejection', onUnhandled)
+      })
+
+      it('shows an error when the save fails', async () => {
+        mockSetRoomNotifyLevel.mockRejectedValueOnce(serverRefusal)
+
+        chooseAllMessagesAlways()
+
+        expect(mockSetRoomNotifyLevel).toHaveBeenCalledWith('room@conference.example.com', 'all', true)
+        await waitFor(() => expect(useToastStore.getState().toasts.map((t) => [t.type, t.message]))
+          .toEqual([['error', 'Failed to save bookmark']]))
+        // Node reports an unhandled rejection once the microtasks after it have run.
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(unhandled).toEqual([])
+      })
+
+      it('shows no error when the save succeeds', async () => {
+        chooseAllMessagesAlways()
+        // The menu's own handler on the save runs before this await resumes.
+        await mockSetRoomNotifyLevel.mock.results[0].value
+
+        expect(useToastStore.getState().toasts).toEqual([])
+      })
     })
   })
 
@@ -558,7 +692,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -567,7 +701,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      expect(screen.getByLabelText('Manage room')).toBeInTheDocument()
+      expect(openRoomMenu().getByText('Manage room')).toBeInTheDocument()
     })
 
     it('shows management menu for room admins', () => {
@@ -580,7 +714,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -589,7 +723,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      expect(screen.getByLabelText('Manage room')).toBeInTheDocument()
+      expect(openRoomMenu().getByText('Manage room')).toBeInTheDocument()
     })
 
     it('hides management menu for regular members', () => {
@@ -602,7 +736,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -611,7 +745,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      expect(screen.queryByLabelText('Manage room')).not.toBeInTheDocument()
+      expect(openRoomMenu().queryByText('Manage room')).not.toBeInTheDocument()
     })
 
     it('opens management dropdown when clicked', () => {
@@ -624,7 +758,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -633,7 +767,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
 
       expect(screen.getByText('Room settings')).toBeInTheDocument()
       expect(screen.getByText('Change subject')).toBeInTheDocument()
@@ -651,7 +785,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -660,7 +794,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
       expect(screen.getByText('Remove avatar')).toBeInTheDocument()
     })
 
@@ -675,7 +809,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -684,7 +818,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
       expect(screen.queryByText('Remove avatar')).not.toBeInTheDocument()
     })
 
@@ -698,7 +832,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -707,7 +841,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
       expect(screen.getByText('Manage membership')).toBeInTheDocument()
     })
 
@@ -721,7 +855,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -730,7 +864,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
       expect(screen.getByText('Manage membership')).toBeInTheDocument()
     })
   })
@@ -746,7 +880,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -755,7 +889,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Invite member'))
+      pickRoomMenuEntry('Invite member')
 
       expect(screen.getByTestId('invite-modal')).toBeInTheDocument()
     })
@@ -770,7 +904,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -779,7 +913,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      expect(screen.getByLabelText('Invite member')).toBeInTheDocument()
+      expect(openRoomMenu().getByText('Invite member')).toBeInTheDocument()
     })
   })
 
@@ -794,7 +928,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -803,7 +937,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
       fireEvent.click(screen.getByText('Change avatar'))
 
       expect(screen.getByTestId('avatar-crop-modal')).toBeInTheDocument()
@@ -822,7 +956,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -831,7 +965,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
       fireEvent.click(screen.getByText('Remove avatar'))
 
       await waitFor(() => {
@@ -852,7 +986,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -861,7 +995,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
       expect(screen.getByText('Manage Hats')).toBeInTheDocument()
     })
 
@@ -875,7 +1009,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -884,7 +1018,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
       expect(screen.queryByText('Manage Hats')).not.toBeInTheDocument()
     })
 
@@ -899,7 +1033,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -908,7 +1042,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
       fireEvent.click(screen.getByText('Manage Hats'))
 
       expect(screen.getByTestId('hats-modal')).toBeInTheDocument()
@@ -925,7 +1059,7 @@ describe('RoomHeader', () => {
           room={room}
           showOccupants={false}
           onToggleOccupants={mockOnToggleOccupants}
-          setRoomNotifyAll={mockSetRoomNotifyAll}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
           setRoomAvatar={mockSetRoomAvatar}
           clearRoomAvatar={mockClearRoomAvatar}
           submitRoomConfig={mockSubmitRoomConfig}
@@ -934,7 +1068,7 @@ describe('RoomHeader', () => {
         />
       )
 
-      fireEvent.click(screen.getByLabelText('Manage room'))
+      pickRoomMenuEntry('Manage room')
       expect(screen.getByText('Room settings')).toBeInTheDocument()
 
       fireEvent.click(screen.getByText('Manage Hats'))
@@ -942,6 +1076,48 @@ describe('RoomHeader', () => {
       // Dropdown should close, modal should be open
       expect(screen.queryByText('Room settings')).not.toBeInTheDocument()
       expect(screen.getByTestId('hats-modal')).toBeInTheDocument()
+    })
+  })
+
+  describe('Saved in this room', () => {
+    const saveHere = (jid: string) => savedStore.getState().save({
+      id: 'sv1', conversationJid: jid, type: 'groupchat', from: `${jid}/Alice`, text: 'kept', savedAt: 1000, stanzaId: 's1', stanzaIdBy: jid,
+    })
+    const renderHeader = (onShowSaved = vi.fn()) => {
+      render(
+        <RoomHeader
+          room={createRoom()}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+          onShowSavedInConversation={onShowSaved}
+        />
+      )
+      return onShowSaved
+    }
+    beforeEach(() => { savedStore.getState().reset() })
+
+    it('lists no Saved entry where nothing is saved', () => {
+      renderHeader()
+      expect(openRoomMenu().queryByText(/saved\.title/)).toBeNull()
+    })
+
+    it('lists the count in the ⋮ menu where something is saved here, and opens the Saved tab', () => {
+      saveHere('room@conference.example.com')
+      const onShowSaved = renderHeader()
+      fireEvent.click(openRoomMenu().getByText('saved.title (1)'))
+      expect(onShowSaved).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores messages saved from another conversation', () => {
+      saveHere('other@conference.example.com')
+      renderHeader()
+      expect(openRoomMenu().queryByText(/saved\.title/)).toBeNull()
     })
   })
 })

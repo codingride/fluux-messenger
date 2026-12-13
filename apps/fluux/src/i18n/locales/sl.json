@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Prikazanih {{shown}} od {{total}}. Vnesite več za ožji izbor",
         "cancel": "Prekliči",
         "save": "Shrani",
         "saving": "Shranjujem...",
@@ -22,6 +23,29 @@
         "dismiss": "Opusti"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Vnesite prstni odtis SHA-256, ki ste ga prejeli od skrbnika strežnika, ne tistega, ki je prikazan tukaj.",
+            "administratorFingerprint": "Prstni odtis od skrbnika strežnika",
+            "review": "Preglej potrdilo",
+            "intro": "Fluux ni mogel preveriti, kdo je izdal to potrdilo. Če vam je skrbnik strežnika dal njegov prstni odtis SHA-256, ga lahko preverite spodaj. Geslo se pošlje šele, ko potrdilu zaupate in je povezava preverjena.",
+            "account": "Račun",
+            "domain": "Strežnik",
+            "address": "Naslov",
+            "validity": "Veljavno od {{from}} do {{to}}",
+            "fingerprint": "Prstni odtis SHA-256",
+            "paste": "Prstni odtis od skrbnika strežnika (neobvezno)",
+            "risk": "Če to pustite prazno, zaupate prikazanemu potrdilu, ne da bi ga preverili. Vsakdo, ki lahko prestreže to povezavo, bi lahko predstavil drugo potrdilo.",
+            "mismatch": "Prstni odtis se ne ujema.",
+            "trust": "Zaupaj in poskusi znova",
+            "cancel": "Prekliči",
+            "changedTitle": "Potrdilo se je spremenilo",
+            "trusted": "Potrdilo, ki ste mu zaupali",
+            "sent": "Potrdilo, ki ga je poslal strežnik",
+            "forget": "Pozabi potrdilo",
+            "forgotten": "Potrdilo je pozabljeno. Naslednja prijava bo uporabila običajna preverjanja potrdil.",
+            "notReviewable": "To potrdilo je poteklo ali je izdano za drugo ime, zato mu ni mogoče zaupati.",
+            "failed": "Tega koraka ni bilo mogoče dokončati: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Povežite se s svojim XMPP strežnikom",
         "jidLabel": "JID (Jabber ID)",
@@ -58,7 +82,8 @@
                 "expired": "Potrdilo strežnika je poteklo. Obrnite se na skrbnika strežnika. Če je naslov napačen, uredite polje strežnika spodaj.",
                 "nameMismatch": "Potrdilo strežnika je bilo izdano za drugo ime gostitelja. Preverite naslov strežnika spodaj ali se obrnite na skrbnika strežnika.",
                 "untrusted": "Potrdilo strežnika je samopodpisano ali izdano s strani neznane ustanove, zato mu ni mogoče zaupati. Preverite naslov strežnika ali se obrnite na skrbnika strežnika.",
-                "generic": "Varnostnega potrdila strežnika ni mogoče preveriti. Preverite naslov strežnika spodaj ali se obrnite na skrbnika strežnika."
+                "generic": "Varnostnega potrdila strežnika ni mogoče preveriti. Preverite naslov strežnika spodaj ali se obrnite na skrbnika strežnika.",
+                "changed": "Strežnik je poslal drugo potrdilo, kot ste mu zaupali za ta račun, zato je bila prijava ustavljena. Preden zaupate novemu, se posvetujte s skrbnikom strežnika."
             }
         },
         "advancedMode": "Napredni način"
@@ -77,7 +102,8 @@
         "viewProfile": "Prikaži profil",
         "resizeHint": "Povlecite za spreminjanje velikosti, dvokliknite za ponastavitev",
         "dismiss": "Opusti",
-        "search": "Iskanje"
+        "search": "Iskanje",
+        "saved": "Shranjeno"
     },
     "newMessage": {
         "title": "Novo sporočilo",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Kaj se dogaja?",
         "active": "Aktiven",
         "activeNow": "Trenutno aktiven",
-        "idle": "Neaktiven",
+        "idleMinutes": "Neaktiven {{count}} min",
+        "idleHours": "Neaktiven {{count}}h",
+        "idleDays": "Neaktiven {{count}}d",
         "lastSeen": "Nazadnje viden {{time}}",
         "justNow": "pravkar",
         "minutesAgo": "pred {{count}} min",
@@ -133,6 +161,7 @@
         "deleteConfirmMessage": "Zgodovina sporočil bo trajno izbrisana.",
         "draft": "Osnutek",
         "messageRequestPreview": "Zahteva za sporočilo",
+        "messageRequestCapNotice": "Prikazanih je {{limit}} najnovejših sporočil. Preostala se ob sprejemu premaknejo v klepet.",
         "messageRequestsHeading": "Zahteve za sporočila"
     },
     "contacts": {
@@ -144,6 +173,7 @@
         "rename": "Preimenuj",
         "removeContact": "Odstrani stik",
         "removeFromRoster": "Odstrani iz mojih stikov",
+        "removeFromSelection": "Odstrani {{name}} iz izbora",
         "addContact": "Dodaj stik",
         "renameContact": "Preimenuj stik",
         "displayName": "Prikazno ime",
@@ -162,6 +192,7 @@
         "contact": "Stik",
         "startConversation": "Začni pogovor",
         "addToContacts": "Dodaj med stike",
+        "copyAddress": "Kopiraj naslov",
         "connectedDevices": "Povezane naprave",
         "about": "O osebi",
         "groups": "Skupine",
@@ -174,7 +205,7 @@
         "manage": "Upravljaj",
         "searchContacts": "Išči stike...",
         "addMoreContacts": "Dodaj več stikov...",
-        "keyboardHint": "Tab/↑↓ za navigacijo, Enter za izbiro",
+        "keyboardHint": "Tab/↑↓ za navigacijo, Enter za izbiro, Esc za zapiranje",
         "noContactsFound": "Ni najdenih stikov",
         "pressEnterToAdd": "Pritisnite Enter za dodajanje",
         "blockUser": "Blokiraj uporabnika",
@@ -203,7 +234,38 @@
             "glanceEncrypted": "Šifrirano, ni preverjeno",
             "glanceNotEncrypted": "Ni šifrirano",
             "glanceDisabled": "Šifriranje izklopljeno",
-            "glanceLocked": "Šifrirano, zaklenjeno"
+            "glanceLocked": "Šifrirano, zaklenjeno",
+            "methodInUse": "V uporabi",
+            "receivesMessages": "Prejema vaša sporočila",
+            "receivesNoMessages": "Ne prejema vaših sporočil",
+            "wouldReceiveMessages": "Prejemal bi s to metodo",
+            "listErrorTitle": "Ključev ni bilo mogoče naložiti",
+            "listErrorDescription": "Ključev tega stika ni bilo mogoče prebrati. Poskusite znova.",
+            "tryAgain": "Poskusi znova",
+            "needsDecisionTitle": "Čaka na vašo odločitev",
+            "needsDecisionDescription": "Sporočil temu stiku ni mogoče šifrirati, dokler se ne odločite glede ključa.",
+            "trustPendingTitle": "Čaka na vaše prejšnje odločitve o zaupanju",
+            "trustPendingDescription": "Sporočil temu stiku ni mogoče šifrirati, dokler ta naprava ne dobi vaših odločitev o zaupanju iz starejše različice ali z vaših drugih naprav. Poskus se samodejno ponavlja.",
+            "distrustedTitle": "Ni zaupanja vrednih ključev",
+            "distrustedDescription": "Temu stiku ni mogoče pošiljati sporočil, dokler ne zaupate enemu od njegovih ključev.",
+            "receivesWhenUnlocked": "Prejel bo vaša sporočila po odklepu",
+            "keyTrust": {
+                "verified": "Preverjen",
+                "introduced": "Predstavljen",
+                "tofu": "Zaupanja vreden, nepreverjen",
+                "unknown": "Čaka na vašo odločitev",
+                "untrusted": "Ni zaupanja vreden"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "čaka na vašo odločitev",
+                "distrusted": "ne zaupate mu",
+                "no-key": "stik ga ne objavlja več",
+                "invalid-key": "neveljavno potrdilo",
+                "over-limit": "preveč naprav, ta je preskočena",
+                "trust-pending": "čaka na vaše odločitve o zaupanju iz starejše različice ali z vaših drugih naprav"
+            },
+            "trustButton": "Zaupaj temu ključu",
+            "distrustButton": "Ne zaupaj temu ključu"
         },
         "actionsMenu": "Več dejanj",
         "requestsHeading": "Zahteve"
@@ -249,6 +311,7 @@
         "nicknamePlaceholder": "Vaše prikazno ime v sobi",
         "pleaseEnterNickname": "Prosimo, vnesite vzdevek",
         "failedToSaveBookmark": "Shranjevanje zaznamka ni uspelo",
+        "failedToRemoveBookmark": "Odstranjevanje zaznamka ni uspelo",
         "autoJoinLabel": "Samodejna pridružitev",
         "autoJoinDescription": "Samodejno se pridruži tej sobi ob povezavi",
         "joinRoomTitle": "Pridruži se sobi",
@@ -284,6 +347,7 @@
         "allMessages": "Vsa sporočila",
         "thisSessionOnly": "Samo ta seja",
         "alwaysSavedToBookmark": "Vedno (shranjeno v zaznamek)",
+        "notificationsOff": "Izklopljeno",
         "showMembers": "Prikaži člane",
         "hideMembers": "Skrij člane",
         "members": "Člani",
@@ -387,6 +451,7 @@
         "invitingTo": "Povabi stike v {{room}}",
         "selectContacts": "Izberi stike",
         "searchContactsToInvite": "Išči stike za povabilo...",
+        "alreadyInRoom": "Že v sobi",
         "inviteReason": "Razlog (neobvezno)",
         "inviteReasonPlaceholder": "Zakaj jih vabite?",
         "inviteError": "Pošiljanje povabil ni uspelo",
@@ -415,6 +480,95 @@
         "destroyRoomConfirm": "To bo trajno uničilo sobo in odstranilo vse člane. Tega dejanja ni mogoče razveljaviti.",
         "destroyRoomError": "Uničenje sobe ni uspelo.",
         "dangerZone": "Nevarno območje",
+        "settings": {
+            "sectionsLabel": "Razdelki nastavitev sobe",
+            "unsaved": "Neshranjene spremembe",
+            "footer": "Nastavitve sobe po shranjevanju veljajo za vse. Obvestila veljajo samo za vas, in to takoj.",
+            "currentTopic": "Trenutna tema",
+            "noTopic": "Tema ni nastavljena",
+            "topicHint": "Prikazana pod imenom sobe v glavi. Sprememba v sobi objavi obvestilo.",
+            "membersDesc": "Dodelite ali odvzemite članstvo, povišajte skrbnike in prepovejte naslove.",
+            "bulkModerationDesc": "Odstranite več sporočil naenkrat.",
+            "destroyTitle": "Uniči to sobo",
+            "sections": {
+                "general": {
+                    "label": "Splošno",
+                    "description": "Ime, opis in tema, vidni vsem."
+                },
+                "notifications": {
+                    "label": "Obvestila",
+                    "description": "Vplivajo samo na vas in veljajo takoj."
+                },
+                "access": {
+                    "label": "Dostop in zasebnost",
+                    "description": "Kdo lahko najde sobo in se ji pridruži ter kaj lahko vidi."
+                },
+                "permissions": {
+                    "label": "Dovoljenja",
+                    "description": "Kaj smejo početi udeleženci."
+                },
+                "moderation": {
+                    "label": "Moderiranje",
+                    "description": "Glas, obiskovalci in tisti, ki vodijo sobo."
+                },
+                "advanced": {
+                    "label": "Zgodovina in napredno",
+                    "description": "Arhiviranje in možnosti, specifične za strežnik."
+                },
+                "danger": {
+                    "label": "Nevarno območje",
+                    "description": "Nepovratna dejanja."
+                }
+            },
+            "groups": {
+                "identity": "Identiteta",
+                "notifyMe": "Obveščaj me o",
+                "visibility": "Vidnost",
+                "joining": "Pridružitev",
+                "participantsCan": "Udeleženci lahko",
+                "privateMessages": "Zasebna sporočila",
+                "memberList": "Seznam članov",
+                "voice": "Glas",
+                "visitors": "Obiskovalci",
+                "people": "Osebe",
+                "history": "Zgodovina",
+                "features": "Funkcije",
+                "other": "Druge možnosti strežnika"
+            },
+            "fields": {
+                "roomName": "Ime sobe",
+                "roomDesc": "Opis",
+                "lang": "Jezik",
+                "publicRoom": "Prikaži v javnem imeniku",
+                "persistentRoom": "Ohrani sobo, ko je prazna",
+                "publicList": "Vsi lahko vidijo, kdo je v sobi",
+                "whois": "Pravi naslovi so vidni",
+                "membersOnly": "Samo za člane",
+                "passwordProtected": "Zahtevaj geslo",
+                "roomSecret": "Geslo",
+                "captchaProtected": "Zahtevaj CAPTCHA",
+                "captchaWhitelist": "Izvzemi te naslove iz CAPTCHA",
+                "maxUsers": "Največ udeležencev",
+                "allowSubscription": "Dovoli naročnino brez pridružitve",
+                "changeSubject": "Spreminjajo temo",
+                "allowInvites": "Povabijo druge",
+                "allowQueryUsers": "Poizvedujejo o drugih udeležencih",
+                "allowPm": "Kdo lahko pošilja zasebna sporočila",
+                "allowPmFromVisitors": "Obiskovalci lahko pišejo",
+                "getMemberList": "Kdo lahko pridobi seznam članov",
+                "presenceBroadcast": "Objavi prihode in odhode za",
+                "moderatedRoom": "Moderirana soba",
+                "membersByDefault": "Novi uporabniki dobijo glas",
+                "allowVoiceRequests": "Obiskovalci lahko zaprosijo za glas",
+                "voiceRequestMinInterval": "Sekunde med prošnjami za glas",
+                "allowVisitorStatus": "Obiskovalci lahko nastavijo sporočilo stanja",
+                "allowVisitorNickChange": "Obiskovalci lahko spremenijo vzdevek",
+                "mam": "Arhiviraj sporočila (MAM)",
+                "enableLogging": "Javno beleženje",
+                "enableHats": "Značke vlog (hats)",
+                "pubsub": "Povezano vozlišče PubSub"
+            }
+        },
         "createRoom": "Ustvari sobo",
         "roomName": "Ime sobe",
         "roomNamePlaceholder": "npr. Ekipni pogovor",
@@ -518,6 +672,26 @@
         "reply": "Odgovori",
         "copyMessage": "Kopiraj besedilo",
         "replyQuoteHiddenEncrypted": "Citat skrit: izvirnik je bil šifriran",
+        "forwardMessageLink": "Posreduj sporočilo",
+        "forwardLinkOnly": "Pošlje vaš komentar, citirano kopijo sporočila in povezavo do izvirnika. Citat lahko preberejo vsi v cilju.",
+        "forwardQuotedCopy": "Citirana kopija posredovanega sporočila",
+        "forwardedCopyUnknownAuthor": "neznan pošiljatelj",
+        "forwardedFromLabel": "Posredovano od",
+        "forwardedCopyDirectChat": "Neposredni klepet",
+        "forwardedCopyOpen": "Odpri izvirno sporočilo",
+        "forwardedCopyUnknownSource": "neznana soba",
+        "forwardedCopyDiffers": "Posredovana kopija se razlikuje od izvirnega sporočila",
+        "forwardedCopyClaimed": "Kopija, poslana s posredovanjem:",
+        "forwardedOriginNotFound": "Izvirnega sporočila ni v vaši zgodovini",
+        "forwardQuoteOnly": "Pošlje vaš komentar in citirano kopijo sporočila. Citat lahko preberejo vsi v cilju.",
+        "forwardEncryptedOnly": "To sporočilo je iz šifriranega klepeta, zato ga je mogoče posredovati le v šifriran klepet.",
+        "forwardDestination": "Klepet ali soba",
+        "forwardChoose": "Izberite klepet ali sobo",
+        "forwardUnavailable": "Cilj ni na voljo",
+        "forwardComment": "Komentar (neobvezno)",
+        "forwardSend": "Pošlji",
+        "forwardSending": "Pošiljanje …",
+        "forwardFailed": "Sporočila ni bilo mogoče poslati. Vaša izbira in komentar sta ohranjena.",
         "forwardMessage": "Posreduj sporočilo (kmalu)",
         "moreReactions": "Več odzivov",
         "reactions": "Odzivi",
@@ -542,14 +716,18 @@
         "scrollToBottom": "Pomakni se na dno",
         "edited": "(urejeno)",
         "originalMessage": "Izvirnik: {{body}}",
+        "originalMessageNotFound": "Izvirnega sporočila ni bilo mogoče najti",
         "messageWasEdited": "Sporočilo je bilo urejeno",
         "audioFile": "Zvočna datoteka",
         "audio": "Zvok",
         "file": "Datoteka",
+        "fileTypeText": "Besedilna datoteka",
         "loadingPreview": "Nalaganje predogleda...",
         "previewUnavailable": "Predogled ni na voljo",
         "truncated": "skrajšano",
         "messageDeleted": "Sporočilo izbrisano",
+        "joinRoomToSeeMessage": "Pridružite se sobi za ogled sporočila",
+        "linkedMessagePreview": "Odpri sporočilo v sobi",
         "messageModerated": "Sporočilo odstranil/a {{moderator}}",
         "deleteMessage": "Izbriši sporočilo",
         "deleteMessageConfirm": "To bo izbrisalo to sporočilo. Tega dejanja ni mogoče razveljaviti.",
@@ -564,6 +742,22 @@
         "copyMessageLink": "Kopiraj povezavo do sporočila",
         "linkedMessageUnavailable": "To sporočilo ni več na voljo",
         "linkedMessageLoadFailed": "Tega sporočila ni bilo mogoče naložiti",
+        "jumpToDate": {
+            "title": "Skoči na datum",
+            "date": "Datum",
+            "go": "Pojdi",
+            "searching": "Iskanje...",
+            "today": "Danes",
+            "weekAgo": "Pred enim tednom",
+            "monthAgo": "Pred enim mesecem",
+            "yearAgo": "Pred enim letom",
+            "none": "Ni sporočil {{date}} ali pozneje",
+            "failed": "Arhiva sporočil ni bilo mogoče doseči. Poskusite znova, ko boste povezani.",
+            "showingLater": "Ni sporočil {{date}}. Prikazano je {{shown}}.",
+            "invalid": "Izberite dan, ki ni v prihodnosti.",
+            "fromPill": "{{date}}. Skoči na datum",
+            "showingLatest": "Ni sporočil {{date}} ali pozneje. Prikazano je najnovejše sporočilo."
+        },
         "copyLinkChoose": "Katero povezavo kopirati?",
         "openInBrowser": "Odpri v brskalniku",
         "saveImage": "Shrani sliko",
@@ -593,19 +787,34 @@
             "verifiedTooltip": "Preverjen ključ OpenPGP",
             "tofuNewTooltip": "Nov stik. Preverite prstni odtis za popolno zaupanje",
             "unverifiedKeysetTooltip": "Ta stik ima nov ključ, ki ni bil preverjen.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Šifriranje zaustavljeno",
+            "blockedTooltip": "Ključ sogovornika se je spremenil. Razrešite to, da nadaljujete šifriranje",
             "sendBlockedEncryptionRequired": "Sporočilo ni bilo poslano. Za ta pogovor je zahtevano šifriranje, vendar trenutno ni na voljo.",
             "sendBlockedKeyChanged": "Sporočilo ni bilo poslano. Ključ za šifriranje tega stika se je spremenil. Pred pošiljanjem preglejte spremembo ključa.",
             "sendBlockedKeyLocked": "Sporočilo ni bilo poslano. Odklenite svoj ključ za šifriranje, da pošljete to sporočilo.",
             "sendBlockedKeyConflict": "Sporočilo ni bilo poslano. Pred pošiljanjem razrešite spor svojega ključa za šifriranje.",
             "sendBlockedGeneric": "Sporočilo ni bilo poslano. Šifriranje ni uspelo.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Sporočilo ni bilo poslano. Ne zaupate nobenemu ključu tega stika. Pred pošiljanjem zaupajte enemu od njih.",
+            "sendBlockedTrustPending": "Sporočilo ni bilo poslano. Ključi tega stika čakajo na vaše odločitve o zaupanju iz starejše različice ali z vaših drugih naprav. Poskusite znova čez trenutek.",
+            "heldKeys": {
+                "partial": "Stik {{name}} je dodal nov ključ, potem ko ste ga preverili. Ključ ne prejema sporočil, dokler mu ne zaupate ali ga ne preverite.",
+                "all": "Stik {{name}} je dodal nov ključ, potem ko ste ga preverili. Ključ ne prejema sporočil, dokler mu ne zaupate ali ga ne preverite. Do takrat ne morete pošiljati sporočil.",
+                "distrusted": "Ne zaupate nobenemu ključu stika {{name}}. Sporočil ne morete pošiljati, dokler ne zaupate enemu od njih.",
+                "pendingPartial": "Nekateri ključi stika {{name}} ne prejemajo sporočil, dokler ta naprava ne dobi vaših odločitev o zaupanju iz starejše različice ali z vaših drugih naprav. Poskus se samodejno ponavlja.",
+                "pendingAll": "Ključi stika {{name}} ne prejemajo sporočil, dokler ta naprava ne dobi vaših odločitev o zaupanju iz starejše različice ali z vaših drugih naprav. Do takrat ne morete pošiljati sporočil. Poskus se samodejno ponavlja.",
+                "review": "Preglej ključe"
+            },
+            "plaintextForced": "Šifriranje izklopljeno",
+            "plaintextForcedTooltip": "Za ta pogovor ste izklopili šifriranje, zato se sporočila pošiljajo v navadnem besedilu",
             "keyLocked": "Šifriranje zaklenjeno",
             "keyLockedTooltip": "Šifriranje zaklenjeno. Kliknite za odklepanje",
             "encryptedClickToUnlock": "Šifrirano sporočilo. Kliknite za odklepanje",
             "encryptedCouldNotDecrypt": "Tega sporočila ni bilo mogoče dešifrirati",
+            "previewDecrypting": "Dešifriranje…",
+            "previewWaiting": "Šifrirano sporočilo · čakanje",
+            "previewLocked": "Šifrirano sporočilo · zaklenjeno",
+            "previewDisabled": "Šifrirano sporočilo · onemogočeno",
+            "previewVerification": "Šifrirano sporočilo · čaka na preverjanje",
             "encryptedDecrypting": "Šifrirano sporočilo, dešifriranje...",
             "encryptedDisabled": "Šifriranje je izklopljeno. Vklopite ga v nastavitvah",
             "unsupportedMethodTooltip": "Šifrirano z {{method}}, metoda, ki je ta naprava še ne podpira",
@@ -619,8 +828,8 @@
                 "fingerprint_mismatch": "Prstni odtis se ne ujema z objavljeno vrednostjo",
                 "uid_mismatch": "Identiteta potrdila se ne ujema z naslovom sogovornika"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Izklopi šifriranje za ta pogovor",
+            "enableEncryption": "Znova vklopi šifriranje",
             "tooltip": {
                 "header": "Šifrirano",
                 "protocol": {
@@ -662,22 +871,15 @@
             "confirmSuccess": "Prstni odtis preverjen",
             "revokeAction": "Odstrani preverjanje"
         },
-        "keyChangeBanner": {
-            "title": "Šifrirni ključ uporabnika {{name}} se je spremenil",
-            "body": "Zdi se, da je ta stik zamenjal svoj šifrirni ključ. Novi prstni odtis lahko preverite za obnovitev polnega zaupanja ali ga sprejmete brez preverjanja za nadaljevanje z osnovnim zaupanjem.",
-            "reVerify": "Znova preveri",
-            "encryptionBlocked": "Šifriranje je zaustavljeno za ta pogovor, dokler ne razrešite spremembe.",
-            "acceptWithoutVerifying": "Sprejmi brez preverjanja",
-            "acceptedWithoutVerifying": "Nov ključ sprejet. Sogovornik ni preverjen",
-            "acceptFailed": "Novega ključa ni bilo mogoče sprejeti. Poskusite znova"
-        },
         "offlinePlaceholder": "Brez povezave. Pošiljate lahko takoj ob ponovni povezavi.",
         "loadImage": "Naloži sliko",
         "loadVideo": "Naloži video",
         "loadAudio": "Naloži zvok",
         "loadFilePreview": "Naloži predogled",
         "showLinkImage": "Prikaži sliko",
-        "emojiSuggestions": "Predlogi emojijev"
+        "emojiSuggestions": "Predlogi emojijev",
+        "saveMessage": "Shrani sporočilo",
+        "removeFromSaved": "Odstrani iz shranjenih"
     },
     "dates": {
         "today": "Danes",
@@ -698,6 +900,9 @@
     "oxNotificationPreviewNeedsPassword": "Vnesite geslo, da bo razširitev obvestil lahko pridobivala šifrirana sporočila.",
     "oxNotificationPreviewKeyUnavailable": "Vašega ključa OpenPGP ni mogoče uporabiti za predoglede. Preverite, ali je OpenPGP odklenjen in ali ima ključ podključ za šifriranje, ki ni potekel.",
     "oxNotificationPreviewServerUnreachable": "Za nastavitev predogledov ni bilo mogoče vzpostaviti povezave s strežnikom. Preverite povezavo in poskusite znova.",
+    "oxNotificationPreviewPolicyRefused": "Vaš strežnik ni mogel izpolniti izbrane najnižje ravni povezave, zato predogledi niso nastavljeni. Obvestila ostajajo splošna.",
+    "oxNotificationPreviewPolicyUnsupported": "Ta naprava ne more ponuditi vaše najnižje ravni povezave, zato predogledi niso bili nastavljeni. Obvestila ostajajo splošna.",
+    "oxNotificationPreviewCertificateUntrusted": "Potrdilo strežnika je bilo zavrnjeno, zato predogledi niso bili nastavljeni. Obvestila ostajajo splošna.",
     "oxNotificationPreviewPasswordRefused": "Strežnik je zavrnil to geslo.",
     "oxNotificationPreviewPasswordSubmit": "Vklopi predoglede",
         "title": "Nastavitve",
@@ -714,6 +919,20 @@
             "privacy": "Zasebnost",
             "mcp": "Integracija s Claude",
             "advanced": "Napredno"
+        },
+        "categoryDescriptions": {
+            "profile": "Vaš profil, račun in povezane naprave.",
+            "appearance": "Tema, način, gostota prikaza in poudarna barva.",
+            "accessibility": "Velikost besedila, širina branja, gibanje in prosojnost.",
+            "language": "Jezik vmesnika in regionalne oblike.",
+            "notifications": "Izberite, kako in kdaj vas Fluux obvesti.",
+            "encryption": "Ključi za šifriranje od konca do konca za vaše pogovore.",
+            "privacy": "Arhiviranje sporočil na strežniku in samodejni prenos predstavnosti.",
+            "blocked": "Osebe, ki vam ne morejo pisati ali videti vašega stanja.",
+            "storage": "Predstavnost v predpomnilniku te naprave in prostor, ki ga zaseda.",
+            "updates": "Poskrbite, da bo Fluux posodobljen.",
+            "mcp": "Nastavitve lokalnega mostu Claude.",
+            "advanced": "Orodja za razvijalce in diagnostika."
         },
         "groups": {
             "general": "Splošno",
@@ -806,6 +1025,17 @@
         "notificationStatus": "Obvestila na namizju",
         "notificationStatusWeb": "Obvestila",
         "notificationEnabled": "Omogočeno. Prejemali boste obvestila",
+        "notificationDeniedMac": "Obvestila so blokirana v macOS. Omogočite jih v sistemskih nastavitvah.",
+        "notificationUnknownMac": "Dovoljenja za obvestila macOS ni mogoče prebrati. Vrnite se na to stran za ponovno preverjanje.",
+        "notificationUnsupportedMac": "Dovoljenje za obvestila v tem okolju ni podprto.",
+        "badgesEnabled": "Značke ikone aplikacije so omogočene",
+        "badgesDisabledMac": "Značke ikone aplikacije so onemogočene v macOS. Omogočite jih v sistemskih nastavitvah.",
+        "badgesUnsupported": "Značke ikone aplikacije niso podprte.",
+        "badgesUnknown": "Dovoljenje za značke ikone aplikacije ni znano.",
+        "alertsEnabledMac": "Opozorila so omogočena v macOS",
+        "alertsDisabledMac": "Opozorila so onemogočena v macOS",
+        "alertsUnsupported": "Opozorila niso podprta",
+        "alertsUnknown": "Nastavitve opozoril macOS niso znane",
         "notificationDenied": "Onemogočeno. Omogočite v sistemskih nastavitvah",
         "notificationDefault": "Ni konfigurirano. Kliknite za omogočanje",
         "notificationUnavailable": "Ni na voljo v tem brskalniku",
@@ -871,10 +1101,55 @@
             "indexRebuilt": "{{count}} sporočil indeksiranih",
             "logs": "Dnevniki",
             "logsDescription": "Odpri mapo z diagnostičnimi dnevniki Fluux.",
-            "openLogs": "Odpri mapo dnevnikov"
+            "openLogs": "Odpri mapo dnevnikov",
+            "saveDiagnostics": "Shrani diagnostiko…",
+            "saveDiagnosticsDescription": "Shrani eno besedilno datoteko s podatki o sistemu in dnevnikom zadnjih 7 dni. Naslovi klepeta so zamenjani in nič se ne naloži. Imena sob in vzdevki lahko ostanejo. Pred deljenjem jo preglejte.",
+            "diagnosticsSaved": "Diagnostika shranjena",
+            "diagnosticsSaveFailed": "Diagnostike ni bilo mogoče shraniti"
         },
         "encryption": {
-            "experimental": "Eksperimentalno",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Vsak klepet uporablja eno metodo šifriranja. Če sta na voljo obe, ima OMEMO prednost pred OpenPGP, razen če je klepet nastavljen na določeno metodo.",
+                "stateOff": "Izklopljeno",
+                "stateOn": "Vklopljeno",
+                "stateLocked": "Zaklenjeno",
+                "stateOnBackedUp": "Vklopljeno, varnostno kopirano",
+                "stateOnNoBackup": "Vklopljeno, še brez varnostne kopije",
+                "stateOnBackupUnconfirmed": "Vklopljeno, varnostna kopija ni potrjena",
+                "stateOnBackupChanged": "Vklopljeno, varnostna kopija spremenjena",
+                "stateOnBackupOutOfDate": "Vklopljeno, varnostna kopija zastarela",
+                "stateWaiting": "Vklopljeno, čaka na povezavo",
+                "stateNeedsAttention": "Zahteva pozornost",
+                "omemoNotUsed": "Še ni v uporabi",
+                "omemoNotUsedDevices": "Še ni v uporabi · naprave v vašem računu: {{devices}}",
+                "omemoDescription": "Preglejte in odstranite naprave OMEMO, registrirane v vašem računu."
+            },
+            "omemoDevices": {
+                "title": "Vaše naprave OMEMO",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP šifriranje od konca do konca",
             "openpgpDescription": "Objavite javni ključ na svojem strežniku in šifrirajte sporočila 1:1 stikom, ki prav tako imajo ključ.",
             "statusLabel": "Stanje",
@@ -914,6 +1189,11 @@
             "backupLabel": "Varnostna kopija ključa",
             "backupDescription": "Objavite šifrirano kopijo ključa na svojem strežniku XMPP. Zaščitena z geslom, ki ga poznate samo vi, in berljiva samo vašemu računu (access_model: whitelist). Omogoča branje šifrirane zgodovine na novi napravi po prijavi in vnosu gesla.",
             "backupAction": "Shrani na strežnik",
+            "backupCheckAction": "Preveri s kodo",
+            "backupCheckDialogTitle": "Preveri varnostno kopijo na strežniku",
+            "backupCheckDialogBody": "Vnesite kodo varnostne kopije. Kopija se odpre le za preverjanje: nič se ne obnovi, zamenja ali objavi.",
+            "backupCheckConfirm": "Preveri",
+            "backupCheckSuccess": "Varnostna kopija potrjena",
             "backupDialogTitle": "Shrani vaš ključ OpenPGP",
             "backupDialogBody": "Za zaščito ključa je bilo ustvarjeno geslo. Zapišite si ga ali shranite v upravitelja gesel. Potrebovali ga boste za obnovitev ključa na drugi napravi.",
             "backupDialogWarning": "Če izgubite to geslo, varnostne kopije ne bo mogoče obnoviti, vaša šifrirana zgodovina pa bo neberljiva na vsaki novi napravi. Shranite ga zdaj.",
@@ -935,6 +1215,8 @@
             "backupStatusInSync": "Ta ključ je shranjen na strežniku.",
             "backupStatusMismatch": "Na strežniku obstaja varnostna kopija, vendar se ne ujema s ključem te naprave.",
             "backupStatusUnconfirmed": "Na tem strežniku obstaja varnostna kopija, vendar ni potrjeno, da vsebuje ta ključ.",
+            "backupStatusChanged": "Varnostna kopija se je spremenila. Vnesite njeno kodo, da jo potrdite.",
+            "backupStatusOutOfDate": "Varnostna kopija je zastarela. Manjka ji del tega ključa. Ustvarite novo kopijo, da jo posodobite.",
             "backupStatusUnknown": "Ni bilo mogoče preveriti, ali na tem strežniku obstaja varnostna kopija.",
             "backupStatusRetry": "Preveri znova",
             "statusRecoveryNeeded": "Lokalnega ključa ni bilo mogoče odkleniti. Obnovite varnostno kopijo, da obnovite šifrirno identiteto tega računa.",
@@ -1002,7 +1284,7 @@
             "rotatePluginUnavailable": "Modul OpenPGP ni na voljo",
             "trustStateCompromised": {
                 "title": "Preverjanje celovitosti stanja zaupanja ni uspelo",
-                "description": "Lokalni podatki o zaupanju so bili morda spremenjeni. Tiho ponovno pripenjanje ključa je blokirano, da se prepreči zamenjava ključev.",
+                "description": "Lokalni podatki o zaupanju so bili morda spremenjeni. Pred nadaljevanjem preverite ključe svojih stikov.",
                 "reestablishButton": "Ponovno preveri in nadaljuj"
             },
             "ownKeyConflict": {
@@ -1117,6 +1399,7 @@
             "toolLocations": "Kje najdete ta orodja",
             "consoleLocation": "Ko omogočite ta način, odprite konzolo v paleti ukazov.",
             "serverLocation": "Polje za strežnik po meri se prikaže na prijavnem zaslonu.",
+            "minimumLocation": "Najnižja raven povezave je prikazana na zaslonu za prijavo, po prijavi pa v razdelku Povezava v Profil › Račun.",
             "title": "Napredno",
             "warning": "Te možnosti so namenjene naprednim uporabnikom. Njihova sprememba lahko prekine povezavo ali oslabi varnost.",
             "empty": "Napredne možnosti bodo prikazane tukaj.",
@@ -1157,6 +1440,7 @@
         "whatsNew": "Kaj je novega",
         "keyboardShortcuts": "Bližnjice na tipkovnici",
         "about": "O programu",
+        "helpAndInfo": "Pomoč in informacije",
         "reportIssue": "Prijavi težavo",
         "logOut": "Odjava",
         "logoutConfirm": "Ali ste prepričani, da se želite odklopiti?",
@@ -1168,7 +1452,8 @@
         "added": "Dodano",
         "changed": "Spremenjeno",
         "fixed": "Popravljeno",
-        "removed": "Odstranjeno"
+        "removed": "Odstranjeno",
+        "viewFull": "Poglej celoten dnevnik sprememb"
     },
     "about": {
         "title": "O programu",
@@ -1182,6 +1467,8 @@
         "copyVersionInfo": "Kopiraj informacije o različici"
     },
     "profile": {
+        "trustedCertificate": "Zaupanja vredno potrdilo",
+        "trustedCertificateDescription": "Zaupali ste temu potrdilu strežnika za {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Preverjanje pristnosti",
         "deviceDetails": "Podrobnosti naprav",
         "sessionId": "ID seje",
@@ -1211,6 +1498,38 @@
         "priority": "Prioriteta",
         "offlineNotice": "Urejanje profila ni na voljo brez povezave",
         "connection": "Povezava",
+        "tls": {
+            "level0": "Raven 0 · Šifrirano z zastarelim algoritmom",
+            "level1": "Raven 1 · Klasični TLS 1.2",
+            "level2": "Raven 2 · Klasični TLS 1.3",
+            "level3": "Raven 3 · Hibridni postkvantni TLS 1.3",
+            "unknown": "Šifrirano · neznana raven",
+            "outside-defined-levels": "Šifrirano · zunaj določenih ravni",
+            "plaintext": "Ni šifrirano",
+            "encrypted": "Šifrirano",
+            "identity-unverified": "Identiteta strežnika ni preverjena",
+            "checking": "Preverjanje povezave",
+            "disconnected": "Ni povezave",
+            "details": "Varnost povezave",
+            "unavailable": "Ni na voljo",
+            "route": "Prenos",
+            "route_websocket": "WebSocket, ki ga upravlja brskalnik",
+            "route_direct-tls": "Izvorni TCP · neposredni TLS",
+            "route_starttls": "Izvorni TCP · STARTTLS",
+            "version": "Različica TLS",
+            "suite": "Nabor šifer",
+            "group": "Skupina za izmenjavo ključev",
+            "identity": "Identiteta strežnika",
+            "identity_pinned": "Potrdilo, ki ste mu zaupali",
+            "identity_verified": "Preverjena",
+            "identity_bypassed": "Preskočeno",
+            "identity_unknown": "Ni na voljo",
+            "identity_browser": "Upravlja brskalnik",
+            "retired-draft": "Umaknjeni osnutek izmenjave ključev; ni nujno zlomljen",
+            "prohibited-rc4": "Nabor RC4, prepovedan z RFC 7465",
+            "hybridNote": "Raven 3 zajema izmenjavo ključev, ne postkvantnega preverjanja pristnosti strežnika.",
+            "reportingOnly": "Raven aktivne povezave je ločena od izbranega minimuma."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Spletna obvestila",
@@ -1257,6 +1576,10 @@
             "description": "Izberite pogovor iz stranske vrstice ali ustvarite novega iz seznama stikov.",
             "action": "Začni pogovor"
         },
+        "welcome": {
+            "title": "Dobrodošli v Fluuxu",
+            "description": "Začnite pogovor z enim od svojih stikov ali poiščite skupinski klepet, ki se mu lahko pridružite."
+        },
         "rooms": {
             "title": "Klepetalnice",
             "description": "Pridružite se sobi iz zaznamkov ali ustvarite nov skupinski klepet.",
@@ -1273,7 +1596,7 @@
         },
         "search": {
             "title": "Rezultati iskanja",
-            "description": "Izberite rezultat v stranski vrstici za prikaz pogovora."
+            "description": "Tukaj se prikažejo predogledi sporočil."
         }
     },
     "avatar": {
@@ -1295,6 +1618,18 @@
         "chooseDifferentSource": "Izberite drug vir",
         "takePhoto": "Posnemi fotografijo"
     },
+    "pins": {
+        "group": "Pripeti pogovori",
+        "pinChat": "Pripni klepet",
+        "unpinChat": "Odpni klepet",
+        "pinRoom": "Pripni sobo",
+        "unpinRoom": "Odpni sobo",
+        "pinned": "Pripeto",
+        "unpin": "Odpni",
+        "moveLeft": "Premakni levo",
+        "moveRight": "Premakni desno",
+        "more": "Več pripetih pogovorov"
+    },
     "shortcuts": {
         "title": "Bližnjice na tipkovnici",
         "navigation": "Navigacija",
@@ -1306,12 +1641,15 @@
         "toggleLightDarkMode": "Preklopi svetli/temni način",
         "javascriptConsole": "JavaScript konzola (če je na voljo)",
         "nextUnread": "Naslednji neprebrani pogovor",
+        "openPinned": "Odpri pripeti pogovor",
+        "togglePin": "Pripni ali odpni pogovor",
         "messagesView": "Sporočila",
         "roomsView": "Sobe",
         "connectionsView": "Stiki",
         "archiveView": "Arhiv",
         "eventsView": "Dogodki",
         "adminView": "Upravljanje",
+        "closeConversation": "Zapri pogovor",
         "findInConversation": "Najdi v pogovoru",
         "nextMatch": "Naslednje ujemanje",
         "previousMatch": "Prejšnje ujemanje",
@@ -1332,6 +1670,9 @@
         "notSupported": "Ta strežnik ne podpira nalaganja datotek",
         "fileTooLarge": "Datoteka je prevelika (največ {{max}}MB)",
         "failed": "Nalaganje ni uspelo",
+        "uploadingFile": "Nalaganje datoteke {{name}}",
+        "cancelUpload": "Prekliči nalaganje",
+        "timedOut": "Čas za nalaganje je potekel",
         "dropToUpload": "Spustite datoteko za nalaganje"
     },
     "admin": {
@@ -1447,6 +1788,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Osnutki",
+        "searchDrafts": "Poišči osnutek…",
+        "confirmResumeTitle": "Odpri osnutek?",
+        "confirmResumeEdit": "Z odprtjem osnutka bodo zavržene neshranjene spremembe tega sporočila.",
+        "confirmResumeWhisper": "Z odprtjem osnutka sobe bo zavrženo neposlano zasebno besedilo.",
+        "confirmResumeWhisperFile": "Z odprtjem osnutka sobe bosta zavržena neposlano zasebno besedilo in priložena datoteka.",
+        "confirmResumeAction": "Zavrzi in odpri osnutek",
+        "moreMatches": "Več zadetkov",
         "open": "Odpri ukazno paleto",
         "placeholder": "Pojdi na...",
         "noResults": "Ni najdenih rezultatov",
@@ -1490,11 +1839,11 @@
         "members_by_default": "Novi uporabniki samodejno dobijo vlogo udeleženca, kar jim omogoča govoriti v moderiranih sobah.",
         "allow_private_messages_from_visitors": "Nadzira, ali lahko obiskovalci (uporabniki brez pravice govora) pošiljajo zasebna sporočila.",
         "allow_query_users": "Dovoli uporabnikom pošiljanje informacijskih poizvedb (odkrivanje storitev) drugim udeležencem.",
-        "allow_visitor_status": "Dovoli obiskovalcem, da vključijo sporočilo o stanju v svojo prisotnost.",
-        "allow_visitor_nickchange": "Dovoli obiskovalcem, da spremenijo vzdevek v sobi.",
-        "allow_voice_requests": "Dovoli obiskovalcem v moderirani sobi, da zahtevajo dovoljenje za govor.",
+        "muc#roomconfig_allowvisitorstatus": "Dovoli obiskovalcem, da vključijo sporočilo o stanju v svojo prisotnost.",
+        "muc#roomconfig_allowvisitornickchange": "Dovoli obiskovalcem, da spremenijo vzdevek v sobi.",
+        "muc#roomconfig_allowvoicerequests": "Dovoli obiskovalcem v moderirani sobi, da zahtevajo dovoljenje za govor.",
         "allow_subscription": "Dovoli uporabnikom naročanje na sporočila sobe brez prisotnosti. Naročniki prejemajo sporočila brez pridružitve sobi, uporabno za mobilne odjemalce ali obvestila.",
-        "voice_request_min_interval": "Najmanjši čakalni čas (v sekundah) med zahtevami za govor istega obiskovalca.",
+        "muc#roomconfig_voicerequestmininterval": "Najmanjši čakalni čas (v sekundah) med zahtevami za govor istega obiskovalca.",
         "enable_hats": "Omogoči prikaz značk ob imenih udeležencev, ki prikazujejo posebne vloge ali pripadnosti.",
         "mam": "Omogoči arhiv sporočil (MAM), da lahko odjemalci pridobijo pretekla sporočila ob pridružitvi ali ponovni povezavi. To je zgodovina, ki jo udeleženci vidijo v svoji aplikaciji za klepet."
     },
@@ -1542,7 +1891,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} se je odzval(a) na '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} se je odzval(a) na vaše sporočilo",
         "see": "Prikaži"
     },
     "commands": {
@@ -1627,6 +1976,65 @@
         "sent": "Sporočilo je poslano. Ta uvoženi element lahko odstranite."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Poišči pošiljatelje…",
+            "noSenders": "Ni ustreznih pošiljateljev",
+            "title": "Filtri",
+            "from": "Od",
+            "anyone": "Kdorkoli",
+            "me": "Jaz",
+            "date": "Datum",
+            "anyTime": "Kadar koli",
+            "custom": "Obdobje po meri",
+            "start": "Prvi dan",
+            "end": "Zadnji dan",
+            "contains": "Vsebuje",
+            "image": "Slike",
+            "link": "Povezave",
+            "file": "Datoteke",
+            "poll": "Ankete",
+            "clear": "Počisti filtre",
+            "apply": "Uporabi",
+            "localEmpty": "V zgodovini te naprave ni zadetkov.",
+            "archiveEmpty": "V strežniškem arhivu ni drugih zadetkov.",
+            "pageEmpty": "Na tej strani ni drugih zadetkov. Naložite več za pregled starejših sporočil.",
+            "invalidRange": "Prvi dan ne sme biti poznejši od zadnjega.",
+            "invalidFilters": "Pred iskanjem dopolnite ali popravite filtre.",
+            "incomplete": "Nekateri starejši zadetki lahko manjkajo, ker podatki o njihovi vsebini v tej napravi niso na voljo.",
+            "unavailable": "Fluux ni mogel pripraviti iskalnih filtrov v tej napravi."
+        },
+        "filtersBuilding": "Fluux pripravlja filtre pošiljatelja in vsebine za zgodovino te naprave. Rezultati bodo prikazani, ko bo priprava končana.",
+        "needsWords": "Za iskanje v teh datumih dodajte besedo ali v Filtrih izberite pošiljatelja ali vsebino",
+        "values": {
+            "mine": "Vaša lastna sporočila",
+            "link": "Sporočila s povezavo",
+            "image": "Sporočila s sliko",
+            "file": "Sporočila z datoteko",
+            "poll": "Sporočila z anketo"
+        },
+        "chip": {
+            "from": "Od: {{name}}",
+            "mine": "Moja sporočila",
+            "link": "S povezavo",
+            "image": "S sliko",
+            "file": "Z datoteko",
+            "poll": "Z anketo",
+            "list": "Filtri iskanja",
+            "after": "Po: {{date}}",
+            "before": "Pred: {{date}}",
+            "on": "Datum: {{date}}",
+            "invalid": "Fluux ne razume {{filter}}",
+            "remove": "Odstrani {{label}}"
+        },
+        "dates": {
+            "today": "Danes",
+            "yesterday": "Včeraj",
+            "thisMonth": "Ta mesec",
+            "thisYear": "To leto"
+        },
+        "operators": {
+            "label": "Filtri"
+        },
         "filter": {
             "all": "Vse",
             "conversations": "Klepeti",
@@ -1646,7 +2054,9 @@
         "previewBanner": "Ogledujete si predogled rezultata iskanja",
         "goToMessage": "Pojdi na sporočilo",
         "loadingContext": "Nalaganje sporočil …",
+        "previewCapNotice": "Predogled je omejen na {{limit}} sporočil. Starejša sporočila so v pogovoru.",
         "errors": {
+            "serverNeedsWords": "Arhiv strežnika potrebuje besede za iskanje, razen v pogovoru med dvema osebama",
             "failed": "Iskanje ni uspelo",
             "archiveRooms": "Strežnik ne podpira iskanja po arhivu sob",
             "archiveUnsupported": "Strežnik ne podpira iskanja po arhivu. Poskusite iskati znotraj pogovora.",
@@ -1659,5 +2069,153 @@
         "edit": "{{nickname}} (urejeno): {{text}}",
         "retraction": "{{nickname}} je izbrisal(a) sporočilo",
         "messages": "{{nickname}}: nova sporočila — {{count}}"
+    },
+    "saved": {
+        "title": "Shranjena sporočila",
+        "marker": "Shranjeno",
+        "empty": "Ni shranjenih sporočil",
+        "emptyHint": "Odprite meni Več pri sporočilu in izberite Shrani sporočilo, da ga obdržite tukaj.",
+        "remove": "Odstrani iz shranjenih",
+        "encrypted": "Šifrirano sporočilo",
+        "deleted": "Sporočilo je izbrisano",
+        "tryAgain": "Poskusi znova",
+        "full": "Seznam shranjenih sporočil je poln ({{count}}). Odstranite eno, da shranite drugo.",
+        "refused": "Vaš strežnik je zavrnil shranjevanje tega sporočila.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Shranjeno v tem pogovoru ({{count}}). Vidite jih samo vi.",
+        "scopeLabel": "V: {{name}}",
+        "clearScope": "Prikaži vsa shranjena sporočila",
+        "onlyYou": "Shranjena sporočila vidite samo vi",
+        "zeroTitle": "Hranite sporočila, ki štejejo",
+        "factPrivate": "Vidite jih samo vi, tudi v sobah",
+        "factDevices": "Na voljo na vseh vaših napravah",
+        "factOriginal": "En klik do izvirnika",
+        "paneSavedOn": "Shranjeno {{date}}",
+        "panePosition": "{{index}} od {{total}}",
+        "copyOnly": "Zgodovine pogovora ni v tej napravi, zato je prikazana kopija, ki ste jo shranili."
+    },
+    "errorBoundary": {
+        "title": "Nekaj je šlo narobe",
+        "description": "Tega dela aplikacije Fluux ni bilo mogoče prikazati. Preostanek aplikacije še naprej deluje.",
+        "panel": "Te plošče ni bilo mogoče prikazati.",
+        "message": "Tega sporočila ni bilo mogoče prikazati.",
+        "retry": "Poskusi znova",
+        "appDescription": "V Fluuxu je prišlo do nepričakovane napake. Ponovno nalaganje jo običajno odpravi.",
+        "renderLoopTitle": "Fluux je ustavil zanko upodabljanja",
+        "renderLoopDescription": "Fluux je zaznal zanko upodabljanja in jo ustavil, preden je aplikacija zamrznila. To je napaka. Kopiranje diagnostičnih podatkov nam pomaga, da jo odpravimo.",
+        "recentStateChanges": "Nedavne spremembe stanja ({{count}})",
+        "technicalDetails": "Tehnične podrobnosti",
+        "copyDiagnostic": "Kopiraj diagnostične podatke",
+        "copyFailed": "Kopiranje ni uspelo",
+        "reloadApp": "Znova naloži Fluux",
+        "forceReloadHint": "Če se to ponavlja, pritisnite Cmd+Shift+R (Ctrl+Shift+R v sistemih Windows in Linux), da vsilite ponovno nalaganje."
+    },
+    "storageOutdated": {
+        "title": "Fluux je bil posodobljen v drugem zavihku",
+        "description": "Znova naložite ta zavihek, da boste uporabljali novo različico. Do takrat sta zgodovina in iskanje lahko počasnejša.",
+        "reload": "Znova naloži"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Pogoji za deljenje",
+        "shareInRoom": "Deli moj položaj branja",
+        "roomDescription": "Pošiljaj le v preverjenih, neobjavljenih, neanonimnih sobah samo za člane, z manj kot 20 prisotnimi s stalnimi identitetami v sobi. Šifrirana sporočila so izključena.",
+        "offHidesReaders": "Izklop deljenja skrije položaje drugih in ustavi posodobitve, ne izbriše pa položajev iz arhiva.",
+        "metadata": "Soba prejme tvoj položaj branja in ga lahko shrani v arhiv. Ljudje v sobi ga lahko vidijo.",
+        "readThroughHere": "Prebrano do tu:",
+        "others_one": "+{{count}} druga oseba",
+        "others_other": "+{{count}} drugih oseb",
+        "readerCount_one": "{{count}} bralec",
+        "readerCount_other": "{{count}} bralcev",
+        "exactPosition": "Osebe s poznejšimi položaji branja niso vključene na ta seznam.",
+        "others_few": "+{{count}} druge osebe",
+        "readerCount_few": "{{count}} bralci",
+        "others_two": "+{{count}} drugi osebi",
+        "readerCount_two": "{{count}} bralca",
+        "readThrough": "Prebrano do tega sporočila",
+        "readers": "Prebrano do tega sporočila: {{names}}",
+        "saveFailed": "Izbire ni bilo mogoče shraniti v tej napravi. Skupna raba je tukaj izklopljena, vendar se lahko po ponovnem odprtju aplikacije nadaljuje. Preverite dostop do shrambe.",
+        "sharedChoice": "Nastavitev se sinhronizira med posodobljenimi aplikacijami tega računa. Starejše aplikacije lahko uporabljajo svojo lokalno nastavitev.",
+        "syncFailed": "Skupna raba je v tej napravi izklopljena. Izbire računa ali zadnje spremembe ni bilo mogoče potrditi. Druge naprave lahko še vedno delijo."
+    },
+    "connectionMinimum": {
+        "label": "Najnižja raven povezave",
+        "none": "Brez minimuma",
+        "atLeast": "Raven {{level}} ali višja",
+        "only": "Samo raven 3",
+        "saveReconnect": "Shrani in znova poveži",
+        "description": "Velja za ta račun na tej napravi.",
+        "invalid": "Shranjeni minimum ni veljaven ali ni podprt",
+        "notSaved": "Izbrana raven ni bila shranjena, zato še vedno velja prejšnja. Poskusite znova.",
+        "accountAddress": "Za ta naslov računa ni mogoče shraniti ravni. Vnesite ga v obliki name@example.com, brez vrat ali poti.",
+        "refusal": {
+            "server": {
+                "title": "Strežnik ne dosega vaše najnižje ravni",
+                "body": "Podatki za prijavo niso bili poslani. Če želite ohraniti minimum, se znova povežite ali uredite naslov strežnika. Če želite ta strežnik vseeno uporabiti, izberite nižjo raven."
+            },
+            "unavailable": {
+                "title": "Najnižja raven v tej napravi ni na voljo",
+                "body": "Ta naprava ne more zagotoviti najnižje ravni, shranjene za ta račun, zato podatki za prijavo niso bili poslani. Izberite drugo raven in se nato povežite."
+            },
+            "endpoint": {
+                "title": "Najnižja raven zahteva neposredno povezavo",
+                "body": "Najnižja raven deluje le prek neposredne povezave TLS ali STARTTLS, ne prek naslova WebSocket, zato podatki za prijavo niso bili poslani. Pustite naslov strežnika prazen, vnesite naslov tls:// ali tcp:// ali izberite »Brez minimuma«."
+            },
+            "changed": {
+                "title": "Najnižja raven se je med prijavo spremenila",
+                "body": "Ta prijava se je ustavila, preden so bili poslani kakršni koli podatki za prijavo. Znova se povežite, da uporabite zdaj izbrano raven."
+            },
+            "notSaved": {
+                "title": "Najnižja raven ni bila shranjena",
+                "body": "Vaše zadnje spremembe najnižje ravni ni bilo mogoče shraniti, zato še vedno velja prejšnja raven. Podatki za prijavo niso bili poslani. Znova izberite raven ali se povežite in prijavite s prejšnjo ravnjo."
+            },
+            "invalid": {
+                "title": "Najnižje ravni ni bilo mogoče prebrati",
+                "body": "Najnižje ravni, shranjene za ta račun, ni bilo mogoče prebrati, zato podatki za prijavo niso bili poslani. Izberite raven in se nato povežite."
+            },
+            "setup": {
+                "title": "Povezave ni bilo mogoče pripraviti",
+                "body": "Aplikacija ni mogla pripraviti povezave na vaši najnižji ravni, zato podatki za prijavo niso bili poslani. Znova se povežite. Če težava ostaja, znova zaženite aplikacijo."
+            },
+            "account": {
+                "title": "Preverite naslov računa",
+                "body": "Tega naslova računa ni mogoče uporabiti za prijavo, zato podatki za prijavo niso bili poslani. Vnesite ga v obliki name@example.com, brez vrat ali poti, in se nato povežite."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "O ravneh TLS",
+        "minimumTitle": "O najnižjih ravneh",
+        "rule": "Če nastavite najnižjo raven, Fluux prepreči prijavo, kadar je povezava ne dosega.",
+        "scope": "Te ravni opisujejo TLS med Fluux in vašim strežnikom, ne šifriranja sporočil od konca do konca ali povezav med strežniki.",
+        "requirements": "Ravni 1–3 zahtevajo preverjeno identiteto strežnika, odobreno šifrirno zbirko in odobreno metodo izmenjave ključev. V namizni aplikaciji šteje tudi potrdilo, ki ste mu za ta račun zaupali, tudi če niste primerjali njegovega prstnega odtisa.",
+        "requirementsMobile": "Ravni 1–3 zahtevajo preverjeno identiteto strežnika, odobreno šifrirno zbirko in odobreno metodo izmenjave ključev. Potrdilo, ki mu zaupate za ta račun po preverjanju ujemanja s prstnim odtisom skrbnika strežnika, potrjuje identiteto strežnika. Povezava mora še vedno izpolnjevati zahteve ravni glede šifriranja.",
+        "level": "Raven {{level}}",
+        "level1": "TLS 1.2 s klasično izmenjavo ključev.",
+        "level2": "TLS 1.3 s klasično izmenjavo ključev.",
+        "level3": "TLS 1.3 s hibridno postkvantno izmenjavo ključev (klasično in ML-KEM).",
+        "level0": "Raven 0 opozarja na zastarel algoritem; ni je mogoče izbrati kot najnižjo raven.",
+        "none": "Ohrani običajno pogajanje brez dodatne zahteve po ravni TLS.",
+        "accept1": "Sprejema ravni 1, 2 in 3.",
+        "accept2": "Sprejema ravni 2 in 3.",
+        "accept3": "Sprejema samo raven 3.",
+        "availability": "Nove možnosti so odvisne od tega, kaj lahko ta različica aplikacije uveljavi, ne od ravni trenutne povezave."
+    },
+    "preview": {
+        "pollClosed": "Anketa zaprta: {{title}}",
+        "photo": "Fotografija",
+        "video": "Video",
+        "audio": "Zvok",
+        "code": "Koda",
+        "text": "Besedilo",
+        "pdf": "PDF",
+        "book": "Knjiga",
+        "spreadsheet": "Preglednica",
+        "presentation": "Predstavitev",
+        "document": "Dokument",
+        "archive": "Arhiv",
+        "file": "Datoteka"
     }
 }

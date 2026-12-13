@@ -32,7 +32,6 @@ interface CapturedBubbleProps {
   message: { id: string; occupantId?: string; stanzaId?: string }
   isSelected?: boolean
   isLastOutgoing?: boolean
-  isLastMessage?: boolean
   hideToolbar?: boolean
   isHovered?: boolean
   isCurrentMatch?: boolean
@@ -109,8 +108,7 @@ const stubRoom = {
 const CHAT_PROPS = {
   contactsByJid: new Map(),
   typingUsers: [] as string[],
-  scrollerRef: { current: null },
-  isAtBottomRef: { current: true },
+  listHandleRef: { current: null },
   conversationId: 'alice@example.com',
   conversationType: 'chat' as const,
   sendReaction: vi.fn(),
@@ -120,7 +118,6 @@ const CHAT_PROPS = {
   onReply: vi.fn(),
   onEdit: vi.fn(),
   lastOutgoingMessageId: null,
-  lastMessageId: 'c4',
   isComposing: false,
   activeReactionPickerMessageId: null,
   onReactionPickerChange: vi.fn(),
@@ -145,8 +142,7 @@ const CHAT_PROPS = {
 }
 
 const ROOM_PROPS = {
-  scrollerRef: { current: null },
-  isAtBottomRef: { current: true },
+  listHandleRef: { current: null },
   room: stubRoom,
   contactsByJid: new Map(),
   ownAvatar: null,
@@ -156,7 +152,6 @@ const ROOM_PROPS = {
   onReply: vi.fn(),
   onEdit: vi.fn(),
   lastOutgoingMessageId: null,
-  lastMessageId: 'r4',
   typingUsers: [] as string[],
   isComposing: false,
   activeReactionPickerMessageId: null,
@@ -227,7 +222,6 @@ describe('message-row memo bailout (render-perf regression guard)', () => {
       {...ROOM_PROPS}
       selectedMessageId={secondRowId}
       lastOutgoingMessageId={secondRowId}
-      lastMessageId={secondRowId}
       activeReactionPickerMessageId={secondRowId}
       currentMatchId={secondRowId}
     />)
@@ -237,14 +231,12 @@ describe('message-row memo bailout (render-perf regression guard)', () => {
     expect(first).toMatchObject({
       isSelected: false,
       isLastOutgoing: false,
-      isLastMessage: false,
       hideToolbar: true,
       isCurrentMatch: false,
     })
     expect(second).toMatchObject({
       isSelected: true,
       isLastOutgoing: true,
-      isLastMessage: true,
       hideToolbar: false,
       isCurrentMatch: true,
     })

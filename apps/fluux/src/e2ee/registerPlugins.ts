@@ -15,8 +15,9 @@ import type { XMPPClient } from '@fluux/sdk/core'
 import { platform } from '@/platform'
 import { isOpenpgpEnabled, useEncryptionSettingsStore } from '../stores/encryptionSettingsStore'
 import { useConversationPlaintextOverrideStore } from '../stores/conversationPlaintextOverrideStore'
-import { classifyBoundaryError, OPENPGP_DESCRIPTOR } from './OpenPGPPluginBase'
-import { SequoiaPgpPlugin } from './SequoiaPgpPlugin'
+import { classifyBoundaryError, OPENPGP_DESCRIPTOR, SequoiaPgpPlugin } from '@fluux/openpgp-plugin'
+import { createAppDesktopHost } from './appDesktopHost'
+import { setOpenPGPTrustView, type OpenPGPTrustView } from './openpgpTrustView'
 
 /**
  * Plugin ids {@link registerE2EEPlugins} can register, declared to the SDK up
@@ -68,7 +69,12 @@ async function registerPluginsOnManager(
       // keychain; no user passphrase needed for day-to-day use.
       const { invoke } = await import('@tauri-apps/api/core')
       if (!isCurrent()) return
-      const plugin = new SequoiaPgpPlugin({ invoke })
+      // The plugin keeps its trust decisions in its own storage; give it one
+      // that survives a restart. The key itself stays in the keychain.
+      const { LocalStorageStorageBackend } = await import('./LocalStorageStorageBackend')
+      if (!isCurrent()) return
+      client.setE2EEStorageBackend(new LocalStorageStorageBackend(manager.getAccountJid()), OPENPGP_DESCRIPTOR.id)
+      const plugin = new SequoiaPgpPlugin({ invoke, ...createAppDesktopHost() })
       phase = 'initialize-native'
       progress('started')
       await manager.register(plugin)
@@ -85,7 +91,7 @@ async function registerPluginsOnManager(
       client.setE2EEStorageBackend(backend)
       phase = 'load-web-plugin'
       progress('started')
-      const { WebOpenPGPPlugin } = await import('./WebOpenPGPPlugin')
+      const { WebOpenPGPPlugin } = await import('@fluux/openpgp-plugin/web')
       if (!isCurrent()) return
       phase = 'initialize-web'
       progress('started')
@@ -93,6 +99,10 @@ async function registerPluginsOnManager(
     }
 
     if (!isCurrent()) return
+
+    // The app reads trust decisions, the verdict and the own-key conflict from the plugin.
+    const registered = manager.getPlugin(OPENPGP_DESCRIPTOR.id) as unknown as OpenPGPTrustView | undefined
+    if (registered) setOpenPGPTrustView(registered, manager)
 
     // Signal React that the plugin is ready so probe effects re-run reliably.
     useEncryptionSettingsStore.getState().notifyPluginRegistered()
@@ -122,6 +132,7 @@ export async function unregisterE2EEPlugins(client: XMPPClient): Promise<void> {
   const manager = client.e2ee
   if (!manager) return
   if (!manager.getPlugin('openpgp')) return
+  setOpenPGPTrustView(null)
   try {
     await manager.unregister('openpgp')
   } catch (err) {

@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "מוצגות {{shown}} מתוך {{total}} תוצאות. הקלידו עוד כדי לצמצם",
         "cancel": "בטל",
         "save": "שמור",
         "saving": "שומר...",
@@ -22,6 +23,29 @@
         "dismiss": "בטל"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "יש להזין את טביעת האצבע SHA-256 שקיבלת ממנהל השרת, לא את זו שמוצגת כאן.",
+            "administratorFingerprint": "טביעת אצבע ממנהל השרת",
+            "review": "בדיקת האישור",
+            "intro": "Fluux לא הצליח לבדוק מי הנפיק את האישור הזה. אם מנהל השרת נתן לך את טביעת האצבע SHA-256 שלו, אפשר לבדוק אותה למטה. הסיסמה שלך תישלח רק לאחר שתסמוך על האישור והחיבור ייבדק.",
+            "account": "חשבון",
+            "domain": "שרת",
+            "address": "כתובת",
+            "validity": "תקף מ-{{from}} עד {{to}}",
+            "fingerprint": "טביעת אצבע SHA-256",
+            "paste": "טביעת אצבע ממנהל השרת (אופציונלי)",
+            "risk": "אם תשאיר שדה זה ריק, אתה סומך על האישור המוצג בלי לבדוק אותו. כל מי שיכול ליירט את החיבור הזה יכול להציג אישור אחר.",
+            "mismatch": "טביעת האצבע אינה תואמת.",
+            "trust": "לסמוך ולנסות שוב",
+            "cancel": "ביטול",
+            "changedTitle": "האישור השתנה",
+            "trusted": "אישור שסמכת עליו",
+            "sent": "אישור ששלח השרת",
+            "forget": "שכח את האישור",
+            "forgotten": "האישור נשכח. ההתחברות הבאה תשתמש בבדיקות האישור הרגילות.",
+            "notReviewable": "תוקף האישור הזה פג או שהוא הונפק לשם אחר, ולכן לא ניתן לסמוך עליו.",
+            "failed": "לא ניתן להשלים שלב זה: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "התחברות לשרת XMPP",
         "jidLabel": "JID (מזהה Jabber)",
@@ -58,7 +82,8 @@
                 "expired": "תוקף אישור השרת פג. פנה למנהל השרת. אם הכתובת שגויה, ערוך את שדה השרת למטה.",
                 "nameMismatch": "אישור השרת הונפק עבור שם מארח שונה. בדוק את כתובת השרת למטה, או פנה למנהל השרת.",
                 "untrusted": "אישור השרת חתום עצמית או הונפק על ידי רשות לא מוכרת, ולכן לא ניתן לסמוך עליו. בדוק את כתובת השרת, או פנה למנהל השרת.",
-                "generic": "לא ניתן לאמת את אישור האבטחה של השרת. בדוק את כתובת השרת למטה, או פנה למנהל השרת."
+                "generic": "לא ניתן לאמת את אישור האבטחה של השרת. בדוק את כתובת השרת למטה, או פנה למנהל השרת.",
+                "changed": "השרת שלח אישור שונה מזה שסמכת עליו עבור החשבון הזה, ולכן ההתחברות נעצרה. בדוק עם מנהל השרת לפני שתסמוך על החדש."
             }
         },
         "advancedMode": "מצב מתקדם"
@@ -77,7 +102,8 @@
         "viewProfile": "צפה בפרופיל",
         "resizeHint": "גרור לשינוי גודל, לחיצה כפולה לאיפוס",
         "dismiss": "סגור",
-        "search": "חיפוש"
+        "search": "חיפוש",
+        "saved": "שמורות"
     },
     "newMessage": {
         "title": "הודעה חדשה",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "מה קורה?",
         "active": "פעיל",
         "activeNow": "פעיל עכשיו",
-        "idle": "לא פעיל",
+        "idleMinutes": "לא פעיל {{count}} דקות",
+        "idleHours": "לא פעיל {{count}} שעות",
+        "idleDays": "לא פעיל {{count}} ימים",
         "lastSeen": "נראה לאחרונה {{time}}",
         "justNow": "הרגע",
         "minutesAgo": "לפני {{count}} דקות",
@@ -104,6 +132,7 @@
         "yesterday": "אתמול",
         "daysAgo": "לפני {{count}} ימים",
         "weeksAgo": "לפני {{count}} שבועות",
+        "weeksAgo_one": "לפני שבוע",
         "changeStatus": "שינוי סטטוס",
         "localTime": "השעה המקומית של איש הקשר",
         "monthsAgo": "לפני {{count}} חודשים",
@@ -131,6 +160,7 @@
         "deleteConfirmMessage": "היסטוריית ההודעות תימחק לצמיתות.",
         "draft": "טיוטה",
         "messageRequestPreview": "בקשת הודעה",
+        "messageRequestCapNotice": "מוצגות {{limit}} ההודעות החדשות ביותר. השאר יועברו לצ'אט עם הקבלה.",
         "messageRequestsHeading": "בקשות הודעה"
     },
     "contacts": {
@@ -142,6 +172,7 @@
         "rename": "שנה שם",
         "removeContact": "הסר איש קשר",
         "removeFromRoster": "הסר מאנשי הקשר שלי",
+        "removeFromSelection": "הסר את {{name}} מהבחירה",
         "addContact": "הוסף איש קשר",
         "renameContact": "שינוי שם איש קשר",
         "displayName": "שם תצוגה",
@@ -160,6 +191,7 @@
         "contact": "איש קשר",
         "startConversation": "התחל שיחה",
         "addToContacts": "הוסף לאנשי קשר",
+        "copyAddress": "העתקת כתובת",
         "connectedDevices": "מכשירים מחוברים",
         "about": "אודות",
         "groups": "קבוצות",
@@ -176,7 +208,7 @@
         "manage": "ניהול",
         "searchContacts": "חיפוש אנשי קשר...",
         "addMoreContacts": "הוסף אנשי קשר נוספים...",
-        "keyboardHint": "Tab/↑↓ לניווט, Enter לבחירה",
+        "keyboardHint": "Tab/↑↓ לניווט, Enter לבחירה, Esc לסגירה",
         "noContactsFound": "לא נמצאו אנשי קשר",
         "pressEnterToAdd": "לחץ Enter להוספה",
         "encryption": {
@@ -201,7 +233,38 @@
             "glanceEncrypted": "מוצפן, לא מאומת",
             "glanceNotEncrypted": "לא מוצפן",
             "glanceDisabled": "הצפנה כבויה",
-            "glanceLocked": "מוצפן, נעול"
+            "glanceLocked": "מוצפן, נעול",
+            "methodInUse": "בשימוש",
+            "receivesMessages": "מקבל את ההודעות שלך",
+            "receivesNoMessages": "לא מקבל את ההודעות שלך",
+            "wouldReceiveMessages": "יקבל בשיטה זו",
+            "listErrorTitle": "לא ניתן לטעון את המפתחות",
+            "listErrorDescription": "לא ניתן היה לקרוא את המפתחות של איש קשר זה. נסה שוב.",
+            "tryAgain": "נסה שוב",
+            "needsDecisionTitle": "ממתין להחלטתך",
+            "needsDecisionDescription": "לא ניתן להצפין הודעות לאיש קשר זה עד שתחליט לגבי מפתח.",
+            "trustPendingTitle": "ממתין להחלטות האמון הקודמות שלך",
+            "trustPendingDescription": "לא ניתן להצפין הודעות לאיש קשר זה עד שהמכשיר הזה יקבל את החלטות האמון שלך מגרסה קודמת או מהמכשירים האחרים שלך. הניסיון חוזר אוטומטית.",
+            "distrustedTitle": "אין מפתחות מהימנים",
+            "distrustedDescription": "לא ניתן לשלוח הודעות לאיש קשר זה עד שתסמוך על אחד מהמפתחות שלו.",
+            "receivesWhenUnlocked": "יקבל את ההודעות שלך לאחר שתבטל את הנעילה",
+            "keyTrust": {
+                "verified": "מאומת",
+                "introduced": "הוצג",
+                "tofu": "מהימן, לא מאומת",
+                "unknown": "ממתין להחלטתך",
+                "untrusted": "לא מהימן"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "ממתין להחלטתך",
+                "distrusted": "אינך סומך עליו",
+                "no-key": "איש הקשר כבר לא מפרסם אותו",
+                "invalid-key": "אישור לא תקין",
+                "over-limit": "יותר מדי מכשירים, המכשיר הזה מדולג",
+                "trust-pending": "ממתין להחלטות האמון שלך מגרסה קודמת או מהמכשירים האחרים שלך"
+            },
+            "trustButton": "לסמוך על המפתח הזה",
+            "distrustButton": "לא לסמוך על המפתח הזה"
         },
         "actionsMenu": "פעולות נוספות",
         "requestsHeading": "בקשות"
@@ -247,6 +310,7 @@
         "nicknamePlaceholder": "שם התצוגה שלך בחדר",
         "pleaseEnterNickname": "נא להזין כינוי",
         "failedToSaveBookmark": "שמירת הסימנייה נכשלה",
+        "failedToRemoveBookmark": "הסרת הסימנייה נכשלה",
         "autoJoinLabel": "הצטרפות אוטומטית",
         "autoJoinDescription": "הצטרף אוטומטית לחדר זה בעת התחברות",
         "joinRoomTitle": "הצטרפות לחדר",
@@ -282,6 +346,7 @@
         "allMessages": "כל ההודעות",
         "thisSessionOnly": "בסשן זה בלבד",
         "alwaysSavedToBookmark": "תמיד (נשמר בסימנייה)",
+        "notificationsOff": "כבוי",
         "showMembers": "הצג חברים",
         "hideMembers": "הסתר חברים",
         "members": "חברים",
@@ -385,6 +450,7 @@
         "invitingTo": "הזמנת אנשי קשר ל-{{room}}",
         "selectContacts": "בחר אנשי קשר",
         "searchContactsToInvite": "חיפוש אנשי קשר להזמנה...",
+        "alreadyInRoom": "כבר בחדר",
         "inviteReason": "סיבה (אופציונלי)",
         "inviteReasonPlaceholder": "למה אתה מזמין אותם?",
         "inviteError": "שליחת ההזמנות נכשלה",
@@ -415,6 +481,95 @@
         "destroyRoomConfirm": "פעולה זו תשמיד את החדר לצמיתות ותסיר את כל החברים. לא ניתן לבטל פעולה זו.",
         "destroyRoomError": "השמדת החדר נכשלה.",
         "dangerZone": "אזור מסוכן",
+        "settings": {
+            "sectionsLabel": "מקטעי הגדרות החדר",
+            "unsaved": "שינויים שלא נשמרו",
+            "footer": "הגדרות החדר חלות על כולם לאחר השמירה. ההתראות נוגעות רק לך וחלות מיד.",
+            "currentTopic": "נושא נוכחי",
+            "noTopic": "לא הוגדר נושא",
+            "topicHint": "מוצג מתחת לשם החדר בכותרת. שינוי הנושא מפרסם הודעה בחדר.",
+            "membersDesc": "הענקה או ביטול של חברות, מינוי מנהלים וחסימת כתובות.",
+            "bulkModerationDesc": "הסרת הודעות רבות בבת אחת.",
+            "destroyTitle": "השמדת חדר זה",
+            "sections": {
+                "general": {
+                    "label": "כללי",
+                    "description": "שם, תיאור ונושא שגלויים לכולם."
+                },
+                "notifications": {
+                    "label": "התראות",
+                    "description": "נוגע רק לך וחל מיד."
+                },
+                "access": {
+                    "label": "גישה ופרטיות",
+                    "description": "מי יכול למצוא את החדר ולהצטרף אליו, ומה הוא רואה."
+                },
+                "permissions": {
+                    "label": "הרשאות",
+                    "description": "מה מותר למשתתפים לעשות."
+                },
+                "moderation": {
+                    "label": "ניהול",
+                    "description": "זכות דיבור, מבקרים והאנשים שמנהלים את החדר."
+                },
+                "advanced": {
+                    "label": "היסטוריה ומתקדם",
+                    "description": "ארכוב ואפשרויות ייחודיות לשרת."
+                },
+                "danger": {
+                    "label": "אזור מסוכן",
+                    "description": "פעולות בלתי הפיכות."
+                }
+            },
+            "groups": {
+                "identity": "זהות",
+                "notifyMe": "להודיע לי על",
+                "visibility": "נראות",
+                "joining": "הצטרפות",
+                "participantsCan": "משתתפים יכולים",
+                "privateMessages": "הודעות פרטיות",
+                "memberList": "רשימת חברים",
+                "voice": "זכות דיבור",
+                "visitors": "מבקרים",
+                "people": "אנשים",
+                "history": "היסטוריה",
+                "features": "תכונות",
+                "other": "אפשרויות שרת נוספות"
+            },
+            "fields": {
+                "roomName": "שם החדר",
+                "roomDesc": "תיאור",
+                "lang": "שפה",
+                "publicRoom": "הצגה בספרייה הציבורית",
+                "persistentRoom": "שמירת החדר כשהוא ריק",
+                "publicList": "כולם יכולים לראות מי נמצא בחדר",
+                "whois": "כתובות אמיתיות גלויות ל",
+                "membersOnly": "לחברים בלבד",
+                "passwordProtected": "דרישת סיסמה",
+                "roomSecret": "סיסמה",
+                "captchaProtected": "דרישת CAPTCHA",
+                "captchaWhitelist": "פטור מ-CAPTCHA לכתובות אלה",
+                "maxUsers": "מספר משתתפים מרבי",
+                "allowSubscription": "אפשר הרשמה ללא הצטרפות",
+                "changeSubject": "לשנות את הנושא",
+                "allowInvites": "להזמין אחרים",
+                "allowQueryUsers": "לבצע שאילתות על משתתפים אחרים",
+                "allowPm": "מי יכול לשלוח הודעות פרטיות",
+                "allowPmFromVisitors": "מבקרים יכולים לכתוב ל",
+                "getMemberList": "מי יכול לקבל את רשימת החברים",
+                "presenceBroadcast": "הכרזה על כניסות ויציאות של",
+                "moderatedRoom": "חדר מנוהל",
+                "membersByDefault": "משתמשים חדשים מקבלים זכות דיבור",
+                "allowVoiceRequests": "מבקרים יכולים לבקש זכות דיבור",
+                "voiceRequestMinInterval": "שניות בין בקשות לזכות דיבור",
+                "allowVisitorStatus": "מבקרים יכולים להגדיר הודעת מצב",
+                "allowVisitorNickChange": "מבקרים יכולים לשנות כינוי",
+                "mam": "ארכוב הודעות (MAM)",
+                "enableLogging": "תיעוד ציבורי",
+                "enableHats": "תגי תפקיד (hats)",
+                "pubsub": "צומת PubSub משויך"
+            }
+        },
         "createRoom": "יצירת חדר",
         "roomName": "שם החדר",
         "roomNamePlaceholder": "למשל, צ'אט צוות",
@@ -515,6 +670,26 @@
         "reply": "תגובה",
         "copyMessage": "העתקת טקסט",
         "replyQuoteHiddenEncrypted": "הציטוט הוסתר: המקור היה מוצפן",
+        "forwardMessageLink": "העברת ההודעה",
+        "forwardLinkOnly": "שולח את התגובה שלך, עותק מצוטט של ההודעה וקישור למקור. כל מי שביעד יכול לקרוא את הציטוט.",
+        "forwardQuotedCopy": "עותק מצוטט של הודעה שהועברה",
+        "forwardedCopyUnknownAuthor": "שולח לא ידוע",
+        "forwardedFromLabel": "הועבר מאת",
+        "forwardedCopyDirectChat": "שיחה ישירה",
+        "forwardedCopyOpen": "פתיחת ההודעה המקורית",
+        "forwardedCopyUnknownSource": "חדר לא ידוע",
+        "forwardedCopyDiffers": "ההעתק שהועבר שונה מההודעה המקורית",
+        "forwardedCopyClaimed": "ההעתק שנשלח עם ההעברה:",
+        "forwardedOriginNotFound": "ההודעה המקורית אינה בהיסטוריה שלך",
+        "forwardQuoteOnly": "שולח את התגובה שלך ועותק מצוטט של ההודעה. כל מי שביעד יכול לקרוא את הציטוט.",
+        "forwardEncryptedOnly": "הודעה זו מגיעה משיחה מוצפנת, ולכן אפשר להעביר אותה רק לשיחה מוצפנת.",
+        "forwardDestination": "שיחה או חדר",
+        "forwardChoose": "בחר שיחה או חדר",
+        "forwardUnavailable": "היעד אינו זמין",
+        "forwardComment": "תגובה (אופציונלי)",
+        "forwardSend": "שליחה",
+        "forwardSending": "שולח…",
+        "forwardFailed": "לא ניתן היה לשלוח את ההודעה. הבחירה והתגובה שלך נשמרו.",
         "forwardMessage": "העברת הודעה (בקרוב)",
         "moreReactions": "תגובות נוספות",
         "reactions": "תגובות",
@@ -538,14 +713,18 @@
         "scrollToBottom": "גלול למטה",
         "edited": "(נערך)",
         "originalMessage": "מקורי: {{body}}",
+        "originalMessageNotFound": "ההודעה המקורית לא נמצאה",
         "messageWasEdited": "ההודעה נערכה",
         "audioFile": "קובץ שמע",
         "audio": "שמע",
         "file": "קובץ",
+        "fileTypeText": "קובץ טקסט",
         "loadingPreview": "טוען תצוגה מקדימה...",
         "previewUnavailable": "תצוגה מקדימה לא זמינה",
         "truncated": "קוצר",
         "messageDeleted": "ההודעה נמחקה",
+        "joinRoomToSeeMessage": "יש להצטרף לחדר כדי לראות את ההודעה",
+        "linkedMessagePreview": "פתיחת ההודעה בחדר",
         "messageModerated": "ההודעה הוסרה על ידי {{moderator}}",
         "deleteMessage": "מחיקת הודעה",
         "deleteMessageConfirm": "פעולה זו תמחק את ההודעה. לא ניתן לבטל פעולה זו.",
@@ -560,6 +739,22 @@
         "copyMessageLink": "העתקת קישור להודעה",
         "linkedMessageUnavailable": "הודעה זו אינה זמינה עוד",
         "linkedMessageLoadFailed": "לא ניתן לטעון הודעה זו",
+        "jumpToDate": {
+            "title": "מעבר לתאריך",
+            "date": "תאריך",
+            "go": "מעבר",
+            "searching": "מחפש...",
+            "today": "היום",
+            "weekAgo": "לפני שבוע",
+            "monthAgo": "לפני חודש",
+            "yearAgo": "לפני שנה",
+            "none": "אין הודעות ב-{{date}} או אחריו",
+            "failed": "לא ניתן להגיע לארכיון ההודעות. נסו שוב כשתהיו מחוברים.",
+            "showingLater": "אין הודעות ב-{{date}}. מוצג {{shown}}.",
+            "invalid": "בחרו יום שאינו בעתיד.",
+            "fromPill": "{{date}}. מעבר לתאריך",
+            "showingLatest": "אין הודעות ב-{{date}} או אחריו. מוצגת ההודעה האחרונה."
+        },
         "copyLinkChoose": "איזה קישור להעתיק?",
         "openInBrowser": "פתיחה בדפדפן",
         "saveImage": "שמירת תמונה",
@@ -589,19 +784,34 @@
             "verifiedTooltip": "מפתח OpenPGP מאומת",
             "tofuNewTooltip": "איש קשר חדש. אמתו את טביעת האצבע לאמון מלא",
             "unverifiedKeysetTooltip": "לאיש קשר זה יש מפתח חדש שלא אומת.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "ההצפנה מושהית",
+            "blockedTooltip": "המפתח של איש הקשר השתנה. פתור זאת כדי לחדש את ההצפנה",
             "sendBlockedEncryptionRequired": "ההודעה לא נשלחה. נדרשת הצפנה לשיחה זו אך היא אינה זמינה כעת.",
             "sendBlockedKeyChanged": "ההודעה לא נשלחה. מפתח ההצפנה של איש קשר זה השתנה. בדוק את שינוי המפתח לפני השליחה.",
             "sendBlockedKeyLocked": "ההודעה לא נשלחה. שחרר את נעילת מפתח ההצפנה שלך כדי לשלוח הודעה זו.",
             "sendBlockedKeyConflict": "ההודעה לא נשלחה. פתור את התנגשות מפתח ההצפנה שלך לפני השליחה.",
             "sendBlockedGeneric": "ההודעה לא נשלחה. ההצפנה נכשלה.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "ההודעה לא נשלחה. אינך סומך על אף מפתח של איש קשר זה. סמוך על אחד מהם לפני השליחה.",
+            "sendBlockedTrustPending": "ההודעה לא נשלחה. המפתחות של איש קשר זה ממתינים להחלטות האמון שלך מגרסה קודמת או מהמכשירים האחרים שלך. נסה שוב בעוד רגע.",
+            "heldKeys": {
+                "partial": "{{name}} הוסיף מפתח חדש אחרי שאימתת אותו. המפתח לא מקבל הודעות עד שתסמוך עליו או תאמת אותו.",
+                "all": "{{name}} הוסיף מפתח חדש אחרי שאימתת אותו. המפתח לא מקבל הודעות עד שתסמוך עליו או תאמת אותו. עד אז לא ניתן לשלוח הודעות.",
+                "distrusted": "אינך סומך על אף אחד מהמפתחות של {{name}}. לא ניתן לשלוח הודעות עד שתסמוך על אחד מהם.",
+                "pendingPartial": "חלק מהמפתחות של {{name}} לא מקבלים הודעות עד שהמכשיר הזה יקבל את החלטות האמון שלך מגרסה קודמת או מהמכשירים האחרים שלך. הניסיון חוזר אוטומטית.",
+                "pendingAll": "המפתחות של {{name}} לא מקבלים הודעות עד שהמכשיר הזה יקבל את החלטות האמון שלך מגרסה קודמת או מהמכשירים האחרים שלך. עד אז לא ניתן לשלוח הודעות. הניסיון חוזר אוטומטית.",
+                "review": "סקירת מפתחות"
+            },
+            "plaintextForced": "ההצפנה מושבתת",
+            "plaintextForcedTooltip": "השבתת את ההצפנה עבור שיחה זו, ולכן ההודעות נשלחות ללא הצפנה",
             "keyLocked": "ההצפנה נעולה",
             "keyLockedTooltip": "ההצפנה נעולה. לחץ לפתיחה",
             "encryptedClickToUnlock": "הודעה מוצפנת. לחץ לפתיחה",
             "encryptedCouldNotDecrypt": "לא ניתן היה לפענח הודעה זו",
+            "previewDecrypting": "מפענח…",
+            "previewWaiting": "הודעה מוצפנת · בהמתנה",
+            "previewLocked": "הודעה מוצפנת · נעול",
+            "previewDisabled": "הודעה מוצפנת · מושבת",
+            "previewVerification": "הודעה מוצפנת · ממתין לאימות",
             "encryptedDecrypting": "הודעה מוצפנת, מפענח...",
             "encryptedDisabled": "ההצפנה מושבתת. הפעל אותה בהגדרות",
             "unsupportedMethodTooltip": "מוצפן באמצעות {{method}}, שיטה שמכשיר זה עדיין אינו תומך בה",
@@ -615,8 +825,8 @@
                 "fingerprint_mismatch": "טביעת האצבע אינה תואמת לערך המוצהר",
                 "uid_mismatch": "זהות האישור אינה תואמת לכתובת הצד השני"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "השבת הצפנה עבור שיחה זו",
+            "enableEncryption": "הפעל מחדש את ההצפנה",
             "tooltip": {
                 "header": "מוצפן",
                 "protocol": {
@@ -658,22 +868,15 @@
             "confirmSuccess": "טביעת אצבע אומתה",
             "revokeAction": "הסר אימות"
         },
-        "keyChangeBanner": {
-            "title": "מפתח ההצפנה של {{name}} השתנה",
-            "body": "נראה שאיש קשר זה החליף את מפתח ההצפנה שלו. באפשרותך לאמת את טביעת האצבע החדשה כדי לשחזר אמון מלא, או לקבל אותה ללא אימות כדי להמשיך עם אמון בסיסי.",
-            "reVerify": "אמת מחדש",
-            "encryptionBlocked": "ההצפנה מושהית בשיחה זו עד שתטפל בשינוי.",
-            "acceptWithoutVerifying": "קבל ללא אימות",
-            "acceptedWithoutVerifying": "המפתח החדש התקבל. העמית לא אומת",
-            "acceptFailed": "לא ניתן לקבל את המפתח החדש. נסה שוב"
-        },
         "offlinePlaceholder": "לא מקוון. אפשר יהיה לשלוח מיד עם החיבור מחדש.",
         "loadImage": "טען תמונה",
         "loadVideo": "טען סרטון",
         "loadAudio": "טען שמע",
         "loadFilePreview": "טען תצוגה מקדימה",
         "showLinkImage": "הצג תמונה",
-        "emojiSuggestions": "הצעות אמוג'י"
+        "emojiSuggestions": "הצעות אמוג'י",
+        "saveMessage": "שמירת ההודעה",
+        "removeFromSaved": "הסרה מהשמורות"
     },
     "dates": {
         "today": "היום",
@@ -694,6 +897,9 @@
     "oxNotificationPreviewNeedsPassword": "הזינו את הסיסמה שלכם כדי שתוסף ההתראות יוכל לאחזר הודעות מוצפנות.",
     "oxNotificationPreviewKeyUnavailable": "לא ניתן להשתמש במפתח ה-OpenPGP שלך לתצוגות מקדימות. ודא ש-OpenPGP אינו נעול ושלמפתח שלך יש מפתח משנה להצפנה שתוקפו לא פג.",
     "oxNotificationPreviewServerUnreachable": "לא ניתן היה להתחבר לשרת שלך כדי להגדיר תצוגות מקדימות. בדוק את החיבור ונסה שוב.",
+    "oxNotificationPreviewPolicyRefused": "השרת שלך לא הצליח לעמוד ברמת החיבור המינימלית שבחרת, ולכן תצוגות מקדימות לא הוגדרו. ההתראות יישארו כלליות.",
+    "oxNotificationPreviewPolicyUnsupported": "המכשיר הזה אינו יכול להציע את רמת החיבור המינימלית שלך, ולכן התצוגות המקדימות לא הוגדרו. ההתראות נשארות כלליות.",
+    "oxNotificationPreviewCertificateUntrusted": "האישור של השרת נדחה, ולכן התצוגות המקדימות לא הוגדרו. ההתראות נשארות כלליות.",
     "oxNotificationPreviewPasswordRefused": "השרת דחה את הסיסמה הזו.",
     "oxNotificationPreviewPasswordSubmit": "הפעלת תצוגות מקדימות",
         "title": "הגדרות",
@@ -710,6 +916,20 @@
             "privacy": "פרטיות",
             "mcp": "שילוב Claude",
             "advanced": "מתקדם"
+        },
+        "categoryDescriptions": {
+            "profile": "הפרופיל שלך, החשבון והמכשירים המחוברים.",
+            "appearance": "ערכת נושא, מצב, צפיפות תצוגה וצבע הדגשה.",
+            "accessibility": "גודל טקסט, רוחב קריאה, תנועה ושקיפות.",
+            "language": "שפת הממשק ותבניות אזוריות.",
+            "notifications": "בחר איך ומתי Fluux יתריע לך.",
+            "encryption": "מפתחות הצפנה מקצה לקצה לשיחות שלך.",
+            "privacy": "ארכוב הודעות בשרת והורדה אוטומטית של מדיה.",
+            "blocked": "אנשים שלא יכולים לשלוח לך הודעות או לראות את המצב שלך.",
+            "storage": "מדיה שמורה במטמון של מכשיר זה והמקום שהיא תופסת.",
+            "updates": "שמור על Fluux מעודכן.",
+            "mcp": "הגדרות הגשר המקומי של Claude.",
+            "advanced": "כלי פיתוח ואבחון."
         },
         "groups": {
             "general": "כללי",
@@ -802,6 +1022,17 @@
         "notificationStatus": "התראות שולחן עבודה",
         "notificationStatusWeb": "התראות",
         "notificationEnabled": "מופעל. תקבל התראות",
+        "notificationDeniedMac": "ההתראות חסומות ב-macOS. יש להפעיל אותן בהגדרות המערכת.",
+        "notificationUnknownMac": "לא ניתן לקרוא את הרשאת ההתראות של macOS. יש לחזור לדף זה לבדיקה נוספת.",
+        "notificationUnsupportedMac": "הרשאת התראות אינה נתמכת בסביבה זו.",
+        "badgesEnabled": "תגי סמל היישום מופעלים",
+        "badgesDisabledMac": "תגי סמל היישום מושבתים ב-macOS. יש להפעיל אותם בהגדרות המערכת.",
+        "badgesUnsupported": "תגי סמל היישום אינם נתמכים.",
+        "badgesUnknown": "הרשאת תגי סמל היישום אינה ידועה.",
+        "alertsEnabledMac": "התראות המסך מופעלות ב-macOS",
+        "alertsDisabledMac": "התראות המסך מושבתות ב-macOS",
+        "alertsUnsupported": "התראות מסך אינן נתמכות",
+        "alertsUnknown": "הגדרות התראות המסך של macOS אינן ידועות",
         "notificationDenied": "מושבת. הפעל בהגדרות המערכת",
         "notificationDefault": "לא מוגדר. לחץ להפעלה",
         "notificationUnavailable": "לא זמין בדפדפן זה",
@@ -867,10 +1098,55 @@
             "indexRebuilt": "{{count}} הודעות אונדקסו",
             "logs": "יומנים",
             "logsDescription": "פתיחת התיקייה המכילה את יומני האבחון של Fluux.",
-            "openLogs": "פתיחת תיקיית היומנים"
+            "openLogs": "פתיחת תיקיית היומנים",
+            "saveDiagnostics": "שמירת אבחון…",
+            "saveDiagnosticsDescription": "שומר קובץ טקסט אחד עם פרטי המערכת שלך ויומן 7 הימים האחרונים. כתובות הצ'אט מוחלפות ושום דבר לא מועלה. שמות חדרים וכינויים עלולים להישאר. עיין בו לפני השיתוף.",
+            "diagnosticsSaved": "האבחון נשמר",
+            "diagnosticsSaveFailed": "לא ניתן היה לשמור את האבחון"
         },
         "encryption": {
-            "experimental": "ניסיוני",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "כל צ׳אט משתמש בשיטת הצפנה אחת. כששתיהן זמינות, OMEMO עדיף על OpenPGP, אלא אם הצ׳אט הוגדר לשיטה מסוימת.",
+                "stateOff": "כבוי",
+                "stateOn": "פעיל",
+                "stateLocked": "נעול",
+                "stateOnBackedUp": "פעיל, מגובה",
+                "stateOnNoBackup": "פעיל, עדיין אין גיבוי",
+                "stateOnBackupUnconfirmed": "פעיל, הגיבוי לא אושר",
+                "stateOnBackupChanged": "פעיל, הגיבוי השתנה",
+                "stateOnBackupOutOfDate": "פעיל, הגיבוי מיושן",
+                "stateWaiting": "פעיל, ממתין לחיבור",
+                "stateNeedsAttention": "דורש תשומת לב",
+                "omemoNotUsed": "עדיין לא בשימוש",
+                "omemoNotUsedDevices": "עדיין לא בשימוש · מכשירים בחשבון שלך: {{devices}}",
+                "omemoDescription": "עיון והסרה של מכשירי OMEMO הרשומים בחשבון שלך."
+            },
+            "omemoDevices": {
+                "title": "מכשירי ה-OMEMO שלך",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "הצפנה מקצה לקצה OpenPGP",
             "openpgpDescription": "פרסמו מפתח ציבורי בשרת שלכם והצפינו הודעות 1:1 לאנשי קשר שיש להם גם מפתח.",
             "statusLabel": "מצב",
@@ -910,6 +1186,11 @@
             "backupLabel": "גיבוי מפתח",
             "backupDescription": "פרסם עותק מוצפן של המפתח שלך בשרת ה-XMPP שלך. מוגן על-ידי משפט סיסמה שרק אתה יודע, וקריא רק על-ידי החשבון שלך (access_model: whitelist). מאפשר לך לקרוא היסטוריה מוצפנת במכשיר חדש לאחר התחברות והקלדת משפט הסיסמה.",
             "backupAction": "שמור בשרת",
+            "backupCheckAction": "בדיקה עם קוד",
+            "backupCheckDialogTitle": "בדיקת הגיבוי בשרת",
+            "backupCheckDialogBody": "הזינו את קוד הגיבוי. הגיבוי נפתח לבדיקה בלבד: דבר אינו משוחזר, מוחלף או מפורסם.",
+            "backupCheckConfirm": "בדיקה",
+            "backupCheckSuccess": "הגיבוי אושר",
             "backupDialogTitle": "שמור את מפתח ה-OpenPGP שלך",
             "backupDialogBody": "נוצר משפט סיסמה כדי להגן על המפתח שלך. רשום אותו או שמור אותו במנהל סיסמאות. תזדקק לו כדי לשחזר את המפתח במכשיר אחר.",
             "backupDialogWarning": "אם תאבד את משפט הסיסמה הזה, הגיבוי לא ניתן לשחזור וההיסטוריה המוצפנת שלך תהפוך לבלתי קריאה בכל מכשיר חדש. שמור אותו עכשיו.",
@@ -931,6 +1212,8 @@
             "backupStatusInSync": "מפתח זה מגובה בשרת.",
             "backupStatusMismatch": "יש גיבוי בשרת, אך הוא אינו תואם את המפתח של המכשיר הזה.",
             "backupStatusUnconfirmed": "קיים גיבוי בשרת הזה, אך לא אושר שהוא מכיל את המפתח הזה.",
+            "backupStatusChanged": "הגיבוי השתנה. הזינו את הקוד שלו כדי לאשר אותו.",
+            "backupStatusOutOfDate": "הגיבוי מיושן. חסר בו חלק ממפתח זה. גבו שוב כדי לעדכן אותו.",
             "backupStatusUnknown": "לא ניתן היה לבדוק אם קיים גיבוי בשרת זה.",
             "backupStatusRetry": "בדוק שוב",
             "statusRecoveryNeeded": "לא ניתן לבטל את נעילת המפתח המקומי. יש לשחזר גיבוי כדי לשחזר את זהות ההצפנה של החשבון הזה.",
@@ -998,7 +1281,7 @@
             "rotatePluginUnavailable": "מודול OpenPGP אינו זמין",
             "trustStateCompromised": {
                 "title": "בדיקת שלמות מצב האמון נכשלה",
-                "description": "ייתכן שנתוני האמון המקומיים זויפו. הצמדה מחדש שקטה של מפתח חסומה כדי למנוע החלפת מפתחות.",
+                "description": "ייתכן שנתוני האמון המקומיים זויפו. בדוק את המפתחות של אנשי הקשר שלך לפני שתמשיך.",
                 "reestablishButton": "אמת מחדש והמשך"
             },
             "ownKeyConflict": {
@@ -1113,6 +1396,7 @@
             "toolLocations": "היכן למצוא את הכלים האלה",
             "consoleLocation": "לאחר הפעלת מצב זה, פתחו את המסוף מלוח הפקודות.",
             "serverLocation": "שדה השרת המותאם אישית מופיע במסך ההתחברות.",
+            "minimumLocation": "רמת החיבור המינימלית מופיעה במסך הכניסה, ולאחר הכניסה תחת חיבור בפרופיל › חשבון.",
             "title": "מתקדם",
             "warning": "אפשרויות אלה מיועדות למשתמשים מתקדמים. שינוין עלול לשבש את החיבור או להחליש את האבטחה.",
             "empty": "האפשרויות המתקדמות יופיעו כאן.",
@@ -1153,6 +1437,7 @@
         "whatsNew": "מה חדש",
         "keyboardShortcuts": "קיצורי מקלדת",
         "about": "אודות",
+        "helpAndInfo": "עזרה ומידע",
         "reportIssue": "דווח על בעיה",
         "logOut": "התנתק",
         "logoutConfirm": "האם אתה בטוח שברצונך להתנתק?",
@@ -1164,7 +1449,8 @@
         "added": "נוסף",
         "changed": "שונה",
         "fixed": "תוקן",
-        "removed": "הוסר"
+        "removed": "הוסר",
+        "viewFull": "הצג את יומן השינויים המלא"
     },
     "about": {
         "title": "אודות",
@@ -1178,6 +1464,8 @@
         "copyVersionInfo": "העתק פרטי גרסה"
     },
     "profile": {
+        "trustedCertificate": "אישור מהימן",
+        "trustedCertificateDescription": "סמכת על אישור השרת הזה עבור {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "אימות",
         "deviceDetails": "פרטי מכשירים",
         "sessionId": "מזהה הפעלה",
@@ -1207,6 +1495,38 @@
         "priority": "עדיפות",
         "offlineNotice": "עריכת הפרופיל אינה זמינה במצב מנותק",
         "connection": "חיבור",
+        "tls": {
+            "level0": "רמה 0 · מוצפן באלגוריתם מיושן",
+            "level1": "רמה 1 · TLS 1.2 קלאסי",
+            "level2": "רמה 2 · TLS 1.3 קלאסי",
+            "level3": "רמה 3 · TLS 1.3 היברידי פוסט־קוונטי",
+            "unknown": "מוצפן · הרמה אינה ידועה",
+            "outside-defined-levels": "מוצפן · מחוץ לרמות שהוגדרו",
+            "plaintext": "לא מוצפן",
+            "encrypted": "מוצפן",
+            "identity-unverified": "זהות השרת לא אומתה",
+            "checking": "החיבור נבדק",
+            "disconnected": "לא מחובר",
+            "details": "אבטחת החיבור",
+            "unavailable": "לא זמין",
+            "route": "תעבורה",
+            "route_websocket": "WebSocket בניהול הדפדפן",
+            "route_direct-tls": "TCP מקומי · TLS ישיר",
+            "route_starttls": "TCP מקומי · STARTTLS",
+            "version": "גרסת TLS",
+            "suite": "חבילת צפנים",
+            "group": "קבוצת החלפת מפתחות",
+            "identity": "זהות השרת",
+            "identity_pinned": "אישור שסמכת עליו",
+            "identity_verified": "אומתה",
+            "identity_bypassed": "נעקף",
+            "identity_unknown": "לא זמין",
+            "identity_browser": "בניהול הדפדפן",
+            "retired-draft": "טיוטת החלפת מפתחות שהוצאה משימוש; לא בהכרח נפרצה",
+            "prohibited-rc4": "חבילת RC4 שנאסרה ב־RFC 7465",
+            "hybridNote": "רמה 3 מתייחסת להחלפת מפתחות, לא לאימות פוסט־קוונטי של השרת.",
+            "reportingOnly": "רמת החיבור הפעיל נפרדת מרמת המינימום שנבחרה."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Web Push",
@@ -1253,6 +1573,10 @@
             "description": "בחר שיחה מסרגל הצד או צור שיחה חדשה מרשימת אנשי הקשר.",
             "action": "התחל שיחה"
         },
+        "welcome": {
+            "title": "ברוך הבא ל-Fluux",
+            "description": "התחל שיחה עם אחד מאנשי הקשר שלך, או מצא צ'אט קבוצתי להצטרף אליו."
+        },
         "rooms": {
             "title": "חדרי צ'אט",
             "description": "הצטרף לחדר מהסימניות שלך או צור צ'אט קבוצתי חדש כדי להתחיל לשוחח.",
@@ -1269,7 +1593,7 @@
         },
         "search": {
             "title": "תוצאות חיפוש",
-            "description": "בחר תוצאה מסרגל הצד לצפייה בשיחה."
+            "description": "תצוגות מקדימות של הודעות מופיעות כאן."
         }
     },
     "avatar": {
@@ -1291,6 +1615,18 @@
         "chooseDifferentSource": "בחר מקור אחר",
         "takePhoto": "צלם תמונה"
     },
+    "pins": {
+        "group": "שיחות מוצמדות",
+        "pinChat": "הצמדת צ׳אט",
+        "unpinChat": "ביטול הצמדת צ׳אט",
+        "pinRoom": "הצמדת חדר",
+        "unpinRoom": "ביטול הצמדת חדר",
+        "pinned": "מוצמד",
+        "unpin": "ביטול הצמדה",
+        "moveLeft": "הזזה שמאלה",
+        "moveRight": "הזזה ימינה",
+        "more": "עוד שיחות מוצמדות"
+    },
     "shortcuts": {
         "title": "קיצורי מקלדת",
         "navigation": "ניווט",
@@ -1302,12 +1638,15 @@
         "toggleLightDarkMode": "החלף בין מצב בהיר/כהה",
         "javascriptConsole": "קונסולת JavaScript (אם מופעל)",
         "nextUnread": "שיחה שלא נקראה הבאה",
+        "openPinned": "פתיחת שיחה מוצמדת",
+        "togglePin": "הצמדה או ביטול הצמדה של שיחה",
         "messagesView": "תצוגת הודעות",
         "roomsView": "תצוגת חדרים",
         "connectionsView": "תצוגת אנשי קשר",
         "archiveView": "תצוגת ארכיון",
         "eventsView": "תצוגת אירועים",
         "adminView": "תצוגת ניהול",
+        "closeConversation": "סגירת השיחה",
         "findInConversation": "חיפוש בשיחה",
         "nextMatch": "התאמה הבאה",
         "previousMatch": "התאמה קודמת",
@@ -1328,6 +1667,9 @@
         "notSupported": "העלאת קבצים אינה נתמכת בשרת זה",
         "fileTooLarge": "הקובץ גדול מדי (מקסימום {{max}}MB)",
         "failed": "ההעלאה נכשלה",
+        "uploadingFile": "מעלה את {{name}}",
+        "cancelUpload": "ביטול ההעלאה",
+        "timedOut": "פג הזמן להעלאה",
         "dropToUpload": "שחרר קובץ להעלאה"
     },
     "admin": {
@@ -1443,6 +1785,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "טיוטות",
+        "searchDrafts": "חיפוש טיוטה…",
+        "confirmResumeTitle": "פתיחת הטיוטה?",
+        "confirmResumeEdit": "פתיחת הטיוטה תבטל את השינויים שלא נשמרו בהודעה זו.",
+        "confirmResumeWhisper": "פתיחת טיוטת החדר תמחק טקסט פרטי שטרם נשלח.",
+        "confirmResumeWhisperFile": "פתיחת טיוטת החדר תמחק טקסט פרטי שטרם נשלח ואת הקובץ המצורף.",
+        "confirmResumeAction": "ויתור ופתיחת הטיוטה",
+        "moreMatches": "תוצאות נוספות",
         "open": "פתיחת לוח הפקודות",
         "placeholder": "עבור אל...",
         "noResults": "לא נמצאו תוצאות",
@@ -1486,11 +1836,11 @@
         "members_by_default": "משתמשים חדשים שמצטרפים לחדר מקבלים אוטומטית תפקיד משתתף, המאפשר להם לדבר בחדרים מנוהלים.",
         "allow_private_messages_from_visitors": "שולט האם מבקרים (משתמשים ללא קול) יכולים לשלוח הודעות פרטיות.",
         "allow_query_users": "אפשר למשתמשים לשלוח שאילתות מידע (גילוי שירות) למשתתפים אחרים.",
-        "allow_visitor_status": "אפשר למבקרים לכלול הודעת סטטוס עם הנוכחות שלהם.",
-        "allow_visitor_nickchange": "אפשר למבקרים לשנות את הכינוי שלהם בחדר.",
-        "allow_voice_requests": "אפשר למבקרים בחדר מנוהל לבקש הרשאה לדבר.",
+        "muc#roomconfig_allowvisitorstatus": "אפשר למבקרים לכלול הודעת סטטוס עם הנוכחות שלהם.",
+        "muc#roomconfig_allowvisitornickchange": "אפשר למבקרים לשנות את הכינוי שלהם בחדר.",
+        "muc#roomconfig_allowvoicerequests": "אפשר למבקרים בחדר מנוהל לבקש הרשאה לדבר.",
         "allow_subscription": "אפשר למשתמשים להירשם להודעות החדר מבלי להיות נוכחים. מנויים מקבלים הודעות מבלי להצטרף לחדר, שימושי ללקוחות ניידים או התראות.",
-        "voice_request_min_interval": "זמן המתנה מינימלי (בשניות) בין בקשות קול מאותו מבקר.",
+        "muc#roomconfig_voicerequestmininterval": "זמן המתנה מינימלי (בשניות) בין בקשות קול מאותו מבקר.",
         "enable_hats": "הפעל תצוגת תגים ליד שמות משתתפים, המציגים תפקידים או שיוכים מיוחדים.",
         "mam": "הפעל ארכיון הודעות (MAM) כדי שלקוחות יוכלו לשלוף הודעות עבר בעת הצטרפות או חיבור מחדש. זו ההיסטוריה שהמשתתפים רואים באפליקציית הצ'אט שלהם."
     },
@@ -1538,7 +1888,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} הגיב על '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} הגיב על ההודעה שלך",
         "see": "הצג"
     },
     "commands": {
@@ -1623,6 +1973,65 @@
         "sent": "ההודעה נשלחה. ניתן למחוק את הפריט שיובא."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "חיפוש שולחים…",
+            "noSenders": "אין שולחים תואמים",
+            "title": "מסננים",
+            "from": "מאת",
+            "anyone": "כל אחד",
+            "me": "אני",
+            "date": "תאריך",
+            "anyTime": "כל זמן",
+            "custom": "טווח מותאם",
+            "start": "היום הראשון",
+            "end": "היום האחרון",
+            "contains": "מכיל",
+            "image": "תמונות",
+            "link": "קישורים",
+            "file": "קבצים",
+            "poll": "סקרים",
+            "clear": "ניקוי מסננים",
+            "apply": "החלה",
+            "localEmpty": "אין התאמות בהיסטוריה במכשיר הזה.",
+            "archiveEmpty": "אין התאמות נוספות בארכיון השרת.",
+            "pageEmpty": "אין התאמות נוספות בעמוד הזה. יש לטעון עוד כדי לבדוק הודעות ישנות יותר.",
+            "invalidRange": "היום הראשון לא יכול להיות אחרי היום האחרון.",
+            "invalidFilters": "יש להשלים או לתקן את המסננים לפני החיפוש.",
+            "incomplete": "ייתכן שחסרות התאמות ישנות כי פרטי התוכן שלהן אינם זמינים במכשיר הזה.",
+            "unavailable": "Fluux לא הצליח להכין את מסנני החיפוש במכשיר הזה."
+        },
+        "filtersBuilding": "Fluux מכין מסנני שולח ותוכן להיסטוריה במכשיר הזה. התוצאות יופיעו כשההכנה תסתיים.",
+        "needsWords": "יש להוסיף מילה או לבחור שולח או תוכן במסננים כדי לחפש בטווח התאריכים הזה",
+        "values": {
+            "mine": "ההודעות שלכם",
+            "link": "הודעות עם קישור",
+            "image": "הודעות עם תמונה",
+            "file": "הודעות עם קובץ",
+            "poll": "הודעות עם סקר"
+        },
+        "chip": {
+            "from": "מאת {{name}}",
+            "mine": "נשלחו על ידיי",
+            "link": "עם קישור",
+            "image": "עם תמונה",
+            "file": "עם קובץ",
+            "poll": "עם סקר",
+            "list": "מסנני חיפוש",
+            "after": "אחרי {{date}}",
+            "before": "לפני {{date}}",
+            "on": "תאריך: {{date}}",
+            "invalid": "Fluux לא מבין את {{filter}}",
+            "remove": "הסרת {{label}}"
+        },
+        "dates": {
+            "today": "היום",
+            "yesterday": "אתמול",
+            "thisMonth": "החודש",
+            "thisYear": "השנה"
+        },
+        "operators": {
+            "label": "מסננים"
+        },
         "filter": {
             "all": "הכול",
             "conversations": "צ'אטים",
@@ -1642,7 +2051,9 @@
         "previewBanner": "אתם צופים בתצוגה מקדימה של תוצאת חיפוש",
         "goToMessage": "מעבר להודעה",
         "loadingContext": "טוען הודעות…",
+        "previewCapNotice": "התצוגה המקדימה מוגבלת ל-{{limit}} הודעות. ההודעות הקודמות נמצאות בשיחה.",
         "errors": {
+            "serverNeedsWords": "ארכיון השרת צריך מילים לחיפוש, למעט בתוך שיחה אישית",
             "failed": "החיפוש נכשל",
             "archiveRooms": "השרת אינו תומך בחיפוש בארכיון של חדרים",
             "archiveUnsupported": "השרת אינו תומך בחיפוש בארכיון. נסו לחפש בתוך שיחה.",
@@ -1655,5 +2066,151 @@
         "edit": "{{nickname}} (עריכה): {{text}}",
         "retraction": "{{nickname}} מחק/ה הודעה",
         "messages": "{{nickname}}: {{count}} הודעות חדשות"
+    },
+    "saved": {
+        "title": "הודעות שמורות",
+        "marker": "שמורה",
+        "empty": "אין הודעות שמורות",
+        "emptyHint": "פתחו את תפריט \"עוד\" של הודעה ובחרו \"שמירת ההודעה\" כדי לשמור אותה כאן.",
+        "remove": "הסרה מהשמורות",
+        "encrypted": "הודעה מוצפנת",
+        "deleted": "ההודעה נמחקה",
+        "tryAgain": "נסו שוב",
+        "full": "רשימת ההודעות השמורות מלאה ({{count}}). הסירו הודעה כדי לשמור אחרת.",
+        "refused": "השרת שלכם סירב לאחסן הודעה זו.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "שמורות בשיחה זו ({{count}}). רק אתם רואים אותן.",
+        "scopeLabel": "ב-{{name}}",
+        "clearScope": "הצגת כל ההודעות השמורות",
+        "onlyYou": "רק אתם רואים את ההודעות השמורות שלכם",
+        "zeroTitle": "שמרו את ההודעות החשובות",
+        "factPrivate": "רק אתם רואים אותן, גם בחדרים",
+        "factDevices": "זמינות בכל המכשירים שלכם",
+        "factOriginal": "לחיצה אחת חזרה למקור",
+        "paneSavedOn": "נשמרה ב-{{date}}",
+        "panePosition": "{{index}} מתוך {{total}}",
+        "copyOnly": "היסטוריית השיחה אינה במכשיר הזה, ולכן זה העותק ששמרתם."
+    },
+    "errorBoundary": {
+        "title": "משהו השתבש",
+        "description": "לא ניתן היה להציג חלק זה של Fluux. שאר האפליקציה ממשיכה לפעול.",
+        "panel": "לא ניתן היה להציג חלונית זו.",
+        "message": "לא ניתן היה להציג הודעה זו.",
+        "retry": "ניסיון חוזר",
+        "appDescription": "ב-Fluux אירעה שגיאה בלתי צפויה. טעינה מחדש בדרך כלל פותרת אותה.",
+        "renderLoopTitle": "Fluux עצר לולאת עיבוד",
+        "renderLoopDescription": "Fluux זיהה לולאת עיבוד ועצר אותה לפני שהאפליקציה קפאה. זהו באג. העתקת פרטי האבחון עוזרת לנו לתקן אותו.",
+        "recentStateChanges": "שינויי מצב אחרונים ({{count}})",
+        "technicalDetails": "פרטים טכניים",
+        "copyDiagnostic": "העתקת פרטי האבחון",
+        "copyFailed": "ההעתקה נכשלה",
+        "reloadApp": "טעינה מחדש של Fluux",
+        "forceReloadHint": "אם זה ממשיך לקרות, יש ללחוץ על Cmd+Shift+R (או Ctrl+Shift+R ב-Windows וב-Linux) כדי לכפות טעינה מחדש."
+    },
+    "storageOutdated": {
+        "title": "Fluux עודכן בכרטיסייה אחרת",
+        "description": "יש לטעון מחדש את הכרטיסייה הזו כדי להשתמש בגרסה החדשה. עד אז, ההיסטוריה והחיפוש עשויים להיות איטיים יותר.",
+        "reload": "טעינה מחדש"
+    },
+    "readMarkers": {
+        "sharingRequirements": "תנאי השיתוף",
+        "shareInRoom": "שיתוף מיקום הקריאה שלי",
+        "roomDescription": "שליחה רק בחדרים מאומתים, לא רשומים, לא אנונימיים ולחברים בלבד, עם פחות מ־20 נוכחים בעלי זהויות חדר קבועות. הודעות מוצפנות אינן נכללות.",
+        "offHidesReaders": "כיבוי השיתוף מסתיר את מיקומי הקריאה של אחרים ועוצר עדכונים חדשים, אך אינו מוחק מיקומים מהארכיון.",
+        "metadata": "החדר מקבל את מיקום הקריאה שלך ועשוי לשמור אותו בארכיון. אנשים בחדר יכולים לראות אותו.",
+        "readThroughHere": "נקרא עד כאן:",
+        "others_one": "+{{count}} נוסף",
+        "others_other": "+{{count}} נוספים",
+        "readerCount_one": "{{count}} קורא",
+        "readerCount_other": "{{count}} קוראים",
+        "exactPosition": "אנשים עם מיקומי קריאה מאוחרים יותר אינם כלולים ברשימה זו.",
+        "others_two": "+{{count}} נוספים",
+        "readerCount_two": "{{count}} קוראים",
+        "readThrough": "נקרא עד להודעה הזו",
+        "readers": "נקרא עד להודעה הזו: {{names}}",
+        "saveFailed": "לא ניתן היה לשמור את הבחירה במכשיר הזה. השיתוף כבוי כאן, אך עשוי להתחדש לאחר פתיחה מחדש של האפליקציה. יש לבדוק את הגישה לאחסון.",
+        "sharedChoice": "ההגדרה מסתנכרנת בין אפליקציות מעודכנות בחשבון הזה. אפליקציות ישנות עשויות להשתמש בהגדרה המקומית שלהן.",
+        "syncFailed": "השיתוף כבוי במכשיר הזה. לא ניתן היה לאשר את בחירת החשבון או את השינוי האחרון. מכשירים אחרים עשויים עדיין לשתף."
+    },
+    "connectionMinimum": {
+        "label": "רמת חיבור מינימלית",
+        "none": "ללא מינימום",
+        "atLeast": "רמה {{level}} ומעלה",
+        "only": "רמה 3 בלבד",
+        "saveReconnect": "שמירה וחיבור מחדש",
+        "description": "חל על חשבון זה במכשיר זה.",
+        "invalid": "המינימום השמור אינו תקין או אינו נתמך",
+        "notSaved": "הרמה שבחרת לא נשמרה, ולכן הרמה הקודמת עדיין בתוקף. אפשר לנסות שוב.",
+        "accountAddress": "לא ניתן לשמור רמה עבור כתובת החשבון הזו. יש להזין אותה בתבנית name@example.com, בלי פורט או נתיב.",
+        "refusal": {
+            "server": {
+                "title": "השרת לא עמד ברמה המינימלית שלך",
+                "body": "לא נשלחו נתוני כניסה. כדי לשמור על המינימום, אפשר להתחבר שוב או לערוך את כתובת השרת. כדי להשתמש בשרת הזה בכל זאת, יש לבחור רמה נמוכה יותר."
+            },
+            "unavailable": {
+                "title": "הרמה המינימלית אינה זמינה במכשיר הזה",
+                "body": "המכשיר הזה לא יכול לספק את הרמה המינימלית שנשמרה לחשבון הזה, ולכן לא נשלחו נתוני כניסה. יש לבחור רמה אחרת ואז להתחבר."
+            },
+            "endpoint": {
+                "title": "רמה מינימלית מחייבת חיבור ישיר",
+                "body": "רמה מינימלית פועלת רק בחיבור TLS או STARTTLS ישיר, לא בכתובת WebSocket, ולכן לא נשלחו נתוני כניסה. אפשר להשאיר את כתובת השרת ריקה, להזין כתובת tls:// או tcp://, או לבחור \"ללא מינימום\"."
+            },
+            "changed": {
+                "title": "הרמה המינימלית השתנתה במהלך הכניסה",
+                "body": "הכניסה הזו נעצרה לפני שנשלחו נתוני כניסה. יש להתחבר שוב כדי להשתמש ברמה שנבחרה עכשיו."
+            },
+            "notSaved": {
+                "title": "הרמה המינימלית לא נשמרה",
+                "body": "לא ניתן היה לשמור את השינוי האחרון שלך ברמה המינימלית, ולכן הרמה הקודמת עדיין בתוקף. לא נשלחו נתוני כניסה. אפשר לבחור את הרמה שוב, או להתחבר כדי להיכנס עם הרמה הקודמת."
+            },
+            "invalid": {
+                "title": "לא ניתן לקרוא את הרמה המינימלית שלך",
+                "body": "לא ניתן היה לקרוא את הרמה המינימלית שנשמרה לחשבון הזה, ולכן לא נשלחו נתוני כניסה. יש לבחור רמה ואז להתחבר."
+            },
+            "setup": {
+                "title": "לא ניתן להכין את החיבור",
+                "body": "האפליקציה לא הצליחה להכין חיבור ברמה המינימלית שלך, ולכן לא נשלחו נתוני כניסה. יש להתחבר שוב. אם הבעיה נמשכת, יש להפעיל מחדש את האפליקציה."
+            },
+            "account": {
+                "title": "יש לבדוק את כתובת החשבון",
+                "body": "לא ניתן להשתמש בכתובת החשבון הזו לכניסה, ולכן לא נשלחו נתוני כניסה. יש להזין אותה בתבנית name@example.com, בלי פורט או נתיב, ואז להתחבר."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "על רמות TLS",
+        "minimumTitle": "על רמות מינימום",
+        "rule": "אם מוגדרת רמת מינימום, Fluux חוסם כניסה כשהחיבור אינו עומד בה.",
+        "scope": "הרמות האלה מתארות TLS בין Fluux לשרת שלך, לא הצפנה מקצה לקצה של הודעות או חיבורים בין שרתים.",
+        "requirements": "רמות 1–3 דורשות זהות שרת מאומתת, חבילת צפנים מאושרת ושיטה מאושרת להחלפת מפתחות. באפליקציית שולחן העבודה, גם אישור שסמכת עליו עבור החשבון נחשב, אפילו אם לא השווית את טביעת האצבע שלו.",
+        "requirementsMobile": "רמות 1–3 דורשות זהות שרת מאומתת, חבילת צפנים מאושרת ושיטה מאושרת להחלפת מפתחות. אישור שסמכת עליו עבור החשבון לאחר שטביעת האצבע שלו תאמה לזו שקיבלת ממנהל השרת נחשב לזהות מאומתת. החיבור עדיין חייב לעמוד בדרישות ההצפנה של הרמה.",
+        "level": "רמה {{level}}",
+        "level1": "TLS 1.2 עם החלפת מפתחות קלאסית.",
+        "level2": "TLS 1.3 עם החלפת מפתחות קלאסית.",
+        "level3": "TLS 1.3 עם החלפת מפתחות היברידית פוסט־קוונטית (קלאסית ו־ML-KEM).",
+        "level0": "רמה 0 מזהירה מפני אלגוריתם מיושן; אי אפשר לבחור בה כרמת מינימום.",
+        "none": "משאיר את המשא ומתן הרגיל ללא דרישה נוספת לרמת TLS.",
+        "accept1": "מאפשר רמות 1, 2 ו־3.",
+        "accept2": "מאפשר רמות 2 ו־3.",
+        "accept3": "מאפשר רק רמה 3.",
+        "availability": "האפשרויות החדשות תלויות במה שגרסת האפליקציה הזו יכולה לאכוף, לא ברמת החיבור הנוכחי."
+    },
+    "preview": {
+        "pollClosed": "הסקר נסגר: {{title}}",
+        "photo": "תמונה",
+        "video": "וידאו",
+        "audio": "שמע",
+        "code": "קוד",
+        "text": "טקסט",
+        "pdf": "PDF",
+        "book": "ספר",
+        "spreadsheet": "גיליון אלקטרוני",
+        "presentation": "מצגת",
+        "document": "מסמך",
+        "archive": "ארכיון",
+        "file": "קובץ"
     }
 }

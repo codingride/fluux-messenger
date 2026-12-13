@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useXMPPContext } from '../provider'
+import type { NotifyLevel } from '../core/notifyLevel'
 import type { PageRequest, AdminRoom, PageInfo } from '../core/types'
 
 /**
@@ -48,6 +49,13 @@ export function useRoomManagement() {
     [client]
   )
 
+  const domainHostsRooms = useCallback(
+    async (domain: string): Promise<boolean | null> => {
+      return client.rooms.domainHostsRooms(domain)
+    },
+    [client]
+  )
+
   const submitRoomConfig = useCallback(
     async (roomJid: string, values: Record<string, string | string[]>) => {
       await client.rooms.submitRoomConfig(roomJid, values)
@@ -65,7 +73,7 @@ export function useRoomManagement() {
   const setBookmark = useCallback(
     async (
       roomJid: string,
-      options: { name: string; nick: string; autojoin?: boolean; password?: string }
+      options: { name: string; nick: string; autojoin?: boolean; password?: string; notifyLevel?: NotifyLevel }
     ) => {
       await client.rooms.setBookmark(roomJid, options)
     },
@@ -82,6 +90,13 @@ export function useRoomManagement() {
   const setRoomNotifyAll = useCallback(
     async (roomJid: string, notifyAll: boolean, persistent: boolean = false) => {
       await client.rooms.setRoomNotifyAll(roomJid, notifyAll, persistent)
+    },
+    [client]
+  )
+
+  const setRoomNotifyLevel = useCallback(
+    async (roomJid: string, level: NotifyLevel, persistent: boolean = false) => {
+      await client.rooms.setRoomNotifyLevel(roomJid, level, persistent)
     },
     [client]
   )
@@ -135,11 +150,13 @@ export function useRoomManagement() {
       createRoom,
       destroyRoom,
       roomExists,
+      domainHostsRooms,
       submitRoomConfig,
       setSubject,
       setBookmark,
       removeBookmark,
       setRoomNotifyAll,
+      setRoomNotifyLevel,
       inviteToRoom,
       inviteMultipleToRoom,
       browsePublicRooms,
@@ -151,11 +168,13 @@ export function useRoomManagement() {
       createRoom,
       destroyRoom,
       roomExists,
+      domainHostsRooms,
       submitRoomConfig,
       setSubject,
       setBookmark,
       removeBookmark,
       setRoomNotifyAll,
+      setRoomNotifyLevel,
       inviteToRoom,
       inviteMultipleToRoom,
       browsePublicRooms,

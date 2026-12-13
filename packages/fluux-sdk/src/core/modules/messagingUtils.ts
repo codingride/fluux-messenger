@@ -11,25 +11,32 @@
 
 import type { MessageImplState } from '../types/message-internal'
 import { Element, xml } from '@xmpp/client'
-import { getBareJid } from '../jid'
-import { readStashedEncryptedPayload } from '../e2ee/stanzaDecrypt'
+import { getBareJid, getDomain } from '../jid'
+import { readStashedEncryptedPayload, readStashedContentAvailability } from '../e2ee/stanzaDecrypt'
 import {
   NS_DELAY,
+  NS_REFERENCE,
+  NS_FALLBACK,
+  NS_FORWARD,
+  NS_FORWARD_QUOTE,
   NS_REPLY,
   NS_OOB,
   NS_THUMBS,
   NS_FILE_METADATA,
   NS_STANZA_ID,
+  NS_OCCUPANT_ID,
   NS_XHTML,
   NS_FASTEN,
   NS_REACTIONS,
   NS_RETRACT,
   NS_CORRECTION,
 } from '../namespaces'
-import type { FileAttachment, FileEncryption, ThumbnailInfo, LinkPreview, ReplyInfo } from '../types'
-import { processFallback } from '../../utils/fallbackUtils'
+import type { Message, ForwardedCopy, MessageReference, DataReference, FileAttachment, FileEncryption, ThumbnailInfo, LinkPreview, ReplyInfo } from '../types'
+import { processFallback, rebaseFallbackOffset } from '../../utils/fallbackUtils'
 import { CHAT_FALLBACK_TARGETS, ROOM_FALLBACK_TARGETS } from '../../utils/fallbackRegistry'
 import { isAesgcmUri, parse as parseAesgcmUri } from './AesgcmUri'
+import { fromCodePointOffset } from '../../utils/xep0426'
+import { parseRoomMessageLink } from '../../utils/roomMessageLink'
 import { logWarn } from '../logger'
 
 /**
@@ -343,6 +350,193 @@ export interface ParseMessageContentOptions {
  */
 export type MessageTimestampSource = 'authored' | 'delay' | 'received'
 
+/** Retain mention and data references without treating resource links as mentions. */
+export function parseMessageReferences(stanza: Element): MessageReference[] | undefined {
+  const body = stanza.getChildText('body') ?? ''
+  const references: MessageReference[] = []
+  for (const ref of stanza.getChildren('reference', NS_REFERENCE)) {
+    const { type, uri, begin, end } = ref.attrs
+    if ((type !== 'mention' && type !== 'data') || !uri) continue
+    if (begin === undefined && end === undefined && type === 'data') {
+      references.push({ type, uri })
+      continue
+    }
+    if (!/^\d+$/.test(begin ?? '') || !/^\d+$/.test(end ?? '')) continue
+    const start = Number(begin), stop = Number(end)
+    if (start >= stop || stop > Array.from(body).length) continue
+    references.push({ type, uri, begin: fromCodePointOffset(body, start), end: fromCodePointOffset(body, stop) })
+  }
+  attachForwardFallback(stanza, body, references)
+  return references.length ? references : undefined
+}
+
+/**
+ * XEP-0428: a `<fallback for="urn:fluux:forward-quote:0">` range marks a forward's generated
+ * quote and link. It is kept on the data reference whose link it contains, never stripped
+ * here: only a reader that can show the source hides it.
+ */
+function attachForwardFallback(stanza: Element, body: string, references: MessageReference[]): void {
+  const codePoints = Array.from(body).length
+  for (const fallback of stanza.getChildren('fallback')) {
+    const el = fallback as Element
+    if (el.attrs?.xmlns !== NS_FALLBACK || el.attrs?.for !== NS_FORWARD_QUOTE) continue
+    const range = el.getChild('body', NS_FALLBACK)
+    if (!range || !/^\d+$/.test(range.attrs.start ?? '') || !/^\d+$/.test(range.attrs.end ?? '')) continue
+    const start = Number(range.attrs.start), stop = Number(range.attrs.end)
+    if (start >= stop || stop > codePoints) continue
+    const begin = fromCodePointOffset(body, start), end = fromCodePointOffset(body, stop)
+    // The generated block ends with the source link, so the marker binds to the last link
+    // inside the range: a room link quoted in the text above it is not the source.
+    let target: DataReference | undefined
+    for (const ref of references) {
+      if (ref.type !== 'data' || ref.begin === undefined || ref.end === undefined || ref.begin < begin || ref.end > end
+        || !parseRoomMessageLink(ref.uri)) continue
+      if (!target || ref.end > target.end!) target = ref
+    }
+    if (target) target.forwardFallback = { begin, end }
+  }
+}
+
+const MAX_FORWARDED_CODE_POINTS = 4000
+const MAX_FORWARDED_AUTHOR_CODE_POINTS = 120
+const MAX_FORWARDED_ADDRESS_CODE_POINTS = 1023
+
+/** Drop control characters other than newline and tab, then bound the length in code points. */
+export function boundedPlainText(value: string, limit: number): string {
+  // eslint-disable-next-line no-control-regex
+  const cleaned = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '')
+  const characters = Array.from(cleaned)
+  return characters.length > limit ? `${characters.slice(0, limit).join('').trimEnd()}…` : cleaned
+}
+
+/**
+ * The text a forwarded copy of a message body carries once received: the sender trims and cuts
+ * the body at the limit, and the parser drops control and direction-mark characters.
+ */
+export function forwardedCopyTextOf(body: string): string {
+  return boundedPlainText(Array.from(body.trim()).slice(0, MAX_FORWARDED_CODE_POINTS).join(''), MAX_FORWARDED_CODE_POINTS)
+}
+
+/**
+ * XEP-0297: the one structured copy a message carries beside its own body. Bounded and
+ * non-recursive: only the forwarded message's plain body, sender, original time and the
+ * original's ids (the inner `id` and an XEP-0359 `<stanza-id/>` with its `by`) are read. The ids
+ * are a claim used only to find the original in local history. A nested forward, receipts,
+ * routing addresses and every other extension are ignored, and the
+ * inner message is never routed as a message of its own. Attribution to the sender of the
+ * outer message stays separate: the author here is only the forwarder's claim.
+ */
+export function parseForwardedCopy(messageEl: Element): ForwardedCopy | undefined {
+  const forwarded = messageEl.getChildren('forwarded').find((el: Element) => el.attrs?.xmlns === NS_FORWARD)
+  const inner = forwarded?.getChildren('message').find((el: Element) => !el.attrs?.xmlns || el.attrs.xmlns === 'jabber:client')
+  const body = inner?.getChildren('body').find((el: Element) => !el.attrs?.xmlns || el.attrs.xmlns === 'jabber:client')
+  const text = body ? boundedPlainText(body.text(), MAX_FORWARDED_CODE_POINTS) : ''
+  if (!inner || !text.trim()) return undefined
+  const from = typeof inner.attrs.from === 'string' ? inner.attrs.from : ''
+  const slash = from.indexOf('/')
+  const innerType = inner.attrs.type === 'chat' || inner.attrs.type === 'groupchat' ? inner.attrs.type : undefined
+  // A room occupant is named by its nickname; a direct sender (type chat) by its bare address.
+  const isOccupant = innerType !== 'chat' && slash >= 0 && slash < from.length - 1
+  const bare = slash >= 0 ? from.slice(0, slash) : from
+  const author = boundedPlainText(isOccupant ? from.slice(slash + 1) : bare, MAX_FORWARDED_AUTHOR_CODE_POINTS).trim()
+  const stamp = forwarded?.getChild('delay', NS_DELAY)?.attrs.stamp
+  const time = typeof stamp === 'string' ? new Date(stamp).getTime() : NaN
+  const address = boundedPlainText(from, MAX_FORWARDED_ADDRESS_CODE_POINTS)
+  // The original's ids are a claim for matching local history only, never an identity of this message.
+  const bounded = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= MAX_FORWARDED_ADDRESS_CODE_POINTS && value === boundedPlainText(value, MAX_FORWARDED_ADDRESS_CODE_POINTS) ? value : undefined
+  const sid = inner.getChildren('stanza-id').find((el: Element) => el.attrs?.xmlns === NS_STANZA_ID)
+  const id = bounded(inner.attrs.id)
+  const stanzaId = bounded(sid?.attrs.id)
+  const stanzaIdBy = stanzaId ? bounded(sid?.attrs.by) : undefined
+  return { author, ...(address && address === from && { from: address }), text,
+    ...(id && { id }), ...(stanzaId && stanzaIdBy && { stanzaId, stanzaIdBy }), ...(innerType && { type: innerType }), ...(Number.isFinite(time) && { timestamp: time }) }
+}
+
+/** Identity a saved-message copy keeps beside the plain forwarded fields (XEP-0359, XEP-0421). */
+export interface ForwardedCopyIdentity {
+  to?: string
+  id?: string
+  stanzaId?: string
+  stanzaIdBy?: string
+  originId?: string
+  occupantId?: string
+}
+
+/**
+ * XEP-0297: the standalone forwarded copy of one message, as a child of the outgoing message.
+ * Forward writes the plain fields and the original's id and stanza-id; a saved message passes the full `identity`. `text` may be
+ * empty only for a copy that carries no body (an encrypted or deleted original).
+ */
+export function forwardedCopyElement(
+  copy: { from: string; text: string; timestamp?: number; type?: 'chat' | 'groupchat' },
+  identity: ForwardedCopyIdentity = {},
+): Element {
+  // The type is the source message's own, never guessed from the address.
+  const attrs: Record<string, string> = { xmlns: 'jabber:client', from: copy.from, type: copy.type ?? 'groupchat' }
+  if (identity.to) attrs.to = identity.to
+  if (identity.id) attrs.id = identity.id
+  const inner = xml('message', attrs,
+    ...(copy.text ? [xml('body', {}, copy.text)] : []),
+    ...(identity.stanzaId && identity.stanzaIdBy ? [xml('stanza-id', { xmlns: NS_STANZA_ID, id: identity.stanzaId, by: identity.stanzaIdBy })] : []),
+    ...(identity.originId ? [xml('origin-id', { xmlns: NS_STANZA_ID, id: identity.originId })] : []),
+    ...(identity.occupantId ? [xml('occupant-id', { xmlns: NS_OCCUPANT_ID, id: identity.occupantId })] : []),
+  )
+  return xml('forwarded', { xmlns: NS_FORWARD },
+    ...(copy.timestamp !== undefined && Number.isFinite(copy.timestamp)
+      ? [xml('delay', { xmlns: NS_DELAY, stamp: new Date(copy.timestamp).toISOString() })] : []),
+    inner)
+}
+
+/**
+ * Reader for a saved message's copy: the bounds of {@link parseForwardedCopy} (4000 code
+ * points, control characters removed, no nested forward) plus the identity elements Forward's
+ * reader does not read (author address, origin id, occupant id). Unlike Forward's reader, a copy without a body is valid.
+ */
+export function parseSavedForwardedCopy(forwarded: Element): {
+  from: string; to?: string; type?: 'chat' | 'groupchat'; text: string; timestamp?: number
+} & ForwardedCopyIdentity | undefined {
+  if (forwarded.attrs?.xmlns !== NS_FORWARD) return undefined
+  const inner = forwarded.getChildren('message').find((el: Element) => !el.attrs?.xmlns || el.attrs.xmlns === 'jabber:client')
+  if (!inner || typeof inner.attrs.from !== 'string' || !inner.attrs.from) return undefined
+  const body = inner.getChildren('body').find((el: Element) => !el.attrs?.xmlns || el.attrs.xmlns === 'jabber:client')
+  const text = body ? boundedPlainText(body.text(), MAX_FORWARDED_CODE_POINTS) : ''
+  const type = inner.attrs.type === 'chat' || inner.attrs.type === 'groupchat' ? inner.attrs.type : undefined
+  const stamp = forwarded.getChild('delay', NS_DELAY)?.attrs.stamp
+  const time = typeof stamp === 'string' ? new Date(stamp).getTime() : NaN
+  const sid = inner.getChild('stanza-id', NS_STANZA_ID)
+  const text_ = (value: unknown): string | undefined =>
+    typeof value === 'string' && value ? boundedPlainText(value, MAX_FORWARDED_ADDRESS_CODE_POINTS) : undefined
+  const to = text_(inner.attrs.to), id = text_(inner.attrs.id)
+  const stanzaId = text_(sid?.attrs.id), stanzaIdBy = text_(sid?.attrs.by)
+  const originId = text_(inner.getChild('origin-id', NS_STANZA_ID)?.attrs.id)
+  const occupantId = text_(inner.getChild('occupant-id', NS_OCCUPANT_ID)?.attrs.id)
+  return {
+    from: boundedPlainText(inner.attrs.from, MAX_FORWARDED_ADDRESS_CODE_POINTS), text,
+    ...(type && { type }), ...(Number.isFinite(time) && { timestamp: time }),
+    ...(to && { to }), ...(id && { id }), ...(stanzaId && stanzaIdBy && { stanzaId, stanzaIdBy }),
+    ...(originId && { originId }), ...(occupantId && { occupantId }),
+  }
+}
+
+/**
+ * XEP-0428: the part of the body that only stands in for the forwarded copy, as a
+ * `<fallback for="urn:xmpp:forward:0">` range (code points in the raw body). Returned as
+ * UTF-16 offsets, or undefined when it is missing or does not lie inside the body.
+ */
+function parseForwardedCopyFallback(messageEl: Element, body: string): { begin: number; end: number } | undefined {
+  const codePoints = Array.from(body).length
+  for (const fallback of messageEl.getChildren('fallback')) {
+    const el = fallback as Element
+    if (el.attrs?.xmlns !== NS_FALLBACK || el.attrs?.for !== NS_FORWARD) continue
+    const range = el.getChild('body', NS_FALLBACK)
+    if (!range || !/^\d+$/.test(range.attrs.start ?? '') || !/^\d+$/.test(range.attrs.end ?? '')) continue
+    const start = Number(range.attrs.start), stop = Number(range.attrs.end)
+    if (start >= stop || stop > codePoints) continue
+    return { begin: fromCodePointOffset(body, start), end: fromCodePointOffset(body, stop) }
+  }
+  return undefined
+}
+
 /** Result from parseMessageContent. */
 export interface ParsedMessageContent {
   timestamp: Date
@@ -359,6 +553,31 @@ export interface ParsedMessageContent {
   replyTo?: ReplyInfo
   attachment?: FileAttachment
   processedBody: string
+  references?: MessageReference[]
+  forwarded?: ForwardedCopy
+}
+
+/**
+ * Whether every XEP-0203 delay on a message was stamped by the account's own
+ * server. On a resumed stream (XEP-0198) the server resends the stanzas the
+ * client never acknowledged with a delay of its own: ejabberd stamps it from
+ * the server's domain, Prosody from the account's bare JID. Room history is
+ * stamped by the room itself (XEP-0045 §7.2.13), and a delay with no `from`
+ * says nothing about who stamped it, so either keeps a room message historical.
+ * The `from` is the sender's claim, not proof of a resend: it marks a resend
+ * only on a stanza that arrived while a resumed stream replayed. A carbon's
+ * delay sits outside the message it forwards, so its caller passes `delayEl`.
+ */
+export function isDelayStampedByOwnServer(messageEl: Element, accountJid: string | null | undefined, delayEl?: Element): boolean {
+  if (!accountJid) return false
+  const delays = delayEl ? [delayEl] : messageEl.getChildren('delay', NS_DELAY)
+  if (delays.length === 0) return false
+  const ownBareJid = getBareJid(accountJid).toLowerCase()
+  const ownDomain = getDomain(ownBareJid)
+  return delays.every((delay) => {
+    const stampedBy = delay.attrs.from ? getBareJid(delay.attrs.from).toLowerCase() : ''
+    return stampedBy !== '' && (stampedBy === ownDomain || stampedBy === ownBareJid)
+  })
 }
 
 /**
@@ -436,9 +655,12 @@ export function parseMessageContent(options: ParseMessageContentOptions): Parsed
 
   // XEP-0066: Out of Band Data
   const attachment = parseOobData(messageEl)
+  const parsedCopy = parseForwardedCopy(messageEl)
 
   // XEP-0428: Process fallback text removal
-  const { processedBody, fallbackBody } = processFallback(messageEl, body, { validTargets: fallbackTargets }, replyTo)
+  const fallback = processFallback(messageEl, body, { validTargets: fallbackTargets }, replyTo)
+
+  const { processedBody, fallbackBody } = fallback
 
   // Add fallbackBody to replyTo if extracted
   if (replyTo && fallbackBody) {
@@ -450,6 +672,21 @@ export function parseMessageContent(options: ParseMessageContentOptions): Parsed
   let finalBody = processedBody
   if (attachment?.url && processedBody.includes(attachment.url)) {
     finalBody = processedBody.replace(attachment.url, '').trim()
+  }
+
+  // The marked quote is kept with the copy, never stripped here: only a reader that shows the
+  // copy hides it. Reply and attachment fallback removal moves it; if it no longer fits, the
+  // quote simply stays visible.
+  let forwardedCopy = parsedCopy
+  if (parsedCopy) {
+    const marked = parseForwardedCopyFallback(messageEl, body)
+    if (marked) {
+      const rebased = finalBody === body ? marked
+        : processedBody.length === finalBody.length
+          ? { begin: rebaseFallbackOffset(marked.begin, fallback), end: rebaseFallbackOffset(marked.end, fallback) }
+          : undefined
+      if (rebased && rebased.begin < rebased.end && rebased.end <= finalBody.length) forwardedCopy = { ...parsedCopy, fallback: { ...rebased, text: finalBody.slice(rebased.begin, rebased.end) } }
+    }
   }
 
   return {
@@ -467,7 +704,34 @@ export function parseMessageContent(options: ParseMessageContentOptions): Parsed
     replyTo,
     attachment,
     processedBody: finalBody,
+    ...(messageContext !== 'room' && forwardedCopy && { forwarded: forwardedCopy }),
+    references: rebaseForwardReferences(parseMessageReferences(messageEl), body, finalBody, fallback),
   }
+}
+
+/**
+ * A forward's link and marker were parsed against the raw body; reply and OOB fallback
+ * removal moves them. Rebase both together, and drop the marker (keeping the quote
+ * visible) if the link no longer sits where the marker says.
+ */
+function rebaseForwardReferences(
+  references: MessageReference[] | undefined,
+  rawBody: string,
+  finalBody: string,
+  fallback: ReturnType<typeof processFallback>,
+): MessageReference[] | undefined {
+  if (finalBody === rawBody) return references
+  return references?.map(ref => {
+    if (ref.type !== 'data' || !ref.forwardFallback) return ref
+    const { forwardFallback } = ref
+    const begin = ref.begin === undefined ? undefined : rebaseFallbackOffset(ref.begin, fallback)
+    const end = ref.end === undefined ? undefined : rebaseFallbackOffset(ref.end, fallback)
+    const markerBegin = rebaseFallbackOffset(forwardFallback.begin, fallback)
+    const markerEnd = rebaseFallbackOffset(forwardFallback.end, fallback)
+    const valid = begin !== undefined && end !== undefined && finalBody.slice(begin, end) === ref.uri
+      && markerBegin <= begin && end <= markerEnd && markerEnd <= finalBody.length
+    return valid ? { ...ref, begin, end, forwardFallback: { begin: markerBegin, end: markerEnd } } : { type: 'data' as const, uri: ref.uri }
+  })
 }
 
 /**
@@ -492,13 +756,15 @@ export function hasRenderableContent(content: {
   hasPoll?: boolean
   hasPollClosed?: boolean
   hasEncryptedContent?: boolean
+  hasForwarded?: boolean
 }): boolean {
   return (
     content.processedBody.trim().length > 0 ||
     content.attachment != null ||
     content.hasPoll === true ||
     content.hasPollClosed === true ||
-    content.hasEncryptedContent === true
+    content.hasEncryptedContent === true ||
+    content.hasForwarded === true
   )
 }
 
@@ -541,6 +807,9 @@ export function correctionMarks(parsed: ParsedMessageContent): MessageImplState 
  * Result of applying a correction to a message.
  */
 export interface CorrectionResult extends MessageImplState {
+  references?: MessageReference[]
+  /** A copy the correction carries again, so the edited forward keeps its source. */
+  forwarded?: ForwardedCopy
   body: string
   isEdited: true
   originalBody: string
@@ -558,6 +827,7 @@ export interface CorrectionResult extends MessageImplState {
    * isn't re-decrypted on top of the applied correction.
    */
   encryptedPayload?: string
+  contentAvailability?: Message['contentAvailability']
 }
 
 /**
@@ -576,7 +846,7 @@ export function applyCorrection(
   messageEl: Element,
   body: string,
   originalBody: string,
-  options: { delayEl?: Element; authoredAt?: Date; expectedStanzaIdBy?: string; archiveId?: string } = {},
+  options: { delayEl?: Element; authoredAt?: Date; expectedStanzaIdBy?: string; archiveId?: string; room?: boolean } = {},
 ): CorrectionResult {
   const parsed = parseMessageContent({
     messageEl,
@@ -588,6 +858,10 @@ export function applyCorrection(
   })
   return {
     body: parsed.processedBody,
+    references: parsed.references,
+    // Rooms never carry a copy (first arrival drops it too), so a correction cannot give a room message
+    // one. A caller that routes to a room says so (a whisper arrives as type chat); a groupchat stanza is one too.
+    ...(parsed.forwarded && !options.room && messageEl.attrs?.type !== 'groupchat' && { forwarded: parsed.forwarded }),
     ...correctionMarks(parsed),
     originalBody,
     ...(parsed.attachment && { attachment: parsed.attachment }),
@@ -595,6 +869,7 @@ export function applyCorrection(
     // otherwise) so callers can unconditionally stamp/clear the target's
     // encryptedPayload — see CorrectionResult.encryptedPayload.
     encryptedPayload: readStashedEncryptedPayload(messageEl),
+    contentAvailability: readStashedContentAvailability(messageEl),
   }
 }
 

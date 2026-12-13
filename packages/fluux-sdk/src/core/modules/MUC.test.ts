@@ -16,6 +16,8 @@ import {
 import type { ModuleDependencies } from './BaseModule'
 import type { Room } from '../types/room'
 import { RoomJoinError } from '../errors'
+import { setStorageScopeJid } from '../../utils/storageScope'
+import { parse } from 'ltx'
 
 describe('MUC Module', () => {
   let muc: MUC
@@ -40,10 +42,30 @@ describe('MUC Module', () => {
       emit: mockEmit,
       emitSDK: mockEmitSDK,
       getCurrentJid: () => 'user@example.com/resource',
+      getXmpp: () => connection,
     } as unknown as ModuleDependencies
 
     muc = new MUC(deps, { forceCatchUpAllRooms: vi.fn() } as unknown as MAM)
   })
+
+  /** The connection Fluux is on. */
+  const connection = {}
+
+  /**
+   * Answer a bookmark refresh on this connection that returns the room, as the
+   * session start does, so a save trusts Fluux's copy of it without reading the
+   * stored bookmark first. Forgets the refresh's calls afterwards.
+   */
+  const refreshBookmarksWith = async (roomJid: string) => {
+    mockSendIQ.mockResolvedValueOnce(parse(
+      '<iq type="result"><pubsub xmlns="http://jabber.org/protocol/pubsub"><items node="urn:xmpp:bookmarks:1">' +
+      `<item id="${roomJid}"><conference xmlns="urn:xmpp:bookmarks:1" name="Room"/></item>` +
+      '</items></pubsub></iq>',
+    ))
+    await muc.fetchBookmarks()
+    mockSendIQ.mockClear()
+    mockEmitSDK.mockClear()
+  }
 
   describe('fetchBookmarks', () => {
     describe('XEP-0402 format (modern)', () => {
@@ -320,8 +342,35 @@ describe('MUC Module', () => {
         expect(mockEmitSDK).toHaveBeenCalledWith('room:added', {
           room: expect.objectContaining({
             jid: 'notify@conference.example.org',
-            notifyAll: true,
             notifyAllPersistent: true,
+            notifyOffPersistent: false,
+          })
+        })
+      })
+
+      it('parses a none notify extension as Off', async () => {
+        const response = createMockElement('iq', { type: 'result' }, [{
+          name: 'pubsub', attrs: { xmlns: 'http://jabber.org/protocol/pubsub' },
+          children: [{ name: 'items', attrs: { node: 'urn:xmpp:bookmarks:1' }, children: [{
+            name: 'item', attrs: { id: 'quiet@conference.example.org' },
+            children: [{
+              name: 'conference', attrs: { xmlns: 'urn:xmpp:bookmarks:1', name: 'Quiet Room', autojoin: 'false' },
+              children: [
+                { name: 'nick', text: 'mynick' },
+                { name: 'extensions', children: [{ name: 'notify', attrs: { xmlns: 'urn:xmpp:fluux:0' }, text: 'none' }] },
+              ],
+            }],
+          }] }],
+        }])
+        mockSendIQ.mockResolvedValue(response)
+
+        await muc.fetchBookmarks()
+
+        expect(mockEmitSDK).toHaveBeenCalledWith('room:added', {
+          room: expect.objectContaining({
+            jid: 'quiet@conference.example.org',
+            notifyAllPersistent: false,
+            notifyOffPersistent: true,
           })
         })
       })
@@ -700,7 +749,6 @@ describe('MUC Module', () => {
             name: 'P1-French',
             nickname: 'mickael',
             autojoin: true,
-            notifyAll: true,
             notifyAllPersistent: true,
           })
         })
@@ -719,17 +767,25 @@ describe('MUC Module', () => {
   })
 
   describe('setBookmark', () => {
-    it('publishes bookmark in XEP-0402 format', async () => {
-      mockSendIQ.mockResolvedValue(createMockElement('iq', { type: 'result' }))
+    // No room in the store, so the save first reads the room's bookmark; the
+    // server holds none for it.
+    beforeEach(() => {
+      mockSendIQ.mockImplementation(async (iq: { attrs: { type: string } }) => iq.attrs.type === 'get'
+        ? createMockElement('iq', { type: 'result' }, [{
+          name: 'pubsub', attrs: { xmlns: 'http://jabber.org/protocol/pubsub' },
+          children: [{ name: 'items', attrs: { node: 'urn:xmpp:bookmarks:1' }, children: [] }],
+        }])
+        : createMockElement('iq', { type: 'result' }))
+    })
 
+    it('publishes bookmark in XEP-0402 format', async () => {
       await muc.setBookmark('room@conference.example.org', {
         name: 'Test Room',
         nick: 'mynick',
         autojoin: true,
       })
 
-      expect(mockSendIQ).toHaveBeenCalledTimes(1)
-      const sentIq = mockSendIQ.mock.calls[0][0]
+      const sentIq = mockSendIQ.mock.calls[mockSendIQ.mock.calls.length - 1][0]
 
       // Verify structure
       expect(sentIq.attrs.type).toBe('set')
@@ -749,32 +805,44 @@ describe('MUC Module', () => {
       expect(conference.attrs.autojoin).toBe('true')
     })
 
-    it('includes notifyAll extension when enabled', async () => {
-      mockSendIQ.mockResolvedValue(createMockElement('iq', { type: 'result' }))
+    const publishedNotify = () => {
+      const sentIq = mockSendIQ.mock.calls[mockSendIQ.mock.calls.length - 1][0]
+      const conference = sentIq.children[0].children[0].children[0].children[0]
+      const extensions = conference.children.find((c: any) => c.name === 'extensions')
+      return extensions?.children.find((c: any) => c.name === 'notify')
+    }
 
+    it('includes the notify extension when the level is all', async () => {
       await muc.setBookmark('room@conference.example.org', {
         name: 'Test Room',
         nick: 'mynick',
         autojoin: false,
-        notifyAll: true,
+        notifyLevel: 'all',
       })
 
-      const sentIq = mockSendIQ.mock.calls[0][0]
-      const conference = sentIq.children[0].children[0].children[0].children[0]
-
-      // Find extensions element
-      const extensions = conference.children.find((c: any) => c.name === 'extensions')
-      expect(extensions).toBeDefined()
-
-      // Find notify element
-      const notify = extensions.children.find((c: any) => c.name === 'notify')
+      const notify = publishedNotify()
       expect(notify).toBeDefined()
       expect(notify.attrs.xmlns).toBe('urn:xmpp:fluux:0')
+      expect(notify.children[0]).toBe('all')
+    })
+
+    it('publishes none when the level is Off', async () => {
+      await muc.setBookmark('room@conference.example.org', { name: 'Test Room', nick: 'mynick', notifyLevel: 'none' })
+
+      expect(publishedNotify().children[0]).toBe('none')
+      expect(mockEmitSDK).toHaveBeenCalledWith('room:bookmark', {
+        roomJid: 'room@conference.example.org',
+        bookmark: expect.objectContaining({ notifyLevel: 'none' }),
+      })
+    })
+
+    it('publishes no notify element for Mentions only', async () => {
+      await muc.setBookmark('room@conference.example.org', { name: 'Test Room', nick: 'mynick', notifyLevel: 'mentions' })
+
+      expect(publishedNotify()).toBeUndefined()
     })
 
     it('updates local store after successful bookmark', async () => {
-      mockSendIQ.mockResolvedValue(createMockElement('iq', { type: 'result' }))
-
       await muc.setBookmark('room@conference.example.org', {
         name: 'Test Room',
         nick: 'mynick',
@@ -788,6 +856,133 @@ describe('MUC Module', () => {
           nick: 'mynick',
           autojoin: true,
         })
+      })
+    })
+  })
+
+  // FLM-189: a per-room Off level, saved in the bookmark next to Mentions only
+  // (no element) and All messages. Every bookmark write must carry the level
+  // the room already has; before, the sidebar autojoin toggle and the edit
+  // modal reset a saved "All messages" to Mentions only.
+  describe('notification level', () => {
+    const ROOM = 'quiet@conference.example.org'
+    // A room the bookmark fetch loaded (see refreshBookmarksWith): no extensions from other clients
+    const storedRoom = (overrides: Partial<Room> = {}) =>
+      createMockRoom(ROOM, { name: 'Quiet', nickname: 'mynick', isBookmarked: true, autojoin: false, bookmarkExtensions: [], ...overrides })
+    const notifyOf = (call = 0) => {
+      const conference = mockSendIQ.mock.calls[call][0].children[0].children[0].children[0].children[0]
+      return conference.children.find((c: { name: string }) => c.name === 'extensions')
+        ?.children.find((c: { name: string }) => c.name === 'notify')?.children[0]
+    }
+    const selfPresence = () =>
+      createMockElement('presence', { from: `${ROOM}/mynick` }, [{
+        name: 'x',
+        attrs: { xmlns: 'http://jabber.org/protocol/muc#user' },
+        children: [
+          { name: 'item', attrs: { affiliation: 'member', role: 'participant' } },
+          { name: 'status', attrs: { code: '110' } },
+        ],
+      }])
+
+    beforeEach(async () => {
+      mockSendIQ.mockResolvedValue(createMockElement('iq', { type: 'result' }))
+      await refreshBookmarksWith(ROOM)
+    })
+
+    it.each([
+      ['all', { notifyAllPersistent: true }],
+      ['none', { notifyOffPersistent: true }],
+    ])('keeps a saved %s level when the caller names none (autojoin toggle, edit modal)', async (level, saved) => {
+      mockStores.room.getRoom.mockReturnValue(storedRoom(saved))
+
+      await muc.setBookmark(ROOM, { name: 'Quiet', nick: 'mynick', autojoin: true })
+
+      expect(notifyOf()).toBe(level)
+      expect(mockEmitSDK).toHaveBeenCalledWith('room:bookmark', {
+        roomJid: ROOM,
+        bookmark: expect.objectContaining({ notifyLevel: level }),
+      })
+    })
+
+    it('writes no notify element for a room saved as Mentions only', async () => {
+      mockStores.room.getRoom.mockReturnValue(storedRoom())
+
+      await muc.setBookmark(ROOM, { name: 'Quiet', nick: 'mynick', autojoin: true })
+
+      expect(notifyOf()).toBeUndefined()
+    })
+
+    it('lets the caller set a level over the saved one', async () => {
+      mockStores.room.getRoom.mockReturnValue(storedRoom({ notifyOffPersistent: true }))
+
+      await muc.setBookmark(ROOM, { name: 'Quiet', nick: 'mynick', notifyLevel: 'mentions' })
+
+      expect(notifyOf()).toBeUndefined()
+    })
+
+    it('keeps the saved level when the password learned on join is written', async () => {
+      mockStores.room.getRoom.mockReturnValue(storedRoom({ notifyOffPersistent: true }))
+
+      await muc.joinRoom(ROOM, 'mynick', { password: 'correct-horse' })
+      muc.handle(selfPresence())
+
+      // joinRoom's disco#info is call 0; the bookmark publish follows it.
+      expect(notifyOf(1)).toBe('none')
+    })
+
+    describe('setRoomNotifyLevel', () => {
+      // The saved fields are what every later bookmark save publishes, so only
+      // the bookmark's answer may write them, never the choice itself.
+      it('saves Off to the bookmark, and writes the saved level only from the stored bookmark', async () => {
+        mockStores.room.getRoom.mockReturnValue(storedRoom())
+
+        await muc.setRoomNotifyLevel(ROOM, 'none', true)
+
+        expect(notifyOf()).toBe('none')
+        expect(mockEmitSDK).toHaveBeenCalledWith('room:bookmark', {
+          roomJid: ROOM,
+          bookmark: expect.objectContaining({ notifyLevel: 'none' }),
+        })
+        const updates = mockEmitSDK.mock.calls.filter(([event]) => event === 'room:updated').map(([, payload]) => payload.updates)
+        // The choice shows at once, as a session choice while the bookmark is saved
+        expect(updates[0]).toEqual({ notifyAll: false, notifyOff: true })
+        expect(updates.filter((u) => 'notifyAllPersistent' in u || 'notifyOffPersistent' in u)).toEqual([])
+      })
+
+      it('holds Off for the session without publishing when not persistent', async () => {
+        mockStores.room.getRoom.mockReturnValue(storedRoom())
+
+        await muc.setRoomNotifyLevel(ROOM, 'none', false)
+
+        expect(mockEmitSDK).toHaveBeenCalledWith('room:updated', {
+          roomJid: ROOM,
+          updates: { notifyAll: false, notifyOff: true },
+        })
+        expect(mockSendIQ).not.toHaveBeenCalled()
+      })
+
+      it('holds the level for the session, not as a saved one, when the room has no bookmark', async () => {
+        mockStores.room.getRoom.mockReturnValue(storedRoom({ isBookmarked: false }))
+
+        await muc.setRoomNotifyLevel(ROOM, 'none', true)
+
+        expect(mockEmitSDK).toHaveBeenCalledWith('room:updated', {
+          roomJid: ROOM,
+          updates: { notifyAll: false, notifyOff: true },
+        })
+        expect(mockSendIQ).not.toHaveBeenCalled()
+      })
+
+      it('keeps setRoomNotifyAll as a wrapper: true is all, false is mentions', async () => {
+        mockStores.room.getRoom.mockReturnValue(storedRoom())
+
+        await muc.setRoomNotifyAll(ROOM, true, true)
+        expect(notifyOf()).toBe('all')
+
+        mockSendIQ.mockClear()
+        mockStores.room.getRoom.mockReturnValue(storedRoom({ notifyAllPersistent: true }))
+        await muc.setRoomNotifyAll(ROOM, false, true)
+        expect(notifyOf()).toBeUndefined()
       })
     })
   })
@@ -821,8 +1016,9 @@ describe('MUC Module', () => {
         },
       ])
 
+    // A room the bookmark fetch loaded (see refreshBookmarksWith): no extensions from other clients
     const storedRoom = (overrides: Partial<Room> = {}) =>
-      createMockRoom(ROOM, { name: 'Secret', nickname: 'mynick', isBookmarked: true, autojoin: false, ...overrides })
+      createMockRoom(ROOM, { name: 'Secret', nickname: 'mynick', isBookmarked: true, autojoin: false, bookmarkExtensions: [], ...overrides })
 
     describe('joinRoom', () => {
       it('reuses the password we already know for the room', async () => {
@@ -867,6 +1063,10 @@ describe('MUC Module', () => {
     })
 
     describe('setBookmark', () => {
+      beforeEach(async () => {
+        await refreshBookmarksWith(ROOM)
+      })
+
       it('keeps the stored password when the caller does not supply one', async () => {
         mockStores.room.getRoom.mockReturnValue(storedRoom({ password: 'keep-me' }))
         mockSendIQ.mockResolvedValue(createMockElement('iq', { type: 'result' }))
@@ -892,6 +1092,10 @@ describe('MUC Module', () => {
     })
 
     describe('on a successful join', () => {
+      beforeEach(async () => {
+        await refreshBookmarksWith(ROOM)
+      })
+
       it('stores a working password and writes it to the bookmark', async () => {
         mockStores.room.getRoom.mockReturnValue(storedRoom())
         mockSendIQ.mockResolvedValue(createMockElement('iq', { type: 'result' }))
@@ -968,6 +1172,17 @@ describe('MUC Module', () => {
           children: [{ name: 'not-authorized', attrs: { xmlns: 'urn:ietf:params:xml:ns:xmpp-stanzas' } }],
         },
       ]))
+
+    it('reports a join cut short by client teardown as disconnected, not timed out', async () => {
+      mockStores.room.getRoom.mockReturnValue(storedRoom())
+      mockSendIQ.mockResolvedValue(createMockElement('iq', { type: 'result' }))
+
+      await muc.joinRoom(ROOM, 'mynick')
+      const result = muc.joinResult(ROOM)
+      muc.cleanup()
+
+      await expect(result).rejects.toMatchObject({ reason: 'disconnected' })
+    })
 
     it('reports a refused password as wrong-password', async () => {
       mockStores.room.getRoom.mockReturnValue(storedRoom())
@@ -1214,6 +1429,55 @@ describe('MUC Module', () => {
       })
     })
 
+    // Intent: the server echoes our own status change as a self-presence in every joined
+    // room; that must not rerun the join completion (avatar restore, MAM preview, room:joined).
+    it('treats a self-presence in an already joined room as an occupant refresh, not a join', async () => {
+      const roomJid = 'room@conference.example.org'
+      const selfPresence = (show?: string) => createMockElement('presence', { from: `${roomJid}/mynick` }, [
+        ...(show ? [{ name: 'show', attrs: {}, text: show }] : []),
+        {
+          name: 'x',
+          attrs: { xmlns: 'http://jabber.org/protocol/muc#user' },
+          children: [
+            { name: 'item', attrs: { affiliation: 'member', role: 'participant' } },
+            { name: 'status', attrs: { code: '110' } },
+          ],
+        },
+      ])
+      const calls = (mock: ReturnType<typeof vi.fn>, name: string) => mock.mock.calls.filter(call => call[0] === name).length
+
+      await muc.joinRoom(roomJid, 'mynick')
+      muc.handle(selfPresence())
+      expect(calls(mockEmit, 'mucJoined')).toBe(1)
+
+      // The store now holds the room as joined, as the room:joined binding leaves it.
+      mockStores.room.getRoom.mockReturnValue(createMockRoom(roomJid, { joined: true, isJoining: false }))
+      mockEmit.mockClear()
+      mockEmitSDK.mockClear()
+      muc.handle(selfPresence('away'))
+
+      expect(calls(mockEmit, 'mucJoined')).toBe(0)
+      expect(calls(mockEmitSDK, 'room:joined')).toBe(0)
+      expect(mockEmitSDK).toHaveBeenCalledWith('room:self-occupant', expect.objectContaining({ roomJid, occupant: expect.objectContaining({ show: 'away' }) }))
+      expect(calls(mockEmitSDK, 'room:occupant-joined')).toBe(1)
+    })
+
+    it('still completes the join when a room is rejoined after its joined flag is lifted', async () => {
+      const roomJid = 'room@conference.example.org'
+      mockStores.room.getRoom.mockReturnValue(createMockRoom(roomJid, { joined: false, isJoining: true }))
+      await muc.joinRoom(roomJid, 'mynick')
+      mockEmit.mockClear()
+      muc.handle(createMockElement('presence', { from: `${roomJid}/mynick` }, [{
+        name: 'x',
+        attrs: { xmlns: 'http://jabber.org/protocol/muc#user' },
+        children: [
+          { name: 'item', attrs: { affiliation: 'member', role: 'participant' } },
+          { name: 'status', attrs: { code: '110' } },
+        ],
+      }]))
+      expect(mockEmit).toHaveBeenCalledWith('mucJoined', roomJid, 'mynick')
+    })
+
     it('clears isJoining on room error', async () => {
       // First join the room
       await muc.joinRoom('room@conference.example.org', 'mynick')
@@ -1439,7 +1703,8 @@ describe('MUC Module', () => {
             type: 'get',
             to: 'room@conference.example.org',
           }),
-        })
+        }),
+        10_000,
       )
     })
 
@@ -1740,6 +2005,28 @@ describe('MUC Module', () => {
 
       const exists = await muc.roomExists('notaroom@example.com')
       expect(exists).toBe(false)
+    })
+  })
+
+  describe('domainHostsRooms', () => {
+    const answer = (category: string) => createMockElement('iq', { type: 'result' }, [
+      { name: 'query', attrs: { xmlns: 'http://jabber.org/protocol/disco#info' },
+        children: [{ name: 'identity', attrs: { category, type: 'text' } }] },
+    ])
+
+    it('is true when the domain answers with a conference identity', async () => {
+      mockSendIQ.mockResolvedValueOnce(answer('conference'))
+      expect(await muc.domainHostsRooms('groups.example.com')).toBe(true)
+    })
+
+    it('is false when the domain answers as another kind of service', async () => {
+      mockSendIQ.mockResolvedValueOnce(answer('server'))
+      expect(await muc.domainHostsRooms('chat.example.com')).toBe(false)
+    })
+
+    it('is null when the domain gives no usable answer', async () => {
+      mockSendIQ.mockRejectedValueOnce(new Error('timeout'))
+      expect(await muc.domainHostsRooms('chat.example.com')).toBeNull()
     })
   })
 
@@ -2090,6 +2377,27 @@ describe('MUC Module', () => {
 
       expect(result).toEqual([])
       expect(mockSendIQ).not.toHaveBeenCalled()
+    })
+
+    it('keeps the forbidden cache per account', async () => {
+      const forbidden = Object.assign(new Error('forbidden'), { condition: 'forbidden' })
+      setStorageScopeJid('first@example.org')
+      try {
+        mockSendIQ.mockRejectedValueOnce(forbidden)
+        await muc.queryRoomMembers(roomJid)
+        mockSendIQ.mockClear()
+
+        setStorageScopeJid('second@example.org')
+        mockSendIQ
+          .mockResolvedValueOnce(createAffiliationResponse('member', [{ jid: 'carol@example.org', nick: 'Carol' }]))
+          .mockResolvedValueOnce(createAffiliationResponse('admin', []))
+          .mockResolvedValueOnce(createAffiliationResponse('owner', []))
+        const result = await muc.queryRoomMembers(roomJid)
+
+        expect(result).toEqual([{ jid: 'carol@example.org', nick: 'Carol', affiliation: 'member' }])
+      } finally {
+        setStorageScopeJid(null)
+      }
     })
 
     it('does NOT poison the cache when a higher tier is forbidden but member succeeded (#519 admin)', async () => {

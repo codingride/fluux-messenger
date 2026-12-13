@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "Näytetään {{shown}}/{{total}}. Rajaa kirjoittamalla lisää",
         "cancel": "Peruuta",
         "save": "Tallenna",
         "saving": "Tallennetaan...",
@@ -22,6 +23,29 @@
         "dismiss": "Hylkää"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Syötä palvelimen ylläpitäjältä saamasi SHA-256-sormenjälki, älä tässä näkyvää.",
+            "administratorFingerprint": "Palvelimen ylläpitäjältä saatu sormenjälki",
+            "review": "Tarkista sertifikaatti",
+            "intro": "Fluux ei voinut tarkistaa, kuka tämän sertifikaatin on myöntänyt. Jos palvelimen ylläpitäjä antoi sinulle sen SHA-256-sormenjäljen, voit tarkistaa sen alla. Salasana lähetetään vasta, kun olet luottanut sertifikaattiin ja yhteys on tarkistettu.",
+            "account": "Tili",
+            "domain": "Palvelin",
+            "address": "Osoite",
+            "validity": "Voimassa {{from}} – {{to}}",
+            "fingerprint": "SHA-256-sormenjälki",
+            "paste": "Sormenjälki palvelimen ylläpitäjältä (valinnainen)",
+            "risk": "Jos jätät kentän tyhjäksi, luotat näytettyyn sertifikaattiin tarkistamatta sitä. Kuka tahansa, joka pystyy siepaamaan tämän yhteyden, voisi esittää toisen sertifikaatin.",
+            "mismatch": "Sormenjälki ei täsmää.",
+            "trust": "Luota ja yritä uudelleen",
+            "cancel": "Peruuta",
+            "changedTitle": "Sertifikaatti muuttui",
+            "trusted": "Sertifikaatti, johon luotit",
+            "sent": "Sertifikaatti, jonka palvelin lähetti",
+            "forget": "Unohda sertifikaatti",
+            "forgotten": "Sertifikaatti unohdettu. Seuraavassa kirjautumisessa käytetään tavallisia sertifikaattitarkistuksia.",
+            "notReviewable": "Tämä sertifikaatti on vanhentunut tai myönnetty toiselle nimelle, joten siihen ei voi luottaa.",
+            "failed": "Tätä vaihetta ei voitu suorittaa: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Yhdistä XMPP-palvelimeen",
         "jidLabel": "JID (Jabber-tunnus)",
@@ -58,7 +82,8 @@
                 "expired": "Palvelimen sertifikaatti on vanhentunut. Ota yhteyttä palvelimen ylläpitäjään. Jos osoite on väärä, muokkaa alla olevaa palvelinkenttää.",
                 "nameMismatch": "Palvelimen sertifikaatti on myönnetty eri isäntänimelle. Tarkista alla oleva palvelimen osoite tai ota yhteyttä palvelimen ylläpitäjään.",
                 "untrusted": "Palvelimen sertifikaatti on itse allekirjoitettu tai tuntemattoman viranomaisen myöntämä, joten siihen ei voi luottaa. Tarkista palvelimen osoite tai ota yhteyttä palvelimen ylläpitäjään.",
-                "generic": "Palvelimen turvasertifikaattia ei voitu varmentaa. Tarkista alla oleva palvelimen osoite tai ota yhteyttä palvelimen ylläpitäjään."
+                "generic": "Palvelimen turvasertifikaattia ei voitu varmentaa. Tarkista alla oleva palvelimen osoite tai ota yhteyttä palvelimen ylläpitäjään.",
+                "changed": "Palvelin lähetti eri sertifikaatin kuin se, johon luotit tälle tilille, joten kirjautuminen keskeytettiin. Tarkista palvelimen ylläpitäjältä, ennen kuin luotat uuteen."
             }
         },
         "advancedMode": "Edistynyt tila"
@@ -77,7 +102,8 @@
         "viewProfile": "Näytä profiili",
         "resizeHint": "Vedä muuttaaksesi kokoa, kaksoisnapsauta nollataksesi",
         "dismiss": "Hylkää",
-        "search": "Haku"
+        "search": "Haku",
+        "saved": "Tallennetut"
     },
     "newMessage": {
         "title": "Uusi viesti",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Mitä kuuluu?",
         "active": "Aktiivinen",
         "activeNow": "Aktiivinen nyt",
-        "idle": "Toimeton",
+        "idleMinutes": "Toimeton {{count}} min",
+        "idleHours": "Toimeton {{count}}t",
+        "idleDays": "Toimeton {{count}} pv",
         "lastSeen": "Nähty viimeksi {{time}}",
         "justNow": "juuri nyt",
         "minutesAgo": "{{count}} min sitten",
@@ -131,6 +159,7 @@
         "deleteConfirmMessage": "Viestihistoria poistetaan pysyvästi.",
         "draft": "Luonnos",
         "messageRequestPreview": "Viestipyyntö",
+        "messageRequestCapNotice": "Näytetään {{limit}} uusinta viestiä. Loput siirtyvät keskusteluun, kun hyväksyt.",
         "messageRequestsHeading": "Viestipyynnöt"
     },
     "contacts": {
@@ -142,6 +171,7 @@
         "rename": "Nimeä uudelleen",
         "removeContact": "Poista yhteystieto",
         "removeFromRoster": "Poista yhteystiedoistani",
+        "removeFromSelection": "Poista {{name}} valinnasta",
         "addContact": "Lisää yhteystieto",
         "renameContact": "Nimeä yhteystieto uudelleen",
         "displayName": "Näyttönimi",
@@ -160,6 +190,7 @@
         "contact": "Yhteystieto",
         "startConversation": "Aloita keskustelu",
         "addToContacts": "Lisää yhteystietoihin",
+        "copyAddress": "Kopioi osoite",
         "connectedDevices": "Yhdistetyt laitteet",
         "about": "Tietoja",
         "groups": "Ryhmät",
@@ -172,7 +203,7 @@
         "manage": "Hallitse",
         "searchContacts": "Hae yhteystietoja...",
         "addMoreContacts": "Lisää yhteystietoja...",
-        "keyboardHint": "Tab/↑↓ navigointiin, Enter valintaan",
+        "keyboardHint": "Tab/↑↓ navigointiin, Enter valintaan, Esc sulkemiseen",
         "noContactsFound": "Yhteystietoja ei löytynyt",
         "pressEnterToAdd": "Paina Enter lisätäksesi",
         "blockUser": "Estä käyttäjä",
@@ -201,7 +232,38 @@
             "glanceEncrypted": "Salattu, ei vahvistettu",
             "glanceNotEncrypted": "Ei salattu",
             "glanceDisabled": "Salaus pois käytöstä",
-            "glanceLocked": "Salattu, lukittu"
+            "glanceLocked": "Salattu, lukittu",
+            "methodInUse": "Käytössä",
+            "receivesMessages": "Vastaanottaa viestisi",
+            "receivesNoMessages": "Ei vastaanota viestejäsi",
+            "wouldReceiveMessages": "Vastaanottaisi tällä tavalla",
+            "listErrorTitle": "Avaimia ei voitu ladata",
+            "listErrorDescription": "Tämän yhteystiedon avaimia ei voitu lukea. Yritä uudelleen.",
+            "tryAgain": "Yritä uudelleen",
+            "needsDecisionTitle": "Odottaa päätöstäsi",
+            "needsDecisionDescription": "Tälle yhteystiedolle ei voi salata viestejä, ennen kuin olet päättänyt avaimesta.",
+            "trustPendingTitle": "Odottaa aiempia luottamuspäätöksiäsi",
+            "trustPendingDescription": "Tälle yhteystiedolle ei voi salata viestejä ennen kuin tämä laite saa luottamuspäätöksesi aiemmasta versiosta tai muilta laitteiltasi. Yritystä toistetaan automaattisesti.",
+            "distrustedTitle": "Ei luotettuja avaimia",
+            "distrustedDescription": "Tälle yhteystiedolle ei voi lähettää viestejä ennen kuin luotat johonkin sen avaimista.",
+            "receivesWhenUnlocked": "Vastaanottaa viestisi, kun avaat lukituksen",
+            "keyTrust": {
+                "verified": "Vahvistettu",
+                "introduced": "Esitelty",
+                "tofu": "Luotettu, ei vahvistettu",
+                "unknown": "Odottaa päätöstäsi",
+                "untrusted": "Ei luotettu"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "odottaa päätöstäsi",
+                "distrusted": "et luota siihen",
+                "no-key": "yhteystieto ei enää julkaise sitä",
+                "invalid-key": "virheellinen varmenne",
+                "over-limit": "liian monta laitetta, tämä ohitetaan",
+                "trust-pending": "odottaa luottamuspäätöksiäsi aiemmasta versiosta tai muilta laitteiltasi"
+            },
+            "trustButton": "Luota tähän avaimeen",
+            "distrustButton": "Älä luota tähän avaimeen"
         },
         "actionsMenu": "Lisätoiminnot",
         "requestsHeading": "Pyynnöt"
@@ -247,6 +309,7 @@
         "nicknamePlaceholder": "Näyttönimesi huoneessa",
         "pleaseEnterNickname": "Syötä lempinimi",
         "failedToSaveBookmark": "Kirjanmerkin tallennus epäonnistui",
+        "failedToRemoveBookmark": "Kirjanmerkin poisto epäonnistui",
         "autoJoinLabel": "Automaattinen liittyminen",
         "autoJoinDescription": "Liity automaattisesti tähän huoneeseen yhdistettäessä",
         "joinRoomTitle": "Liity huoneeseen",
@@ -282,6 +345,7 @@
         "allMessages": "Kaikki viestit",
         "thisSessionOnly": "Vain tämä istunto",
         "alwaysSavedToBookmark": "Aina (tallennettu kirjanmerkkiin)",
+        "notificationsOff": "Pois",
         "showMembers": "Näytä jäsenet",
         "hideMembers": "Piilota jäsenet",
         "members": "Jäsenet",
@@ -385,6 +449,7 @@
         "invitingTo": "Kutsu yhteystietoja huoneeseen {{room}}",
         "selectContacts": "Valitse yhteystiedot",
         "searchContactsToInvite": "Hae kutsuttavia yhteystietoja...",
+        "alreadyInRoom": "Jo huoneessa",
         "inviteReason": "Syy (valinnainen)",
         "inviteReasonPlaceholder": "Miksi kutsut heitä?",
         "inviteError": "Kutsujen lähettäminen epäonnistui",
@@ -413,6 +478,95 @@
         "destroyRoomConfirm": "Tämä tuhoaa huoneen pysyvästi ja poistaa kaikki jäsenet. Tätä toimintoa ei voi perua.",
         "destroyRoomError": "Huoneen tuhoaminen epäonnistui.",
         "dangerZone": "Vaaravyöhyke",
+        "settings": {
+            "sectionsLabel": "Huoneen asetusten osiot",
+            "unsaved": "Tallentamattomia muutoksia",
+            "footer": "Huoneen asetukset koskevat kaikkia tallennuksen jälkeen. Ilmoitukset koskevat vain sinua ja tulevat voimaan heti.",
+            "currentTopic": "Nykyinen aihe",
+            "noTopic": "Ei aihetta",
+            "topicHint": "Näytetään otsikossa huoneen nimen alla. Muutoksesta lähetetään ilmoitus huoneeseen.",
+            "membersDesc": "Myönnä tai peru jäsenyyksiä, nimeä ylläpitäjiä ja estä osoitteita.",
+            "bulkModerationDesc": "Poista monta viestiä kerralla.",
+            "destroyTitle": "Tuhoa tämä huone",
+            "sections": {
+                "general": {
+                    "label": "Yleiset",
+                    "description": "Kaikille näkyvä nimi, kuvaus ja aihe."
+                },
+                "notifications": {
+                    "label": "Ilmoitukset",
+                    "description": "Koskee vain sinua ja tulee voimaan heti."
+                },
+                "access": {
+                    "label": "Pääsy ja yksityisyys",
+                    "description": "Kuka voi löytää huoneen ja liittyä siihen, ja mitä he näkevät."
+                },
+                "permissions": {
+                    "label": "Oikeudet",
+                    "description": "Mitä osallistujat saavat tehdä."
+                },
+                "moderation": {
+                    "label": "Moderointi",
+                    "description": "Puheoikeus, vierailijat ja huoneen ylläpitäjät."
+                },
+                "advanced": {
+                    "label": "Historia ja lisäasetukset",
+                    "description": "Arkistointi ja palvelinkohtaiset asetukset."
+                },
+                "danger": {
+                    "label": "Vaaravyöhyke",
+                    "description": "Peruuttamattomat toiminnot."
+                }
+            },
+            "groups": {
+                "identity": "Tunnistetiedot",
+                "notifyMe": "Ilmoita minulle",
+                "visibility": "Näkyvyys",
+                "joining": "Liittyminen",
+                "participantsCan": "Osallistujat voivat",
+                "privateMessages": "Yksityisviestit",
+                "memberList": "Jäsenluettelo",
+                "voice": "Puheoikeus",
+                "visitors": "Vierailijat",
+                "people": "Henkilöt",
+                "history": "Historia",
+                "features": "Ominaisuudet",
+                "other": "Muut palvelimen asetukset"
+            },
+            "fields": {
+                "roomName": "Huoneen nimi",
+                "roomDesc": "Kuvaus",
+                "lang": "Kieli",
+                "publicRoom": "Näytä julkisessa hakemistossa",
+                "persistentRoom": "Säilytä huone tyhjänä",
+                "publicList": "Kaikki näkevät, ketkä ovat huoneessa",
+                "whois": "Kuka näkee oikeat osoitteet",
+                "membersOnly": "Vain jäsenille",
+                "passwordProtected": "Vaadi salasana",
+                "roomSecret": "Salasana",
+                "captchaProtected": "Vaadi CAPTCHA",
+                "captchaWhitelist": "Ohita CAPTCHA näille osoitteille",
+                "maxUsers": "Osallistujien enimmäismäärä",
+                "allowSubscription": "Salli tilaus liittymättä",
+                "changeSubject": "Vaihtaa aiheen",
+                "allowInvites": "Kutsua muita",
+                "allowQueryUsers": "Hakea muiden osallistujien tietoja",
+                "allowPm": "Kuka voi lähettää yksityisviestejä",
+                "allowPmFromVisitors": "Vierailijat voivat lähettää viestin",
+                "getMemberList": "Kuka voi hakea jäsenluettelon",
+                "presenceBroadcast": "Ilmoita liittymiset ja poistumiset",
+                "moderatedRoom": "Moderoitu huone",
+                "membersByDefault": "Uusilla käyttäjillä on puheoikeus",
+                "allowVoiceRequests": "Vierailijat voivat pyytää puheoikeutta",
+                "voiceRequestMinInterval": "Sekuntia puheoikeuspyyntöjen välillä",
+                "allowVisitorStatus": "Vierailijat voivat asettaa tilaviestin",
+                "allowVisitorNickChange": "Vierailijat voivat vaihtaa nimimerkkiä",
+                "mam": "Arkistoi viestit (MAM)",
+                "enableLogging": "Julkinen lokitus",
+                "enableHats": "Roolitunnukset (hats)",
+                "pubsub": "Liitetty PubSub-solmu"
+            }
+        },
         "createRoom": "Luo huone",
         "roomName": "Huoneen nimi",
         "roomNamePlaceholder": "esim. Tiimikeskustelu",
@@ -514,6 +668,26 @@
         "reply": "Vastaa",
         "copyMessage": "Kopioi teksti",
         "replyQuoteHiddenEncrypted": "Lainaus piilotettu: alkuperäinen oli salattu",
+        "forwardMessageLink": "Välitä viesti",
+        "forwardLinkOnly": "Lähettää kommenttisi, lainatun kopion viestistä ja linkin alkuperäiseen. Kaikki kohteessa voivat lukea lainauksen.",
+        "forwardQuotedCopy": "Lainattu kopio välitetystä viestistä",
+        "forwardedCopyUnknownAuthor": "tuntematon lähettäjä",
+        "forwardedFromLabel": "Välitetty käyttäjältä",
+        "forwardedCopyDirectChat": "Yksityiskeskustelu",
+        "forwardedCopyOpen": "Avaa alkuperäinen viesti",
+        "forwardedCopyUnknownSource": "tuntematon huone",
+        "forwardedCopyDiffers": "Välitetty kopio eroaa alkuperäisestä viestistä",
+        "forwardedCopyClaimed": "Välityksen mukana lähetetty kopio:",
+        "forwardedOriginNotFound": "Alkuperäinen viesti ei ole historiassasi",
+        "forwardQuoteOnly": "Lähettää kommenttisi ja lainatun kopion viestistä. Kaikki kohteessa voivat lukea lainauksen.",
+        "forwardEncryptedOnly": "Tämä viesti on salatusta keskustelusta, joten sen voi välittää vain salattuun keskusteluun.",
+        "forwardDestination": "Keskustelu tai huone",
+        "forwardChoose": "Valitse keskustelu tai huone",
+        "forwardUnavailable": "Kohde ei ole käytettävissä",
+        "forwardComment": "Kommentti (valinnainen)",
+        "forwardSend": "Lähetä",
+        "forwardSending": "Lähetetään…",
+        "forwardFailed": "Viestiä ei voitu lähettää. Valintasi ja kommenttisi säilytettiin.",
         "forwardMessage": "Välitä viesti (tulossa pian)",
         "moreReactions": "Lisää reaktioita",
         "reactions": "Reaktiot",
@@ -536,14 +710,18 @@
         "scrollToBottom": "Vieritä alas",
         "edited": "(muokattu)",
         "originalMessage": "Alkuperäinen: {{body}}",
+        "originalMessageNotFound": "Alkuperäistä viestiä ei löytynyt",
         "messageWasEdited": "Viestiä muokattiin",
         "audioFile": "Äänitiedosto",
         "audio": "Ääni",
         "file": "Tiedosto",
+        "fileTypeText": "Tekstitiedosto",
         "loadingPreview": "Ladataan esikatselua...",
         "previewUnavailable": "Esikatselu ei saatavilla",
         "truncated": "lyhennetty",
         "messageDeleted": "Viesti poistettu",
+        "joinRoomToSeeMessage": "Liity huoneeseen nähdäksesi viestin",
+        "linkedMessagePreview": "Avaa viesti huoneessa",
         "messageModerated": "Viesti poistettu käyttäjän {{moderator}} toimesta",
         "deleteMessage": "Poista viesti",
         "deleteMessageConfirm": "Tämä poistaa tämän viestin. Tätä toimintoa ei voi kumota.",
@@ -558,6 +736,22 @@
         "copyMessageLink": "Kopioi viestin linkki",
         "linkedMessageUnavailable": "Tämä viesti ei ole enää saatavilla",
         "linkedMessageLoadFailed": "Tämän viestin lataaminen epäonnistui",
+        "jumpToDate": {
+            "title": "Siirry päivämäärään",
+            "date": "Päivämäärä",
+            "go": "Siirry",
+            "searching": "Haetaan...",
+            "today": "Tänään",
+            "weekAgo": "Viikko sitten",
+            "monthAgo": "Kuukausi sitten",
+            "yearAgo": "Vuosi sitten",
+            "none": "Ei viestejä {{date}} tai sen jälkeen",
+            "failed": "Viestiarkistoon ei saatu yhteyttä. Yritä uudelleen, kun olet verkossa.",
+            "showingLater": "Ei viestejä {{date}}. Näytetään {{shown}}.",
+            "invalid": "Valitse päivä, joka ei ole tulevaisuudessa.",
+            "fromPill": "{{date}}. Siirry päivämäärään",
+            "showingLatest": "Ei viestejä {{date}} tai sen jälkeen. Näytetään uusin viesti."
+        },
         "copyLinkChoose": "Mikä linkki kopioidaan?",
         "openInBrowser": "Avaa selaimessa",
         "saveImage": "Tallenna kuva",
@@ -587,19 +781,34 @@
             "verifiedTooltip": "Vahvistettu OpenPGP-avain",
             "tofuNewTooltip": "Uusi yhteystieto. Vahvista sormenjälki täyttä luottamusta varten",
             "unverifiedKeysetTooltip": "Tällä yhteystiedolla on uusi avain, jota ei ole vahvistettu.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Salaus on tauolla",
+            "blockedTooltip": "Keskustelukumppanin avain on muuttunut. Ratkaise asia jatkaaksesi salausta",
             "sendBlockedEncryptionRequired": "Viestiä ei lähetetty. Tämä keskustelu vaatii salausta, mutta se ei ole juuri nyt käytettävissä.",
             "sendBlockedKeyChanged": "Viestiä ei lähetetty. Tämän yhteyshenkilön salausavain muuttui. Tarkista avaimen muutos ennen lähettämistä.",
             "sendBlockedKeyLocked": "Viestiä ei lähetetty. Avaa salausavaimesi lukitus lähettääksesi tämän viestin.",
             "sendBlockedKeyConflict": "Viestiä ei lähetetty. Ratkaise salausavaimesi ristiriita ennen lähettämistä.",
             "sendBlockedGeneric": "Viestiä ei lähetetty. Salaus epäonnistui.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Viestiä ei lähetetty. Et luota yhteenkään tämän yhteyshenkilön avaimeen. Luota johonkin niistä ennen lähettämistä.",
+            "sendBlockedTrustPending": "Viestiä ei lähetetty. Tämän yhteyshenkilön avaimet odottavat luottamuspäätöksiäsi aiemmasta versiosta tai muilta laitteiltasi. Yritä hetken kuluttua uudelleen.",
+            "heldKeys": {
+                "partial": "{{name}} lisäsi uuden avaimen sen jälkeen, kun varmensit yhteystiedon. Avain ei vastaanota viestejä ennen kuin luotat siihen tai varmennat sen.",
+                "all": "{{name}} lisäsi uuden avaimen sen jälkeen, kun varmensit yhteystiedon. Avain ei vastaanota viestejä ennen kuin luotat siihen tai varmennat sen. Siihen asti et voi lähettää viestejä.",
+                "distrusted": "Et luota yhteenkään yhteystiedon {{name}} avaimeen. Et voi lähettää viestejä ennen kuin luotat johonkin niistä.",
+                "pendingPartial": "Jotkin yhteystiedon {{name}} avaimet eivät vastaanota viestejä ennen kuin tämä laite saa luottamuspäätöksesi aiemmasta versiosta tai muilta laitteiltasi. Yritystä toistetaan automaattisesti.",
+                "pendingAll": "Yhteystiedon {{name}} avaimet eivät vastaanota viestejä ennen kuin tämä laite saa luottamuspäätöksesi aiemmasta versiosta tai muilta laitteiltasi. Siihen asti et voi lähettää viestejä. Yritystä toistetaan automaattisesti.",
+                "review": "Tarkista avaimet"
+            },
+            "plaintextForced": "Salaus poistettu käytöstä",
+            "plaintextForcedTooltip": "Olet poistanut salauksen käytöstä tässä keskustelussa, joten viestit lähetetään selkokielisinä",
             "keyLocked": "Salaus lukittu",
             "keyLockedTooltip": "Salaus lukittu. Avaa napsauttamalla",
             "encryptedClickToUnlock": "Salattu viesti. Avaa napsauttamalla",
             "encryptedCouldNotDecrypt": "Tämän viestin salausta ei voitu purkaa",
+            "previewDecrypting": "Puretaan salausta…",
+            "previewWaiting": "Salattu viesti · odottaa",
+            "previewLocked": "Salattu viesti · lukittu",
+            "previewDisabled": "Salattu viesti · pois käytöstä",
+            "previewVerification": "Salattu viesti · odottaa vahvistusta",
             "encryptedDecrypting": "Salattu viesti, puretaan salausta...",
             "encryptedDisabled": "Salaus poistettu käytöstä. Ota se käyttöön asetuksissa",
             "unsupportedMethodTooltip": "Salattu menetelmällä {{method}}, tätä menetelmää tämä laite ei vielä tue",
@@ -613,8 +822,8 @@
                 "fingerprint_mismatch": "Sormenjälki ei vastaa ilmoitettua arvoa",
                 "uid_mismatch": "Varmenteen identiteetti ei vastaa keskustelukumppanin osoitetta"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Poista salaus käytöstä tässä keskustelussa",
+            "enableEncryption": "Ota salaus uudelleen käyttöön",
             "tooltip": {
                 "header": "Salattu",
                 "protocol": {
@@ -656,22 +865,15 @@
             "confirmSuccess": "Sormenjälki vahvistettu",
             "revokeAction": "Poista varmennus"
         },
-        "keyChangeBanner": {
-            "title": "Käyttäjän {{name}} salausavain on vaihtunut",
-            "body": "Tämä yhteystieto näyttää vaihtaneen salausavaimensa. Voit vahvistaa uuden sormenjäljen palauttaaksesi täyden luottamuksen tai hyväksyä sen vahvistamatta jatkaaksesi perusluottamuksella.",
-            "reVerify": "Vahvista uudelleen",
-            "encryptionBlocked": "Salaus on keskeytetty tässä keskustelussa, kunnes ratkaiset muutoksen.",
-            "acceptWithoutVerifying": "Hyväksy vahvistamatta",
-            "acceptedWithoutVerifying": "Uusi avain hyväksytty. Vertaista ei ole vahvistettu",
-            "acceptFailed": "Uuden avaimen hyväksyminen epäonnistui. Yritä uudelleen"
-        },
         "offlinePlaceholder": "Offline-tilassa. Voit lähettää heti, kun yhteys palautuu.",
         "loadImage": "Lataa kuva",
         "loadVideo": "Lataa video",
         "loadAudio": "Lataa ääni",
         "loadFilePreview": "Lataa esikatselu",
         "showLinkImage": "Näytä kuva",
-        "emojiSuggestions": "Emoji-ehdotukset"
+        "emojiSuggestions": "Emoji-ehdotukset",
+        "saveMessage": "Tallenna viesti",
+        "removeFromSaved": "Poista tallennetuista"
     },
     "dates": {
         "today": "Tänään",
@@ -692,6 +894,9 @@
     "oxNotificationPreviewNeedsPassword": "Anna salasanasi, jotta ilmoituslaajennus voi hakea salatut viestit.",
     "oxNotificationPreviewKeyUnavailable": "OpenPGP-avaintasi ei voi käyttää esikatseluihin. Varmista, että OpenPGP on avattu ja avaimellasi on voimassa oleva salauksen aliavain.",
     "oxNotificationPreviewServerUnreachable": "Palvelimeesi ei saatu yhteyttä esikatselujen määrittämiseksi. Tarkista yhteys ja yritä uudelleen.",
+    "oxNotificationPreviewPolicyRefused": "Palvelimesi ei pystynyt täyttämään valitsemaasi yhteyden vähimmäistasoa, joten esikatseluja ei otettu käyttöön. Ilmoitukset pysyvät yleisinä.",
+    "oxNotificationPreviewPolicyUnsupported": "Tämä laite ei voi tarjota asettamaasi vähimmäisyhteystasoa, joten esikatseluja ei otettu käyttöön. Ilmoitukset pysyvät yleisinä.",
+    "oxNotificationPreviewCertificateUntrusted": "Palvelimen varmenne hylättiin, joten esikatseluja ei otettu käyttöön. Ilmoitukset pysyvät yleisinä.",
     "oxNotificationPreviewPasswordRefused": "Palvelin hylkäsi tämän salasanan.",
     "oxNotificationPreviewPasswordSubmit": "Ota esikatselut käyttöön",
         "title": "Asetukset",
@@ -708,6 +913,20 @@
             "privacy": "Yksityisyys",
             "mcp": "Claude-integraatio",
             "advanced": "Lisäasetukset"
+        },
+        "categoryDescriptions": {
+            "profile": "Profiilisi, tilisi ja yhdistetyt laitteet.",
+            "appearance": "Teema, tila, näkymän tiheys ja korostusväri.",
+            "accessibility": "Tekstin koko, lukuleveys, liike ja läpinäkyvyys.",
+            "language": "Käyttöliittymän kieli ja alueelliset muodot.",
+            "notifications": "Valitse, miten ja milloin Fluux ilmoittaa sinulle.",
+            "encryption": "Keskustelujesi päästä päähän -salauksen avaimet.",
+            "privacy": "Viestien arkistointi palvelimelle ja median automaattinen lataus.",
+            "blocked": "Henkilöt, jotka eivät voi lähettää sinulle viestejä tai nähdä tilaasi.",
+            "storage": "Tähän laitteeseen välimuistiin tallennettu media ja sen viemä tila.",
+            "updates": "Pidä Fluux ajan tasalla.",
+            "mcp": "Paikallisen Claude-sillan asetukset.",
+            "advanced": "Kehittäjätyökalut ja vianmääritys."
         },
         "groups": {
             "general": "Yleiset",
@@ -800,6 +1019,17 @@
         "notificationStatus": "Työpöytäilmoitukset",
         "notificationStatusWeb": "Ilmoitukset",
         "notificationEnabled": "Käytössä. Saat ilmoituksia",
+        "notificationDeniedMac": "Ilmoitukset on estetty macOS:ssa. Ota ne käyttöön järjestelmäasetuksissa.",
+        "notificationUnknownMac": "macOS:n ilmoituslupaa ei voitu lukea. Palaa tälle sivulle tarkistaaksesi uudelleen.",
+        "notificationUnsupportedMac": "Ilmoituslupaa ei tueta tässä ympäristössä.",
+        "badgesEnabled": "Sovelluskuvakkeen merkit käytössä",
+        "badgesDisabledMac": "Sovelluskuvakkeen merkit on poistettu käytöstä macOS:ssa. Ota ne käyttöön järjestelmäasetuksissa.",
+        "badgesUnsupported": "Sovelluskuvakkeen merkkejä ei tueta.",
+        "badgesUnknown": "Sovelluskuvakkeen merkkien lupa on tuntematon.",
+        "alertsEnabledMac": "Ilmoitusbannerit ja hälytykset käytössä macOS:ssa",
+        "alertsDisabledMac": "Ilmoitusbannerit ja hälytykset poistettu käytöstä macOS:ssa",
+        "alertsUnsupported": "Ilmoitusbannereita ja hälytyksiä ei tueta",
+        "alertsUnknown": "macOS:n banneri- ja hälytysasetukset ovat tuntemattomat",
         "notificationDenied": "Pois käytöstä. Ota käyttöön järjestelmäasetuksissa",
         "notificationDefault": "Ei määritetty. Napsauta ottaaksesi käyttöön",
         "notificationUnavailable": "Ei saatavilla tässä selaimessa",
@@ -865,10 +1095,55 @@
             "indexRebuilt": "{{count}} viestiä indeksoitu",
             "logs": "Lokit",
             "logsDescription": "Avaa Fluuxin diagnostiikkalokit sisältävä kansio.",
-            "openLogs": "Avaa lokikansio"
+            "openLogs": "Avaa lokikansio",
+            "saveDiagnostics": "Tallenna diagnostiikka…",
+            "saveDiagnosticsDescription": "Tallentaa yhden tekstitiedoston, jossa on järjestelmäsi tiedot ja lokin viimeiset 7 päivää. Keskusteluosoitteet korvataan, eikä mitään lähetetä. Huoneiden nimet ja nimimerkit voivat jäädä näkyviin. Tarkista tiedosto ennen jakamista.",
+            "diagnosticsSaved": "Diagnostiikka tallennettu",
+            "diagnosticsSaveFailed": "Diagnostiikan tallennus epäonnistui"
         },
         "encryption": {
-            "experimental": "Kokeellinen",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Jokainen keskustelu käyttää yhtä salausmenetelmää. Kun molemmat ovat käytettävissä, OMEMO on ensisijainen OpenPGP:hen nähden, ellei keskustelulle ole asetettu tiettyä menetelmää.",
+                "stateOff": "Pois",
+                "stateOn": "Päällä",
+                "stateLocked": "Lukittu",
+                "stateOnBackedUp": "Päällä, varmuuskopioitu",
+                "stateOnNoBackup": "Päällä, ei vielä varmuuskopiota",
+                "stateOnBackupUnconfirmed": "Päällä, varmuuskopiota ei vahvistettu",
+                "stateOnBackupChanged": "Päällä, varmuuskopio muuttunut",
+                "stateOnBackupOutOfDate": "Päällä, varmuuskopio vanhentunut",
+                "stateWaiting": "Päällä, odottaa yhteyttä",
+                "stateNeedsAttention": "Vaatii huomiota",
+                "omemoNotUsed": "Ei vielä käytössä",
+                "omemoNotUsedDevices": "Ei vielä käytössä · tilisi laitteet: {{devices}}",
+                "omemoDescription": "Tarkastele ja poista tilillesi rekisteröidyt OMEMO-laitteet."
+            },
+            "omemoDevices": {
+                "title": "OMEMO-laitteesi",
+                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "offline": "Connect to see your OMEMO devices.",
+                "loading": "Loading devices…",
+                "loadFailed": "Couldn't read your OMEMO devices.",
+                "retry": "Try again",
+                "listUnreadable": "This list couldn't be read.",
+                "empty": "No devices.",
+                "unnamed": "Unnamed device",
+                "deviceId": "Device ID {{id}}",
+                "noFingerprint": "Key unavailable",
+                "remove": "Remove",
+                "removeDevice": "Remove {{name}}",
+                "removeTitle": "Remove this device?",
+                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
+                "removeAction": "Remove device",
+                "removed": "Device removed.",
+                "removeFailed": "Couldn't remove the device.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Legacy OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP-päästä-päähän-salaus",
             "openpgpDescription": "Julkaise julkinen avain palvelimellasi ja salaa kahdenkeskiset viestit yhteystiedoille, joilla on myös avain.",
             "statusLabel": "Tila",
@@ -908,6 +1183,11 @@
             "backupLabel": "Avaimen varmuuskopio",
             "backupDescription": "Julkaise avaimesta salattu kopio XMPP-palvelimellesi. Suojattu vain sinun tuntemallasi tunnuslauseella ja luettavissa vain tililläsi (access_model: whitelist). Mahdollistaa salatun historian lukemisen uudella laitteella sisäänkirjautumisen ja tunnuslauseen syöttämisen jälkeen.",
             "backupAction": "Varmuuskopioi palvelimelle",
+            "backupCheckAction": "Tarkista koodilla",
+            "backupCheckDialogTitle": "Tarkista palvelimen varmuuskopio",
+            "backupCheckDialogBody": "Syötä varmuuskopion koodi. Varmuuskopio avataan vain tarkistusta varten: mitään ei palauteta, korvata tai julkaista.",
+            "backupCheckConfirm": "Tarkista",
+            "backupCheckSuccess": "Varmuuskopio vahvistettu",
             "backupDialogTitle": "Varmuuskopioi OpenPGP-avaimesi",
             "backupDialogBody": "Avaimen suojaamiseksi on luotu tunnuslause. Kirjoita se ylös tai tallenna salasanahallintaan. Tarvitset sitä avaimen palauttamiseen toisella laitteella.",
             "backupDialogWarning": "Jos kadotat tämän tunnuslauseen, varmuuskopiota ei voi palauttaa ja salattu historiasi on lukukelvotonta uudella laitteella. Tallenna se nyt.",
@@ -929,6 +1209,8 @@
             "backupStatusInSync": "Tämä avain on varmuuskopioitu palvelimelle.",
             "backupStatusMismatch": "Palvelimella on varmuuskopio, mutta se ei vastaa tämän laitteen avainta.",
             "backupStatusUnconfirmed": "Tällä palvelimella on varmuuskopio, mutta sen ei ole vahvistettu sisältävän tätä avainta.",
+            "backupStatusChanged": "Varmuuskopio on muuttunut. Vahvista se syöttämällä sen koodi.",
+            "backupStatusOutOfDate": "Varmuuskopio on vanhentunut. Siitä puuttuu osa tästä avaimesta. Päivitä se tekemällä uusi varmuuskopio.",
             "backupStatusUnknown": "Ei voitu tarkistaa, onko tällä palvelimella varmuuskopiota.",
             "backupStatusRetry": "Tarkista uudelleen",
             "statusRecoveryNeeded": "Paikallisen avaimen lukitusta ei voitu avata. Palauta varmuuskopio palauttaaksesi tämän tilin salausidentiteetin.",
@@ -996,7 +1278,7 @@
             "rotatePluginUnavailable": "OpenPGP-moduuli ei saatavilla",
             "trustStateCompromised": {
                 "title": "Luottamustilan eheyden tarkistus epäonnistui",
-                "description": "Paikallisia luottamustietoja on voitu peukaloida. Hiljainen avaimen uudelleenkiinnitys on estetty avaimen vaihdon estämiseksi.",
+                "description": "Paikallisia luottamustietoja on voitu peukaloida. Tarkista yhteystietojesi avaimet ennen kuin jatkat.",
                 "reestablishButton": "Vahvista uudelleen ja jatka"
             },
             "ownKeyConflict": {
@@ -1111,6 +1393,7 @@
             "toolLocations": "Mistä nämä työkalut löytyvät?",
             "consoleLocation": "Kun tämä tila on käytössä, avaa konsoli komentopaletista.",
             "serverLocation": "Mukautetun palvelimen kenttä näkyy kirjautumisnäkymässä.",
+            "minimumLocation": "Pienin yhteystaso näkyy kirjautumisnäytössä ja kirjautumisen jälkeen kohdassa Yhteys kohdassa Profiili › Tili.",
             "title": "Lisäasetukset",
             "warning": "Nämä asetukset on tarkoitettu kokeneille käyttäjille. Niiden muuttaminen voi katkaista yhteyden tai heikentää tietoturvaa.",
             "empty": "Lisäasetukset näkyvät tässä.",
@@ -1151,6 +1434,7 @@
         "whatsNew": "Uutta",
         "keyboardShortcuts": "Pikanäppäimet",
         "about": "Tietoja",
+        "helpAndInfo": "Ohje ja tiedot",
         "reportIssue": "Ilmoita ongelmasta",
         "logOut": "Kirjaudu ulos",
         "logoutConfirm": "Haluatko varmasti katkaista yhteyden?",
@@ -1162,7 +1446,8 @@
         "added": "Lisätty",
         "changed": "Muutettu",
         "fixed": "Korjattu",
-        "removed": "Poistettu"
+        "removed": "Poistettu",
+        "viewFull": "Näytä koko muutosloki"
     },
     "about": {
         "title": "Tietoja",
@@ -1176,6 +1461,8 @@
         "copyVersionInfo": "Kopioi versiotiedot"
     },
     "profile": {
+        "trustedCertificate": "Luotettu sertifikaatti",
+        "trustedCertificateDescription": "Luotit tähän palvelimen sertifikaattiin verkkotunnukselle {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Todennus",
         "deviceDetails": "Laitteiden tiedot",
         "sessionId": "Istunnon tunniste",
@@ -1205,6 +1492,38 @@
         "priority": "Prioriteetti",
         "offlineNotice": "Profiilin muokkaus ei ole käytettävissä offline-tilassa",
         "connection": "Yhteys",
+        "tls": {
+            "level0": "Taso 0 · Salattu vanhentuneella algoritmilla",
+            "level1": "Taso 1 · Klassinen TLS 1.2",
+            "level2": "Taso 2 · Klassinen TLS 1.3",
+            "level3": "Taso 3 · Hybridi kvanttiturvallinen TLS 1.3",
+            "unknown": "Salattu · taso tuntematon",
+            "outside-defined-levels": "Salattu · määriteltyjen tasojen ulkopuolella",
+            "plaintext": "Ei salattu",
+            "encrypted": "Salattu",
+            "identity-unverified": "Palvelimen henkilöllisyyttä ei ole varmennettu",
+            "checking": "Tarkistetaan yhteyttä",
+            "disconnected": "Ei yhteyttä",
+            "details": "Yhteyden suojaus",
+            "unavailable": "Ei saatavilla",
+            "route": "Siirtotapa",
+            "route_websocket": "Selaimen hallinnoima WebSocket",
+            "route_direct-tls": "Natiivi TCP · suora TLS",
+            "route_starttls": "Natiivi TCP · STARTTLS",
+            "version": "TLS-versio",
+            "suite": "Salausmenetelmäyhdistelmä",
+            "group": "Avaintenvaihtoryhmä",
+            "identity": "Palvelimen henkilöllisyys",
+            "identity_pinned": "Sertifikaatti, johon luotit",
+            "identity_verified": "Varmennettu",
+            "identity_bypassed": "Ohitettu",
+            "identity_unknown": "Ei saatavilla",
+            "identity_browser": "Selaimen hallinnoima",
+            "retired-draft": "Käytöstä poistettu avaintenvaihdon luonnos; ei välttämättä murrettu",
+            "prohibited-rc4": "RFC 7465:n kieltämä RC4-yhdistelmä",
+            "hybridNote": "Taso 3 koskee avaintenvaihtoa, ei palvelimen kvanttiturvallista todennusta.",
+            "reportingOnly": "Aktiivisen yhteyden taso on erillinen valitusta vähimmäistasosta."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Web-ilmoitukset",
@@ -1251,6 +1570,10 @@
             "description": "Valitse keskustelu sivupalkista tai luo uusi yhteystietoluettelostasi.",
             "action": "Aloita keskustelu"
         },
+        "welcome": {
+            "title": "Tervetuloa Fluuxiin",
+            "description": "Aloita keskustelu jonkun yhteystietosi kanssa tai etsi ryhmäkeskustelu, johon liittyä."
+        },
         "rooms": {
             "title": "Keskusteluhuoneet",
             "description": "Liity huoneeseen kirjanmerkeistäsi tai luo uusi ryhmäkeskustelu aloittaaksesi keskustelun.",
@@ -1267,7 +1590,7 @@
         },
         "search": {
             "title": "Hakutulokset",
-            "description": "Valitse tulos sivupalkista nähdäksesi keskustelun."
+            "description": "Viestien esikatselut näkyvät tässä."
         }
     },
     "avatar": {
@@ -1289,6 +1612,18 @@
         "chooseDifferentSource": "Valitse eri lähde",
         "takePhoto": "Ota kuva"
     },
+    "pins": {
+        "group": "Kiinnitetyt keskustelut",
+        "pinChat": "Kiinnitä keskustelu",
+        "unpinChat": "Poista keskustelun kiinnitys",
+        "pinRoom": "Kiinnitä huone",
+        "unpinRoom": "Poista huoneen kiinnitys",
+        "pinned": "Kiinnitetty",
+        "unpin": "Poista kiinnitys",
+        "moveLeft": "Siirrä vasemmalle",
+        "moveRight": "Siirrä oikealle",
+        "more": "Lisää kiinnitettyjä keskusteluja"
+    },
     "shortcuts": {
         "title": "Pikanäppäimet",
         "navigation": "Navigointi",
@@ -1300,12 +1635,15 @@
         "toggleLightDarkMode": "Vaihda vaalea/tumma tila",
         "javascriptConsole": "JavaScript-konsoli (jos käytössä)",
         "nextUnread": "Seuraava lukematon keskustelu",
+        "openPinned": "Avaa kiinnitetty keskustelu",
+        "togglePin": "Kiinnitä keskustelu tai poista kiinnitys",
         "messagesView": "Viestit",
         "roomsView": "Huoneet",
         "connectionsView": "Yhteystiedot",
         "archiveView": "Arkisto",
         "eventsView": "Tapahtumat",
         "adminView": "Hallinta",
+        "closeConversation": "Sulje keskustelu",
         "findInConversation": "Etsi keskustelusta",
         "nextMatch": "Seuraava osuma",
         "previousMatch": "Edellinen osuma",
@@ -1326,6 +1664,9 @@
         "notSupported": "Tämä palvelin ei tue tiedostojen latausta",
         "fileTooLarge": "Tiedosto on liian suuri (enintään {{max}}MB)",
         "failed": "Lataus epäonnistui",
+        "uploadingFile": "Ladataan: {{name}}",
+        "cancelUpload": "Peruuta lataus",
+        "timedOut": "Lataus aikakatkaistiin",
         "dropToUpload": "Pudota tiedosto ladataksesi"
     },
     "admin": {
@@ -1441,6 +1782,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Luonnokset",
+        "searchDrafts": "Etsi luonnos…",
+        "confirmResumeTitle": "Avataanko luonnos?",
+        "confirmResumeEdit": "Luonnoksen avaaminen hylkää tämän viestin tallentamattomat muutokset.",
+        "confirmResumeWhisper": "Huoneen luonnoksen avaaminen hylkää lähettämättömän yksityisen tekstin.",
+        "confirmResumeWhisperFile": "Huoneen luonnoksen avaaminen hylkää lähettämättömän yksityisen tekstin ja liitetiedoston.",
+        "confirmResumeAction": "Hylkää ja avaa luonnos",
+        "moreMatches": "Lisää osumia",
         "open": "Avaa komentopaletti",
         "placeholder": "Siirry...",
         "noResults": "Tuloksia ei löytynyt",
@@ -1484,11 +1833,11 @@
         "members_by_default": "Uudet käyttäjät saavat automaattisesti osallistujan roolin, mikä sallii heidän puhua moderoiduissa huoneissa.",
         "allow_private_messages_from_visitors": "Määrittää, voivatko vierailijat (käyttäjät ilman puheoikeutta) lähettää yksityisviestejä.",
         "allow_query_users": "Salli käyttäjien lähettää tietokyselyjä (palvelun löytäminen) muille osallistujille.",
-        "allow_visitor_status": "Salli vierailijoiden sisällyttää tilaviesti läsnäoloonsa.",
-        "allow_visitor_nickchange": "Salli vierailijoiden vaihtaa nimimerkkiään huoneessa.",
-        "allow_voice_requests": "Salli vierailijoiden moderoidussa huoneessa pyytää puheoikeutta.",
+        "muc#roomconfig_allowvisitorstatus": "Salli vierailijoiden sisällyttää tilaviesti läsnäoloonsa.",
+        "muc#roomconfig_allowvisitornickchange": "Salli vierailijoiden vaihtaa nimimerkkiään huoneessa.",
+        "muc#roomconfig_allowvoicerequests": "Salli vierailijoiden moderoidussa huoneessa pyytää puheoikeutta.",
         "allow_subscription": "Salli käyttäjien tilata huoneen viestejä olematta läsnä. Tilaajat saavat viestejä liittymättä huoneeseen, hyödyllinen mobiilisovelluksille tai ilmoituksille.",
-        "voice_request_min_interval": "Vähimmäisodotusaika (sekunteina) saman vierailijan puheoikeuspyyntöjen välillä.",
+        "muc#roomconfig_voicerequestmininterval": "Vähimmäisodotusaika (sekunteina) saman vierailijan puheoikeuspyyntöjen välillä.",
         "enable_hats": "Ota käyttöön merkkien näyttö osallistujien nimien vieressä, jotka osoittavat erityisrooleja tai jäsenyyksiä.",
         "mam": "Ota käyttöön viestiarkisto (MAM), jotta sovellukset voivat hakea aiempia viestejä liittyessään tai yhdistäessään uudelleen. Tämä on historia, jonka osallistujat näkevät chat-sovelluksessaan."
     },
@@ -1536,7 +1885,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} reagoi viestiin '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} reagoi viestiisi",
         "see": "Näytä"
     },
     "commands": {
@@ -1621,6 +1970,65 @@
         "sent": "Viesti lähetetty. Voit poistaa tämän tuodun kohteen."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Etsi lähettäjiä…",
+            "noSenders": "Ei vastaavia lähettäjiä",
+            "title": "Suodattimet",
+            "from": "Lähettäjä",
+            "anyone": "Kuka tahansa",
+            "me": "Minä",
+            "date": "Päivämäärä",
+            "anyTime": "Milloin tahansa",
+            "custom": "Mukautettu aikaväli",
+            "start": "Ensimmäinen päivä",
+            "end": "Viimeinen päivä",
+            "contains": "Sisältää",
+            "image": "Kuvia",
+            "link": "Linkkejä",
+            "file": "Tiedostoja",
+            "poll": "Kyselyitä",
+            "clear": "Tyhjennä suodattimet",
+            "apply": "Käytä",
+            "localEmpty": "Ei osumia tämän laitteen historiassa.",
+            "archiveEmpty": "Ei muita osumia palvelimen arkistossa.",
+            "pageEmpty": "Ei muita osumia tällä sivulla. Lataa lisää tarkistaaksesi vanhemmat viestit.",
+            "invalidRange": "Ensimmäinen päivä ei saa olla viimeisen päivän jälkeen.",
+            "invalidFilters": "Täydennä tai korjaa suodattimet ennen hakua.",
+            "incomplete": "Joitakin vanhempia osumia saattaa puuttua, koska niiden sisältötiedot eivät ole saatavilla tällä laitteella.",
+            "unavailable": "Fluux ei voinut valmistella hakusuodattimia tällä laitteella."
+        },
+        "filtersBuilding": "Fluux valmistelee lähettäjä- ja sisältösuodattimia tämän laitteen historiaa varten. Tulokset tulevat näkyviin, kun valmistelu on valmis.",
+        "needsWords": "Lisää sana tai valitse lähettäjä tai sisältö Suodattimet-kohdasta hakeaksesi näiltä päiviltä",
+        "values": {
+            "mine": "Omat viestisi",
+            "link": "Viestit, joissa on linkki",
+            "image": "Viestit, joissa on kuva",
+            "file": "Viestit, joissa on tiedosto",
+            "poll": "Viestit, joissa on äänestys"
+        },
+        "chip": {
+            "from": "Lähettäjä: {{name}}",
+            "mine": "Minun lähettämäni",
+            "link": "Linkki",
+            "image": "Kuva",
+            "file": "Tiedosto",
+            "poll": "Äänestys",
+            "list": "Hakusuodattimet",
+            "after": "{{date}} jälkeen",
+            "before": "Ennen {{date}}",
+            "on": "Päivä: {{date}}",
+            "invalid": "Fluux ei ymmärrä suodatinta {{filter}}",
+            "remove": "Poista {{label}}"
+        },
+        "dates": {
+            "today": "Tänään",
+            "yesterday": "Eilen",
+            "thisMonth": "Tässä kuussa",
+            "thisYear": "Tänä vuonna"
+        },
+        "operators": {
+            "label": "Suodattimet"
+        },
         "filter": {
             "all": "Kaikki",
             "conversations": "Keskustelut",
@@ -1640,7 +2048,9 @@
         "previewBanner": "Katselet hakutuloksen esikatselua",
         "goToMessage": "Siirry viestiin",
         "loadingContext": "Ladataan viestejä…",
+        "previewCapNotice": "Esikatselu on rajattu {{limit}} viestiin. Aiemmat viestit ovat keskustelussa.",
         "errors": {
+            "serverNeedsWords": "Palvelimen arkisto tarvitsee hakusanoja, paitsi kahdenkeskisessä keskustelussa",
             "failed": "Haku epäonnistui",
             "archiveRooms": "Palvelin ei tue huoneiden arkistohakua",
             "archiveUnsupported": "Palvelin ei tue arkistohakua. Kokeile hakea keskustelun sisältä.",
@@ -1653,5 +2063,149 @@
         "edit": "{{nickname}} (muokattu): {{text}}",
         "retraction": "{{nickname}} poisti viestin",
         "messages": "{{nickname}}: {{count}} uutta viestiä"
+    },
+    "saved": {
+        "title": "Tallennetut viestit",
+        "marker": "Tallennettu",
+        "empty": "Ei tallennettuja viestejä",
+        "emptyHint": "Avaa viestin Lisää-valikko ja valitse Tallenna viesti säilyttääksesi sen täällä.",
+        "remove": "Poista tallennetuista",
+        "encrypted": "Salattu viesti",
+        "deleted": "Viesti poistettu",
+        "tryAgain": "Yritä uudelleen",
+        "full": "Tallennettujen viestien lista on täynnä ({{count}}). Poista yksi tallentaaksesi toisen.",
+        "refused": "Palvelimesi kieltäytyi tallentamasta tätä viestiä.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Tallennettu tähän keskusteluun ({{count}}). Vain sinä näet ne.",
+        "scopeLabel": "Keskustelussa {{name}}",
+        "clearScope": "Näytä kaikki tallennetut viestit",
+        "onlyYou": "Vain sinä näet tallennetut viestisi",
+        "zeroTitle": "Säilytä tärkeät viestit",
+        "factPrivate": "Vain sinä näet ne, myös huoneissa",
+        "factDevices": "Käytettävissä kaikilla laitteillasi",
+        "factOriginal": "Yksi napsautus alkuperäiseen",
+        "paneSavedOn": "Tallennettu {{date}}",
+        "panePosition": "{{index}} / {{total}}",
+        "copyOnly": "Keskustelun historiaa ei ole tällä laitteella, joten tämä on tallentamasi kopio."
+    },
+    "errorBoundary": {
+        "title": "Jokin meni pieleen",
+        "description": "Tätä Fluuxin osaa ei voitu näyttää. Muu sovellus toimii edelleen.",
+        "panel": "Tätä paneelia ei voitu näyttää.",
+        "message": "Tätä viestiä ei voitu näyttää.",
+        "retry": "Yritä uudelleen",
+        "appDescription": "Fluux kohtasi odottamattoman virheen. Uudelleenlataus yleensä korjaa sen.",
+        "renderLoopTitle": "Fluux pysäytti piirtosilmukan",
+        "renderLoopDescription": "Fluux havaitsi piirtosilmukan ja pysäytti sen ennen kuin sovellus jumittui. Tämä on virhe. Diagnostiikkatiedot auttavat meitä korjaamaan sen.",
+        "recentStateChanges": "Viimeaikaiset tilamuutokset ({{count}})",
+        "technicalDetails": "Tekniset tiedot",
+        "copyDiagnostic": "Kopioi diagnostiikkatiedot",
+        "copyFailed": "Kopiointi epäonnistui",
+        "reloadApp": "Lataa Fluux uudelleen",
+        "forceReloadHint": "Jos tämä toistuu, paina Cmd+Shift+R (Windowsissa ja Linuxissa Ctrl+Shift+R) pakottaaksesi uudelleenlatauksen."
+    },
+    "storageOutdated": {
+        "title": "Fluux päivitettiin toisessa välilehdessä",
+        "description": "Lataa tämä välilehti uudelleen käyttääksesi uutta versiota. Siihen asti historia ja haku voivat olla hitaampia.",
+        "reload": "Lataa uudelleen"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Jakamisen ehdot",
+        "shareInRoom": "Jaa lukukohtani",
+        "roomDescription": "Lähetä vain vahvistetuissa, listaamattomissa, ei-anonyymeissä, vain jäsenille tarkoitetuissa huoneissa, joissa on alle 20 läsnäolijaa ja pysyvät huonekohtaiset tunnisteet. Salatut viestit jätetään pois.",
+        "offHidesReaders": "Jakamisen poistaminen käytöstä piilottaa muiden lukukohdat ja lopettaa päivitykset, mutta ei poista arkistoituja lukukohtia.",
+        "metadata": "Huone saa lukukohtasi ja voi arkistoida sen. Huoneessa olevat voivat nähdä sen.",
+        "readThroughHere": "Luettu tähän asti:",
+        "others_one": "+{{count}} muu",
+        "others_other": "+{{count}} muuta",
+        "readerCount_one": "{{count}} lukija",
+        "readerCount_other": "{{count}} lukijaa",
+        "exactPosition": "Myöhempään kohtaan lukeneita ei näytetä tässä luettelossa.",
+        "readThrough": "Luettu tähän viestiin asti",
+        "readers": "Luettu tähän viestiin asti: {{names}}",
+        "saveFailed": "Valintaa ei voitu tallentaa tälle laitteelle. Jakaminen on tässä pois käytöstä, mutta voi jatkua sovelluksen uudelleenavaamisen jälkeen. Tarkista tallennustilan käyttöoikeus.",
+        "sharedChoice": "Asetus synkronoituu tilin päivitettyjen sovellusten välillä. Vanhemmat sovellukset voivat käyttää paikallista asetustaan.",
+        "syncFailed": "Jakaminen on tällä laitteella pois käytöstä. Tilin valintaa tai viimeisintä muutosta ei voitu vahvistaa. Muut laitteet saattavat yhä jakaa."
+    },
+    "connectionMinimum": {
+        "label": "Yhteyden vähimmäistaso",
+        "none": "Ei vähimmäistasoa",
+        "atLeast": "Taso {{level}} tai korkeampi",
+        "only": "Vain taso 3",
+        "saveReconnect": "Tallenna ja yhdistä uudelleen",
+        "description": "Koskee tätä tiliä tällä laitteella.",
+        "invalid": "Tallennettu vähimmäistaso on virheellinen tai sitä ei tueta",
+        "notSaved": "Valitsemaasi tasoa ei tallennettu, joten aiempi taso on yhä voimassa. Yritä uudelleen.",
+        "accountAddress": "Tälle tilin osoitteelle ei voi tallentaa tasoa. Kirjoita se muodossa name@example.com ilman porttia tai polkua.",
+        "refusal": {
+            "server": {
+                "title": "Palvelin ei täytä vähimmäistasoasi",
+                "body": "Kirjautumistietoja ei lähetetty. Säilytä vähimmäistaso yhdistämällä uudelleen tai muokkaamalla palvelimen osoitetta. Jos haluat silti käyttää tätä palvelinta, valitse matalampi taso."
+            },
+            "unavailable": {
+                "title": "Vähimmäistaso ei ole käytettävissä tällä laitteella",
+                "body": "Tämä laite ei pysty tarjoamaan tälle tilille tallennettua vähimmäistasoa, joten kirjautumistietoja ei lähetetty. Valitse toinen taso ja yhdistä sitten."
+            },
+            "endpoint": {
+                "title": "Vähimmäistaso vaatii suoran yhteyden",
+                "body": "Vähimmäistaso toimii vain suoralla TLS- tai STARTTLS-yhteydellä, ei WebSocket-osoitteella, joten kirjautumistietoja ei lähetetty. Jätä palvelimen osoite tyhjäksi, anna tls://- tai tcp://-osoite tai valitse ”Ei vähimmäistasoa”."
+            },
+            "changed": {
+                "title": "Vähimmäistaso muuttui kirjautumisen aikana",
+                "body": "Tämä kirjautuminen keskeytyi ennen kuin kirjautumistietoja lähetettiin. Yhdistä uudelleen käyttääksesi nyt valittua tasoa."
+            },
+            "notSaved": {
+                "title": "Vähimmäistasoa ei tallennettu",
+                "body": "Viimeisintä vähimmäistason muutostasi ei voitu tallentaa, joten aiempi taso on yhä voimassa. Kirjautumistietoja ei lähetetty. Valitse taso uudelleen tai yhdistä kirjautuaksesi aiemmalla tasolla."
+            },
+            "invalid": {
+                "title": "Vähimmäistasoa ei voitu lukea",
+                "body": "Tälle tilille tallennettua vähimmäistasoa ei voitu lukea, joten kirjautumistietoja ei lähetetty. Valitse taso ja yhdistä sitten."
+            },
+            "setup": {
+                "title": "Yhteyttä ei voitu valmistella",
+                "body": "Sovellus ei voinut valmistella yhteyttä vähimmäistasollasi, joten kirjautumistietoja ei lähetetty. Yhdistä uudelleen. Jos ongelma jatkuu, käynnistä sovellus uudelleen."
+            },
+            "account": {
+                "title": "Tarkista tilisi osoite",
+                "body": "Tällä tilin osoitteella ei voi kirjautua, joten kirjautumistietoja ei lähetetty. Kirjoita se muodossa name@example.com ilman porttia tai polkua ja yhdistä sitten."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "Tietoja TLS-tasoista",
+        "minimumTitle": "Tietoja vähimmäistasoista",
+        "rule": "Jos asetat vähimmäistason, Fluux estää kirjautumisen, kun yhteys ei täytä sitä.",
+        "scope": "Nämä tasot kuvaavat TLS-yhteyttä Fluuxin ja palvelimesi välillä, eivät viestien päästä päähän -salausta tai palvelinten välisiä yhteyksiä.",
+        "requirements": "Tasot 1–3 edellyttävät varmennettua palvelimen identiteettiä, hyväksyttyä salausmenetelmäyhdistelmää ja hyväksyttyä avaintenvaihtomenetelmää. Työpöytäsovelluksessa myös sertifikaatti, johon luotit tällä tilillä, kelpaa, vaikka et olisi verrannut sen sormenjälkeä.",
+        "requirementsMobile": "Tasot 1–3 edellyttävät varmennettua palvelimen identiteettiä, hyväksyttyä salausmenetelmäyhdistelmää ja hyväksyttyä avaintenvaihtomenetelmää. Tälle tilille luotetuksi merkitty sertifikaatti varmentaa palvelimen identiteetin, kun sen sormenjälki on täsmännyt palvelimen ylläpitäjältä saatuun sormenjälkeen. Yhteyden on silti täytettävä tason salausvaatimukset.",
+        "level": "Taso {{level}}",
+        "level1": "TLS 1.2 klassisella avaintenvaihdolla.",
+        "level2": "TLS 1.3 klassisella avaintenvaihdolla.",
+        "level3": "TLS 1.3 hybridillä kvanttiturvallisella avaintenvaihdolla (klassinen ja ML-KEM).",
+        "level0": "Taso 0 varoittaa vanhentuneesta algoritmista; sitä ei voi valita vähimmäistasoksi.",
+        "none": "Säilyttää normaalin neuvottelun lisäämättä TLS-tasovaatimusta.",
+        "accept1": "Hyväksyy tasot 1, 2 ja 3.",
+        "accept2": "Hyväksyy tasot 2 ja 3.",
+        "accept3": "Hyväksyy vain tason 3.",
+        "availability": "Uudet valinnat riippuvat siitä, mitä tämä sovellusversio voi vaatia, eivät nykyisen yhteyden tasosta."
+    },
+    "preview": {
+        "pollClosed": "Äänestys suljettu: {{title}}",
+        "photo": "Kuva",
+        "video": "Video",
+        "audio": "Ääni",
+        "code": "Koodi",
+        "text": "Teksti",
+        "pdf": "PDF",
+        "book": "Kirja",
+        "spreadsheet": "Laskentataulukko",
+        "presentation": "Esitys",
+        "document": "Asiakirja",
+        "archive": "Arkistotiedosto",
+        "file": "Tiedosto"
     }
 }

@@ -19,13 +19,15 @@ Object.defineProperty(globalThis, 'localStorage', {
 
 import { SessionLifecycleEngine, type SessionLifecycleDeps } from './sessionLifecycle'
 import { createMockClientWithSDKEvents, createMockRoom, createMockStoreRefs, createMockStores, type MockStoreBindings } from './test-utils'
-import type { Contact, StoreBindings } from './types'
+import type { Contact, SessionPhase, StoreBindings } from './types'
 import { createStoreBindings } from '../bindings/storeBindings'
+import { createDefaultStoreBindings } from './defaultStoreBindings'
 import { eventsStore } from '../stores/eventsStore'
 import { roomStore } from '../stores/roomStore'
 import { chatStore } from '../stores/chatStore'
 import { connectionStore } from '../stores/connectionStore'
 import { setupBackgroundSyncSideEffects } from './backgroundSync'
+import { setupConversationSyncSideEffects } from './conversationSyncSideEffects'
 import { NS_MAM } from './namespaces'
 import { MUC } from './modules/MUC'
 import type { MAM } from './modules/MAM'
@@ -73,8 +75,10 @@ describe('SessionLifecycleEngine', () => {
   let engine: SessionLifecycleEngine
   let ensureE2EEManager: ReturnType<typeof vi.fn>
   let emitOnline: ReturnType<typeof vi.fn>
+  let emitSessionPhase: ReturnType<typeof vi.fn<(phase: SessionPhase) => void>>
   let emitFreshSessionInputsReady: ReturnType<typeof vi.fn>
   let emitFreshSessionDiscoverySettled: ReturnType<typeof vi.fn>
+  let emitConversationListReady: ReturnType<typeof vi.fn<SessionLifecycleDeps['emitConversationListReady']>>
   let connectPresence: ReturnType<typeof vi.fn>
   let unsubscribe: () => void
   let queueOwner: MUC
@@ -97,8 +101,10 @@ describe('SessionLifecycleEngine', () => {
     modules.muc.queueRoomJoin.mockImplementation(jid => vi.fn(queueOwner.queueRoomJoin(jid)))
     ensureE2EEManager = vi.fn()
     emitOnline = vi.fn()
+    emitSessionPhase = vi.fn<(phase: SessionPhase) => void>()
     emitFreshSessionInputsReady = vi.fn()
     emitFreshSessionDiscoverySettled = vi.fn()
+    emitConversationListReady = vi.fn()
     connectPresence = vi.fn()
     const deps = {
       ...modules,
@@ -109,9 +115,10 @@ describe('SessionLifecycleEngine', () => {
       sendStanza: vi.fn().mockResolvedValue(undefined),
       emitSDK: client.emit,
       emitOnline,
+      emitSessionPhase,
       emitFreshSessionInputsReady,
       emitFreshSessionDiscoverySettled,
-      emitConversationListReady: vi.fn(),
+      emitConversationListReady,
       connectPresence,
     } as unknown as SessionLifecycleDeps
     engine = new SessionLifecycleEngine(deps)
@@ -284,6 +291,56 @@ describe('SessionLifecycleEngine', () => {
     expect(modules.muc.autojoinRoom).not.toHaveBeenCalled()
   })
 
+  // Issue #37: a bookmark discovered after a resumed session (added on another
+  // client while away) passes the same real-JID exposure gate as a fresh session.
+  describe('real-JID exposure gate on bookmark autojoin', () => {
+    const bookmark = { jid: 'exposed@conference.localhost', nick: 'alice' }
+    // disco#info readings from an ejabberd room with anonymous=false / true.
+    const nonAnonymousPublic = {
+      supportsMAM: true, supportsReactions: true, supportsHats: true, isNonAnonymous: true,
+      isPrivate: false, isIrcGateway: false, supportsModeration: true, name: 'Exposed room',
+    }
+    const semiAnonymousPublic = { ...nonAnonymousPublic, isNonAnonymous: false, name: 'Safe room' }
+
+    const connect = async (session: 'fresh' | 'resumed') => {
+      if (session === 'fresh') return engine.handleConnectionSuccess(false)
+      localStorageMock.setItem('fluux:cache-marker:me@example.com/web', '123')
+      // A long disconnect refreshes bookmarks on resumption.
+      await engine.handleConnectionSuccess(true, undefined, 180_000)
+      expect(engine.isSmResumed()).toBe(true)
+    }
+
+    beforeEach(() => {
+      roomStore.getState().addRoom(createMockRoom(bookmark.jid, { joined: false, autojoin: true, nickname: bookmark.nick }))
+      modules.muc.fetchBookmarks.mockResolvedValue({ roomsToAutojoin: [bookmark], allRoomJids: [bookmark.jid] })
+    })
+
+    it.each(['fresh', 'resumed'] as const)('%s session leaves an unacknowledged non-anonymous public room unjoined', async session => {
+      modules.muc.queryRoomFeatures.mockResolvedValue(nonAnonymousPublic)
+
+      await connect(session)
+      await vi.waitFor(() => expect(stores.room.isNonAnonymousRoomAcknowledged).toHaveBeenCalledWith(bookmark.jid))
+
+      expect(modules.muc.autojoinRoom).not.toHaveBeenCalled()
+      expect(roomStore.getState().getRoom(bookmark.jid)).toMatchObject({ joined: false, isJoining: false })
+    })
+
+    it.each([
+      ['fresh', 'acknowledged non-anonymous', nonAnonymousPublic, true],
+      ['resumed', 'acknowledged non-anonymous', nonAnonymousPublic, true],
+      ['fresh', 'semi-anonymous', semiAnonymousPublic, false],
+      ['resumed', 'semi-anonymous', semiAnonymousPublic, false],
+    ] as const)('%s session autojoins a public room that is %s, with its discovered features', async (session, _kind, features, acknowledged) => {
+      modules.muc.queryRoomFeatures.mockResolvedValue(features)
+      stores.room.isNonAnonymousRoomAcknowledged.mockReturnValue(acknowledged)
+
+      await connect(session)
+      await vi.waitFor(() => expect(modules.muc.autojoinRoom).toHaveBeenCalled())
+
+      expect(modules.muc.autojoinRoom).toHaveBeenCalledWith(bookmark.jid, bookmark.nick, { password: undefined, knownFeatures: features })
+    })
+  })
+
   // Issue #1126: unattended rejoining of a password-protected room depends on
   // the bookmark's password reaching the join on connect.
   it('autojoins a bookmarked room with its stored password', async () => {
@@ -303,17 +360,49 @@ describe('SessionLifecycleEngine', () => {
     )
   })
 
+  // Source: a room's Siri suggestion tapped on a closed iOS app opened the
+  // conversation list: the app checked it once the roster had loaded, before
+  // the bookmarks brought the room. The app waits for this flag instead.
+  describe('bookmarksLoaded', () => {
+    beforeEach(() => {
+      stores.room.markBookmarksLoaded.mockImplementation(() => roomStore.getState().markBookmarksLoaded())
+    })
+
+    it('is set by a fresh session once its bookmark fetch has answered, not before', async () => {
+      let answer!: (value: { roomsToAutojoin: never[]; allRoomJids: string[] }) => void
+      modules.muc.fetchBookmarks.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+
+      const done = engine.handleConnectionSuccess(false)
+      await vi.waitFor(() => expect(modules.muc.fetchBookmarks).toHaveBeenCalled())
+      expect(modules.roster.fetchRoster).toHaveBeenCalled()
+      expect(roomStore.getState().bookmarksLoaded).toBe(false)
+
+      answer({ roomsToAutojoin: [], allRoomJids: ['team@conference.example.com'] })
+      await done
+      expect(roomStore.getState().bookmarksLoaded).toBe(true)
+    })
+
+    it('is set by a stream resume that keeps its rooms without fetching bookmarks', async () => {
+      localStorageMock.setItem('fluux:cache-marker:me@example.com/web', '123')
+
+      await engine.handleConnectionSuccess(true, undefined, 5_000)
+
+      expect(modules.muc.fetchBookmarks).not.toHaveBeenCalled()
+      expect(roomStore.getState().bookmarksLoaded).toBe(true)
+    })
+  })
+
   describe('refreshConversationList', () => {
-    it('merges the fetched list', async () => {
-      modules.conversationSync.fetchConversations.mockResolvedValue([
-        { jid: 'alice@example.com', archived: true },
-      ])
+    it.each(['reconnect', 'readback'] as const)('merges the current %s list and reports its source', async source => {
+      const list = [{ jid: 'alice@example.com', archived: true }]
+      modules.conversationSync.fetchConversations.mockResolvedValue(list)
 
-      await engine.refreshConversationList()
+      expect(await engine.refreshConversationList(source === 'readback' ? source : undefined)).toBe(true)
 
-      expect(stores.chat.mergeServerConversations).toHaveBeenCalledWith([
-        { id: 'alice@example.com', name: 'alice', type: 'chat', archived: true },
-      ])
+      const batch = [{ id: 'alice@example.com', name: 'alice', type: 'chat', archived: true }]
+      if (source === 'readback') expect(stores.chat.mergeServerConversations).toHaveBeenCalledExactlyOnceWith(batch, true)
+      else expect(stores.chat.mergeServerConversations).toHaveBeenCalledExactlyOnceWith(batch)
+      expect(emitConversationListReady).toHaveBeenCalledExactlyOnceWith(list, source)
     })
 
     it('keeps a live list that arrived while the fetch was pending', async () => {
@@ -323,7 +412,7 @@ describe('SessionLifecycleEngine', () => {
       const refresh = engine.refreshConversationList()
       engine.mergeServerConversations([{ jid: 'alice@example.com', archived: false }])
       answer([{ jid: 'alice@example.com', archived: true }])
-      await refresh
+      expect(await refresh).toBe(false)
 
       expect(stores.chat.mergeServerConversations).toHaveBeenCalledTimes(1)
       expect(stores.chat.mergeServerConversations).toHaveBeenCalledWith([
@@ -334,10 +423,119 @@ describe('SessionLifecycleEngine', () => {
     it('merges nothing when the server gives no list', async () => {
       modules.conversationSync.fetchConversations.mockResolvedValue(null)
 
-      await engine.refreshConversationList()
+      expect(await engine.refreshConversationList()).toBe(false)
 
       expect(stores.chat.mergeServerConversations).not.toHaveBeenCalled()
     })
+  })
+
+  it.each(['resumed refresh', 'fresh setup', 'live overlap'] as const)('publishes Unarchive made during %s without dropping untouched server flags', async (path) => {
+    vi.useFakeTimers()
+    chatStore.getState().reset()
+    connectionStore.getState().setStatus('online')
+    const client = createMockClient()
+    const publish = vi.fn().mockResolvedValue(undefined)
+    Object.assign(client.internal, { conversationSync: { publishConversations: publish } })
+    const cleanupSync = setupConversationSyncSideEffects(client)
+    const bob = 'bob@example.com'
+    const carol = 'carol@example.com'
+    const serverList = [{ jid: bob, archived: true }, { jid: carol, archived: true }]
+    try {
+      chatStore.getState().addConversation({ id: bob, name: 'Bob', type: 'chat', unreadCount: 0 })
+      chatStore.getState().archiveConversation(bob)
+      chatStore.getState().addConversation({ id: carol, name: 'Carol', type: 'chat', unreadCount: 0 })
+      const bindings = createDefaultStoreBindings()
+      stores.chat.beginReconnectArchiveCapture.mockImplementation(bindings.chat.beginReconnectArchiveCapture!)
+      stores.chat.mergeServerConversations.mockImplementation(bindings.chat.mergeServerConversations)
+      emitConversationListReady.mockImplementation((list, fromFetch) => client._emit('conversationListReady', list, fromFetch))
+      emitSessionPhase.mockImplementation(phase => client._emit('sessionPhase', phase))
+      let finish!: () => void
+      const delayed = new Promise<void>(resolve => { finish = resolve })
+      let setup: Promise<void | boolean>
+      if (path === 'fresh setup') {
+        modules.roster.fetchRoster.mockReturnValue(delayed)
+        modules.conversationSync.fetchConversations.mockResolvedValue(serverList)
+        setup = engine.handleConnectionSuccess(false)
+      } else {
+        const fetched = path === 'live overlap' ? [{ jid: bob, archived: true }, { jid: carol, archived: false }] : serverList
+        modules.conversationSync.fetchConversations.mockReturnValue(delayed.then(() => fetched))
+        setup = engine.refreshConversationList()
+      }
+      await vi.advanceTimersByTimeAsync(0)
+      expect(modules.conversationSync.fetchConversations).toHaveBeenCalledTimes(1)
+
+      if (path === 'resumed refresh') {
+        chatStore.getState().addMessage({
+          type: 'chat', id: 'new-message', stanzaId: undefined, originId: undefined, conversationId: bob, from: bob,
+          body: 'New message', timestamp: new Date(Date.now() + 1_000), isOutgoing: false,
+        })
+        expect(chatStore.getState().conversationSidebarIds()).toContain(bob)
+      }
+      chatStore.getState().unarchiveConversation(bob)
+      expect(chatStore.getState().conversationSidebarIds()).toContain(bob)
+      if (path === 'live overlap') {
+        engine.mergeServerConversations(serverList)
+        expect(chatStore.getState().conversationSidebarIds()).toEqual([bob])
+        expect(chatStore.getState().archivedConversationSidebarIds()).toEqual([carol])
+      }
+      finish()
+      await setup
+      if (path === 'live overlap') {
+        expect(emitConversationListReady).toHaveBeenCalledExactlyOnceWith(serverList)
+        engine.mergeServerConversations(serverList)
+      } else {
+        expect(emitConversationListReady).toHaveBeenCalledExactlyOnceWith(serverList, 'reconnect')
+      }
+
+      expect(chatStore.getState().conversationSidebarIds()).toEqual([bob])
+      expect(chatStore.getState().archivedConversationSidebarIds()).toEqual([carol])
+      expect(chatStore.getState().conversationMeta.get(bob)?.archivedAt).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(publish).toHaveBeenCalledExactlyOnceWith([
+        { jid: bob, archived: false }, { jid: carol, archived: true },
+      ])
+
+      engine.mergeServerConversations(serverList)
+      expect(chatStore.getState().archivedConversationSidebarIds()).toContain(bob)
+    } finally {
+      cleanupSync()
+      chatStore.getState().reset()
+      connectionStore.getState().reset()
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(['fresh', 'resumed'] as const)('lets a current %s list read confirm a pending edit', async path => {
+    const bob = 'bob@example.com'
+    const active = [{ jid: bob, archived: false }]
+    const archived = [{ jid: bob, archived: true }]
+    const bindings = createDefaultStoreBindings()
+    stores.chat.beginReconnectArchiveCapture.mockImplementation(bindings.chat.beginReconnectArchiveCapture!)
+    stores.chat.mergeServerConversations.mockImplementation(bindings.chat.mergeServerConversations)
+    chatStore.getState().reset()
+    const client = createMockClient()
+    const cleanupSync = setupConversationSyncSideEffects(client)
+    emitConversationListReady.mockImplementation((...args) => client._emit('conversationListReady', ...args))
+    try {
+      engine.mergeServerConversations(archived)
+      const originalCapture = chatStore.getState().beginReconnectArchiveCapture()
+      chatStore.getState().unarchiveConversation(bob)
+      let answer!: (list: typeof active) => void
+      modules.conversationSync.fetchConversations.mockReturnValue(new Promise(resolve => { answer = resolve }))
+      const setup = path === 'fresh' ? engine.handleConnectionSuccess(false) : engine.refreshConversationList()
+      await vi.waitFor(() => expect(modules.conversationSync.fetchConversations).toHaveBeenCalledOnce())
+      chatStore.getState().archiveConversation(bob)
+      chatStore.getState().unarchiveConversation(bob)
+      answer(active)
+      await setup
+      originalCapture.finish()
+
+      engine.mergeServerConversations(archived)
+      expect(chatStore.getState().archivedConversationSidebarIds()).toEqual([bob])
+    } finally {
+      cleanupSync()
+      chatStore.getState().reset()
+    }
   })
 
   describe('freshSessionDiscoverySettled', () => {
@@ -484,14 +682,14 @@ describe('SessionLifecycleEngine', () => {
       const cleanup = setupBackgroundSyncSideEffects(client)
       try {
         connectionStore.getState().setStatus('online')
-        client._emit('online')
+        emitSessionPhase.mockImplementation((phase) => client._emit('sessionPhase', phase))
         connectionStore.getState().setServerInfo({ identities: [], domain: 'example.com', features: [NS_MAM] })
         const seen = vi.fn()
         client.internal.mam.catchUpAllConversations.mockImplementation(async () => {
           seen([...chatStore.getState().conversationEntities.keys()])
         })
         stores.chat.mergeServerConversations.mockImplementation(batch => chatStore.getState().mergeServerConversations(batch))
-        emitFreshSessionInputsReady.mockImplementation(() => client._emit('freshSessionInputsReady'))
+        emitFreshSessionInputsReady.mockImplementation((generation) => client._emit('freshSessionInputsReady', generation))
         modules.roster.fetchRoster.mockImplementation(failAfter(15_000, 'roster timeout'))
         modules.conversationSync.fetchConversations.mockImplementation(after(2_000, [
           { jid: 'alice@example.com', archived: false },

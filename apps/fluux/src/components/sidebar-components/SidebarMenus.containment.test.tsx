@@ -1,8 +1,12 @@
+import { scrollAnchorUp } from '@/test-utils/scroll'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Contact, Room } from '@fluux/sdk'
 import { ContactList } from './ContactList'
 import { RoomsList } from './RoomsList'
+
+// This owner checks menu containment, not viewport geometry (long-pickers.ts).
+vi.mock('@tanstack/react-virtual', () => import('./contactListTestVirtualizer'))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
@@ -17,6 +21,7 @@ const fixture = vi.hoisted(() => ({
   } as Room,
   startChat: vi.fn(),
   leaveRoom: vi.fn(),
+  holdPoint: { clientX: 215, clientY: 552 },
 }))
 
 vi.mock('@fluux/sdk', async (importOriginal) => ({
@@ -31,6 +36,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
 }))
 
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (select: (s: { pins: unknown[] }) => unknown) => select({ pins: [] }),
   useConnectionStore: (select: (s: unknown) => unknown) => select({ status: 'online' }),
   useRosterStore: (select: (s: unknown) => unknown) => select({
     contactSidebarEntries: () => [`offline ${fixture.contact.jid}`],
@@ -71,13 +77,15 @@ describe('issue #1790 — every sidebar long-press menu escapes the scrolling li
           {isContact ? <ContactList onStartChat={fixture.startChat} /> : <RoomsList />}
         </div>,
       )
-      const row = screen.getByText(isContact ? fixture.contact.name : fixture.room.name)
+      const name = screen.getByText(isContact ? fixture.contact.name : fixture.room.name)
+      const row = name.closest('.touch-menu-row')!
       const label = isContact ? 'contacts.startChat' : 'rooms.leaveRoom'
       expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument()
       const hold = () => {
-        fireEvent.touchStart(row, { touches: [{ clientX: 215, clientY: 552 }] })
-        act(() => vi.advanceTimersByTime(500))
-        fireEvent.touchEnd(row)
+        fireEvent.touchStart(name, { touches: [fixture.holdPoint] })
+        // The hook owns the delay; this owner checks the resulting menu.
+        act(() => vi.runOnlyPendingTimers())
+        fireEvent.touchEnd(name)
       }
       hold()
       const action = screen.getByRole('button', { name: label })
@@ -86,7 +94,9 @@ describe('issue #1790 — every sidebar long-press menu escapes the scrolling li
       expect(menu.parentElement).toBe(document.body)
       expect(screen.getByTestId('scrolling-list')).not.toContainElement(menu)
       expect(menu).toHaveClass(isContact ? 'min-w-40' : 'min-w-48')
-      expect(menu).toHaveStyle({ left: '215px', top: '552px' })
+      expect(menu).toHaveStyle({
+        left: `${fixture.holdPoint.clientX}px`, top: `${fixture.holdPoint.clientY}px`,
+      })
       fireEvent.mouseDown(action)
       expect(action).toBeInTheDocument()
       fireEvent.click(action)
@@ -97,7 +107,7 @@ describe('issue #1790 — every sidebar long-press menu escapes the scrolling li
       fireEvent.mouseDown(document.body)
       expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument()
       hold()
-      fireEvent.scroll(screen.getByTestId('scrolling-list'))
+      scrollAnchorUp(screen.getByTestId('scrolling-list'), row)
       expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument()
       hold()
       unmount()

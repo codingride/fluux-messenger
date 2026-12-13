@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Eye, EyeOff, Loader2 } from 'lucide-react'
-import { USE_V6_KEYS } from '@/e2ee/passphraseGenerator'
+import { USE_V6_KEYS } from '@fluux/openpgp-plugin'
 import { BackupRecoveryFailure } from './BackupRecoveryFailure'
 import { backupRecoveryError } from './backupRecoveryError'
 import { ModalOverlay } from './ModalOverlay'
@@ -61,6 +61,8 @@ interface RestorePassphraseDialogProps {
    * whose passphrase is the user's own saved Fluux backup code.
    */
   mode?: 'restore' | 'import'
+  /** Hide the "replaces the local key" warning for a read-only use, such as checking a backup. */
+  hideReplaceWarning?: boolean
 }
 
 /**
@@ -86,6 +88,7 @@ export function RestorePassphraseDialog({
   confirmLabel,
   isBackupCode = !USE_V6_KEYS,
   mode = 'restore',
+  hideReplaceWarning = false,
 }: RestorePassphraseDialogProps) {
   const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -198,12 +201,14 @@ export function RestorePassphraseDialog({
         </div>
 
         <div className="flex-1 overflow-y-auto min-h-0 px-5">
-          <div className="flex gap-2 p-3 mb-4 rounded-lg bg-yellow-500/10 text-xs text-fluux-muted leading-snug">
-            <AlertTriangle className="size-4 text-fluux-yellow flex-shrink-0 mt-0.5" />
-            <p className="font-medium text-fluux-text">
-              {t('settings.encryption.restoreDialogWarning')}
-            </p>
-          </div>
+          {!hideReplaceWarning && (
+            <div className="flex gap-2 p-3 mb-4 rounded-lg bg-yellow-500/10 text-xs text-fluux-muted leading-snug">
+              <AlertTriangle className="size-4 text-fluux-yellow flex-shrink-0 mt-0.5" />
+              <p className="font-medium text-fluux-text">
+                {t('settings.encryption.restoreDialogWarning')}
+              </p>
+            </div>
+          )}
 
           <label className="block text-sm text-fluux-text mb-1">
             {t('settings.encryption.restorePassphraseLabel')}
@@ -223,7 +228,7 @@ export function RestorePassphraseDialog({
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="characters"
-              className="w-full px-3 py-2 mb-4 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text font-mono tracking-widest focus:outline-none focus:border-fluux-brand disabled:opacity-50"
+              className="w-full px-3 py-2 mb-4 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text font-mono tracking-widest disabled:opacity-50"
             />
           ) : (
             <div className="relative mb-4">
@@ -243,7 +248,7 @@ export function RestorePassphraseDialog({
                   if (error) setError(null)
                 }}
                 placeholder={t('settings.encryption.restorePassphrasePlaceholder')}
-                className="w-full px-3 py-2 pe-10 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text focus:outline-none focus:border-fluux-brand disabled:opacity-50"
+                className="w-full px-3 py-2 pe-10 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text disabled:opacity-50"
               />
               {isImport && (
                 <button

@@ -28,6 +28,28 @@ OpenPGP encrypted. Public keys and synchronized settings are published to your
 XMPP account; if you choose server key backup, the private-key backup is
 encrypted before it is uploaded to your XMPP server.
 
+## Optional room read positions
+
+Room read-position sharing starts off until a private server choice is confirmed.
+Choose each room separately in its details; no additional Privacy switch is needed.
+That account-wide choice follows your updated clients. Old device-local grants
+are not uploaded. Older apps may still use their own local choices.
+Only focused viewing of incoming unencrypted messages in verified, unlisted,
+members-only, non-anonymous rooms with fewer than 20 occupants can share a
+position. Direct chats and private messages to a room occupant do not share
+these markers.
+
+A marker identifies your room occupant and the message you have read through.
+The room and its occupants can see this metadata, and the room archive may retain
+it. Turning sharing off stops future updates; it does not remove markers already
+stored by the server or other participants. Fluux hides other people’s markers while
+your own sharing is off in that room. A failed server save keeps Off suppressed
+locally and warns that other devices may still share; a failed local save warns
+that reopening may lose that suppression. The server stores only the private
+room/key/On-Off choice, never message positions in that preference item.
+Private read-position synchronization between your own devices remains separate.
+See [room read positions](ROOM_READ_MARKERS.md).
+
 ## Optional iOS push notifications
 
 Push notifications require iOS notification permission and support from your
@@ -113,7 +135,14 @@ ProcessOne's push service.
 Logout offers a choice to retain or clear local data. Clearing account data
 does not erase every shared avatar/media cache or OpenPGP key; key deletion has
 its own encryption-settings controls. Copies on servers or recipients' devices
-are outside local cleanup. On iOS and in released macOS builds, Fluux also supplies conversation identities,
+are outside local cleanup.
+
+The local minimum connection preference, including its bare-account address key,
+survives both Clear local data and the app's full local-data wipe. Cleanup must not
+silently lower a security requirement; lower it explicitly in connection settings
+instead.
+
+On iOS and in released macOS builds, Fluux also supplies conversation identities,
 names, room participant nicknames and cached images to the system for notification
 display and share suggestions. On macOS, donated communication interactions use
 account-scoped hashed handles rather than raw addresses and contain no message
@@ -154,7 +183,11 @@ receives the existing notification preview.
 Fluux includes no advertising or analytics service, remote telemetry reporting,
 or automatic crash-reporting integration. It does keep local diagnostic logs
 and an XMPP console, which can contain account or communication information.
-You can export diagnostic information yourself; review it before sharing.
+You can export diagnostic information yourself; review it before sharing. The
+desktop apps' Save diagnostics export writes a text file you choose, holding
+your system details and the last seven days of the log with chat and server
+addresses replaced; it uploads nothing. Room names, nicknames and other text a
+log line carries can remain.
 
 For requests concerning ProcessOne's push-service data, contact the privacy
 address above. For messages, uploads or account records held by your chosen

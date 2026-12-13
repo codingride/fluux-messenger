@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi, expectTypeOf } from 'vitest'
 import 'fake-indexeddb/auto'
-import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
+import { IDBFactory, IDBObjectStore, IDBIndex, IDBCursor } from 'fake-indexeddb'
 import { openDB } from 'idb'
 import type { RoomMessage } from '../core/types'
 import type { StoredMessage } from '../core/types/message-internal'
@@ -15,18 +15,24 @@ import {
   indexMessage,
   indexMessages,
   removeMessage,
+  removeConversation,
   updateMessage,
   search,
   backfillFromMessageCache,
   rebuildSearchIndex,
   clearSearchIndex,
   closeSearchIndex,
+  isPostingsReady,
+  isFilterIndexReady,
   tokenize,
   parseSearchQuery,
   _resetDBForTesting,
 } from './searchIndex'
 import { _resetDBForTesting as _resetMessageCacheDB } from './messageCache'
 import * as messageCache from './messageCache'
+import { retractChatMessageInStorage } from '../stores/shared/retractionStorage'
+import { cachedDeletions } from './savedLatestCopy'
+import { buildSavedMessage } from './savedMessageBuilder'
 import type { SearchIndexResult } from './searchIndex'
 
 // =============================================================================
@@ -62,6 +68,34 @@ function createRoomMessage(roomJid: string, overrides: Partial<RoomMessage> = {}
   }
 }
 
+/**
+ * Put the open database back in the state of one not yet copied to the time-sorted
+ * index: a search then reads the old posting lists, as an upgraded database does.
+ */
+async function useOldLists(scope = 'test@example.com') {
+  await initSearchIndex(scope)
+  const db = await openDB(`fluux-search-index:${scope}`)
+  await db.delete('search-meta', 'postings-ready')
+  db.close()
+}
+
+// Observing a no-op or initialization must not create the database being checked.
+async function readIndexState(scope = 'test@example.com') {
+  const name = `fluux-search-index:${scope}`
+  expect((await indexedDB.databases()).map(db => db.name)).toContain(name)
+  const db = await openDB(name)
+  try {
+    const stores = [...db.objectStoreNames]
+    const tx = db.transaction(stores)
+    const entries = await Promise.all(stores.map(async store => [store, {
+      keys: await tx.objectStore(store).getAllKeys(),
+      values: await tx.objectStore(store).getAll(),
+    }] as const))
+    await tx.done
+    return Object.fromEntries(entries)
+  } finally { db.close() }
+}
+
 // =============================================================================
 // Tests
 // =============================================================================
@@ -83,16 +117,35 @@ describe('searchIndex', () => {
   // tokenize
   // ===========================================================================
 
+  // FLM-1236: deleting one archived occurrence must not discard another with the same bare ID.
+  it('keeps the other archived chat searchable after deleting a selected message with a shared stanza ID', async () => {
+    const peer = 'travel@example.com'
+    const earlier = createChatMessage(peer, { from: peer, id: 'rail-directions', stanzaId: 'desk-37',
+      ownArchiveId: 'platform-directions', ownArchiveBy: 'test@example.com', body: 'Use the platform entrance' })
+    const later = { ...earlier, ownArchiveId: 'north-directions', body: 'Use the north entrance' }
+    onTestFinished(_clearRetractedIdentitiesForTesting)
+    expect(await messageCache.saveMessages('chat', [earlier, later])).toBe(true)
+    await indexMessages([earlier, later])
+    expect((await search('entrance')).map(row => row.body).sort()).toEqual([later.body, earlier.body])
+
+    expect(await retractChatMessageInStorage(peer, earlier, {}, 'test@example.com', earlier.stanzaId, true)).toBe(true)
+    expect(await messageCache.getMessage('chat', peer, earlier.id, earlier)).toMatchObject({ isRetracted: true, body: '' })
+    expect(await messageCache.getMessage('chat', peer, later.id, later)).toMatchObject({ body: later.body })
+    expect((await search('entrance')).map(row => row.body)).toEqual([later.body])
+    const saved = [earlier, later].map(row => buildSavedMessage(row, 'test@example.com'))
+    expect(await cachedDeletions(saved, 'test@example.com')).toEqual(new Set([saved[0].id]))
+  })
+
   it.each([undefined, 'archive'])('deduplicates a cached search document with prior stanza %s', async stanzaId => {
     const legacy = createRoomMessage('room@conference.example.com', {
       id: 'reused', stanzaId, occupantId: 'peer', body: 'Searchable legacy content', timestamp: new Date(1000),
     })
     const replay = { ...legacy, stanzaId: 'archive' }
     const confirmed = { ...replay }
-    await messageCache.saveRoomMessage(legacy)
+    await messageCache.saveMessage('room', legacy)
     await indexMessage(legacy)
     expect(await search('Searchable')).toHaveLength(1)
-    await messageCache.saveRoomMessage(confirmed)
+    await messageCache.saveMessage('room', confirmed)
     await indexMessage(confirmed)
     const results = await search('Searchable')
     expect(results).toHaveLength(1)
@@ -107,9 +160,9 @@ describe('searchIndex', () => {
     })
     const later = { ...legacy, stanzaId: 'later-archive', ...(difference === 'body' ? { body: 'Searchable later content' } : { timestamp: new Date(2000) }) }
     const confirmed = { ...later }
-    await messageCache.saveRoomMessage(legacy)
+    await messageCache.saveMessage('room', legacy)
     await indexMessage(legacy)
-    await messageCache.saveRoomMessage(confirmed)
+    await messageCache.saveMessage('room', confirmed)
     await indexMessage(confirmed)
     expect(await search('Searchable')).toHaveLength(2)
     await removeMessage(confirmed)
@@ -187,7 +240,8 @@ describe('searchIndex', () => {
     })
 
     it('should read a legacy document without optional identity fields', async () => {
-      await initSearchIndex('test@example.com')
+      // A legacy document has no time-sorted rows, so only the old lists find it.
+      await useOldLists()
       const db = await openDB('fluux-search-index:test@example.com')
       const tx = db.transaction(['search-tokens', 'search-docs'], 'readwrite')
       await tx.objectStore('search-docs').put({
@@ -368,6 +422,153 @@ describe('searchIndex', () => {
     })
   })
 
+  // Both read paths owe the same scoped answers; only the old lists are pinned to
+  // how they read, because the time-sorted path reads differently by design.
+  describe.each([
+    { path: 'old lists', old: true },
+    { path: 'time-sorted index', old: false },
+  ])('scoped searches read only what can appear ($path)', ({ old }) => {
+    beforeEach(async () => { if (old) await useOldLists() })
+
+    async function seed() {
+      for (let i = 0; i < 60; i++) {
+        await indexMessage(createChatMessage(i % 2 ? 'alice@example.com' : 'bob@example.com', {
+          id: `scoped-${i}`,
+          body: `common word ${i}`,
+          timestamp: new Date(1_700_000_000_000 + i * 1000),
+        }))
+      }
+      await indexMessage(createRoomMessage('dev@conference.example.com', {
+        body: 'common word in a room',
+        stanzaId: 'scoped-room',
+        timestamp: new Date(1_700_000_000_000 + 99_000),
+      }))
+    }
+
+    it('returns the newest matches of the scope, newest first', async () => {
+      await seed()
+      const results = await search('common', { conversationId: 'alice@example.com', limit: 3 })
+      expect(results.map((r) => r.messageId)).toEqual(['scoped-59', 'scoped-57', 'scoped-55'])
+      const chats = await search('common', { isRoom: false, limit: 2 })
+      expect(chats.map((r) => r.messageId)).toEqual(['scoped-59', 'scoped-58'])
+      const rooms = await search('common', { isRoom: true })
+      expect(rooms).toHaveLength(1)
+      expect(rooms[0].isRoom).toBe(true)
+    })
+
+    it.runIf(old)('never fetches a document outside the conversation or type filter', async () => {
+      await seed()
+      const fetched: string[] = []
+      const get = IDBObjectStore.prototype.get
+      const spy = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, ...args) {
+        if (this.name === 'search-docs') fetched.push(String(args[0]))
+        return get.apply(this, args)
+      })
+      const scopes = [
+        { conversationId: 'alice@example.com' },
+        { isRoom: true },
+        { isRoom: false },
+        { conversationId: 'dev@conference.example.com', isRoom: true },
+      ]
+      for (const scope of scopes) {
+        fetched.length = 0
+        const results = await search('common', { ...scope, limit: 100 })
+        expect(results.length).toBeGreaterThan(0)
+        const allowed = new Set(results.map((r) => r.indexId))
+        expect(fetched.length).toBe(allowed.size)
+        expect(fetched.every((id) => allowed.has(id))).toBe(true)
+      }
+      spy.mockRestore()
+    })
+
+    it('matches an unscoped search filtered afterwards, ties and phrases included', async () => {
+      for (let i = 0; i < 40; i++) {
+        await indexMessage(createChatMessage(i % 3 ? 'alice@example.com' : 'bob@example.com', {
+          id: `tie-${i}`,
+          body: i % 4 ? `common word ${i}` : `common phrase here ${i}`,
+          timestamp: new Date(1_700_000_000_000 + Math.floor(i / 4) * 1000),
+        }))
+      }
+      await indexMessage(createRoomMessage('dev@conference.example.com', {
+        body: 'common phrase here in a room', stanzaId: 'tie-room',
+        timestamp: new Date(1_700_000_000_000 + 3000),
+      }))
+      const all = await search('common', { limit: 1000 })
+      const phraseAll = await search('"common phrase"', { limit: 1000 })
+      const cases: Array<[string, { conversationId?: string; isRoom?: boolean }, (r: SearchIndexResult) => boolean]> = [
+        ['common', { conversationId: 'alice@example.com' }, (r) => r.conversationId === 'alice@example.com'],
+        ['common', { isRoom: false }, (r) => !r.isRoom],
+        ['common', { conversationId: 'dev@conference.example.com', isRoom: true }, (r) => r.isRoom && r.conversationId === 'dev@conference.example.com'],
+        ['common', { conversationId: 'nobody@example.com' }, () => false],
+        ['"common phrase"', { conversationId: 'bob@example.com' }, (r) => r.conversationId === 'bob@example.com'],
+      ]
+      for (const [query, scope, keep] of cases) {
+        const base = query.startsWith('"') ? phraseAll : all
+        for (const limit of [1, 5, 1000]) {
+          const got = await search(query, { ...scope, limit })
+          expect(got.map((r) => r.indexId)).toEqual(base.filter(keep).slice(0, limit).map((r) => r.indexId))
+        }
+      }
+    })
+
+    it('fetches no excluded document when the limit truncates or a retraction is skipped', async () => {
+      await seed()
+      vi.spyOn(messageCache, 'areRetractedInCache').mockImplementation(async (messages) =>
+        messages.map((m) => m.id === 'scoped-59'))
+      const fetched: string[] = []
+      const get = IDBObjectStore.prototype.get
+      vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, ...args) {
+        if (this.name === 'search-docs') fetched.push(String(args[0]))
+        return get.apply(this, args)
+      })
+      const results = await search('common', { conversationId: 'alice@example.com', limit: 2 })
+      expect(results.map((r) => r.messageId)).toEqual(['scoped-57', 'scoped-55'])
+      expect(fetched.every((id) => id.startsWith('chat:alice@example.com'))).toBe(true)
+      vi.restoreAllMocks()
+    })
+
+    it.runIf(old)('probes one rare candidate without enumerating the conversation', async () => {
+      for (let i = 0; i < 80; i++) {
+        await indexMessage(createChatMessage('alice@example.com', {
+          id: `busy-${i}`, body: `ordinary chatter ${i}`,
+          timestamp: new Date(1_700_000_000_000 + i * 1000),
+        }))
+      }
+      await indexMessage(createChatMessage('alice@example.com', {
+        id: 'rare-1', body: 'ordinary zebrafish sighting',
+        timestamp: new Date(1_700_000_100_000),
+      }))
+      const getAllKeys = vi.spyOn(IDBIndex.prototype, 'getAllKeys')
+      const step = vi.spyOn(IDBCursor.prototype, 'continue')
+      const results = await search('zebrafish', { conversationId: 'alice@example.com' })
+      expect(results.map((r) => r.messageId)).toEqual(['rare-1'])
+      // A conversation-wide enumeration would collect keys or step the cursor once per message.
+      expect(getAllKeys).not.toHaveBeenCalled()
+      expect(step.mock.calls.length).toBeLessThan(5)
+      vi.restoreAllMocks()
+    })
+
+    it('judges retractions only for the documents it walks, not every match', async () => {
+      await seed()
+      const spy = vi.spyOn(messageCache, 'areRetractedInCache')
+      const results = await search('common', { limit: 3 })
+      expect(results.map(r => r.stanzaId ?? r.messageId)).toEqual(['scoped-room', 'scoped-59', 'scoped-58'])
+      const judged = spy.mock.calls.reduce((n, [messages]) => n + messages.length, 0)
+      expect(judged).toBeGreaterThan(0)
+      expect(judged).toBeLessThan(30)
+      spy.mockRestore()
+    })
+
+    it('fills the limit past a retracted newest match', async () => {
+      await seed()
+      vi.spyOn(messageCache, 'areRetractedInCache').mockImplementation(async (messages) =>
+        messages.map((m) => m.id === 'scoped-59'))
+      const results = await search('common', { isRoom: false, limit: 2 })
+      expect(results.map((r) => r.messageId)).toEqual(['scoped-58', 'scoped-57'])
+      vi.restoreAllMocks()
+    })
+  })
+
   // ===========================================================================
   // Conversation filtering
   // ===========================================================================
@@ -399,6 +600,116 @@ describe('searchIndex', () => {
       const results = await search('deploy', { conversationId: 'dev@conference.example.com' })
       expect(results).toHaveLength(1)
       expect(results[0].conversationId).toBe('dev@conference.example.com')
+    })
+  })
+
+  describe('removeConversation', () => {
+    async function storedTokens(): Promise<Map<string, string[]>> {
+      const db = await openDB('fluux-search-index:test@example.com')
+      try {
+        const rows = await db.getAll('search-tokens') as { token: string; postings: string[] }[]
+        return new Map(rows.map(row => [row.token, row.postings]))
+      } finally { db.close() }
+    }
+
+    it('drops every document and posting of a deleted chat, and nothing else', async () => {
+      await indexMessage(createChatMessage('alice@example.com', { id: 'a1', body: 'secret alpaca plans' }))
+      await indexMessage(createChatMessage('alice@example.com', { id: 'a2', body: 'secret second note' }))
+      await indexMessage(createChatMessage('bob@example.com', { id: 'b1', body: 'secret meeting' }))
+      await indexMessage(createRoomMessage('alice@example.com', { stanzaId: 's1', body: 'secret room talk' }))
+
+      await removeConversation('chat', 'alice@example.com')
+
+      const results = await search('secret')
+      expect(results.map(r => [r.conversationId, r.isRoom]).sort()).toEqual([
+        ['alice@example.com', true], ['bob@example.com', false],
+      ])
+      expect(await search('alpaca')).toEqual([])
+      const tokens = await storedTokens()
+      // A token only the deleted chat used is gone, not left with an empty list.
+      expect(tokens.has('alpaca')).toBe(false)
+      expect(tokens.get('secret')).toHaveLength(2)
+    })
+
+    it('drops a deleted room without touching a chat sharing its JID', async () => {
+      await indexMessage(createRoomMessage('dev@conference.example.com', { stanzaId: 's1', body: 'deploy tonight' }))
+      await indexMessage(createRoomMessage('dev@conference.example.com', { stanzaId: 's2', body: 'deploy tomorrow' }))
+      await indexMessage(createChatMessage('dev@conference.example.com', { id: 'c1', body: 'deploy privately' }))
+
+      await removeConversation('room', 'dev@conference.example.com')
+
+      expect(await search('deploy')).toEqual([expect.objectContaining({ isRoom: false, body: 'deploy privately' })])
+      expect((await storedTokens()).has('tonight')).toBe(false)
+    })
+
+    it('is a no-op for a conversation with no documents', async () => {
+      await indexMessage(createChatMessage('bob@example.com', { body: 'still here' }))
+      await removeConversation('chat', 'nobody@example.com')
+      expect(await search('still')).toHaveLength(1)
+    })
+
+    it('purges only the named account scope', async () => {
+      await indexMessage(createChatMessage('alice@example.com', { body: 'scoped secret' }))
+      setStorageScopeJid('other@example.com')
+      await indexMessage(createChatMessage('alice@example.com', { body: 'scoped secret' }))
+      await removeConversation('chat', 'alice@example.com', 'test@example.com')
+      expect(await search('scoped')).toHaveLength(1)
+      setStorageScopeJid('test@example.com')
+      expect(await search('scoped')).toEqual([])
+    })
+  })
+
+  describe('schema upgrade', () => {
+    it('opens a database whose docs store already has the identityKeys index', async () => {
+      // A version bump must not re-create an index an earlier upgrade made:
+      // IndexedDB throws ConstraintError and the whole index stops opening.
+      await closeSearchIndex()
+      const legacy = await openDB('fluux-search-index:test@example.com', 2, {
+        upgrade(db) {
+          db.createObjectStore('search-tokens', { keyPath: 'token' })
+          const docs = db.createObjectStore('search-docs', { keyPath: 'indexId' })
+          docs.createIndex('timestamp', 'timestamp')
+          docs.createIndex('conversationId', 'conversationId')
+          docs.createIndex('identityKeys', 'identityKeys', { multiEntry: true })
+          db.createObjectStore('search-meta', { keyPath: 'key' })
+        },
+      })
+      legacy.close()
+      _resetDBForTesting()
+
+      await expect(initSearchIndex('test@example.com')).resolves.toBeUndefined()
+      await indexMessage(createChatMessage('alice@example.com', { body: 'upgraded fine' }))
+      expect(await search('upgraded')).toHaveLength(1)
+    })
+
+    async function docIndexNames(): Promise<string[]> {
+      const db = await openDB('fluux-search-index:test@example.com')
+      try { return [...db.transaction('search-docs').store.indexNames].sort() } finally { db.close() }
+    }
+
+    it('drops the unused timestamp index from an existing docs store', async () => {
+      // Results are sorted in memory, so nothing reads a timestamp index.
+      await closeSearchIndex()
+      const legacy = await openDB('fluux-search-index:test@example.com', 3, {
+        upgrade(db) {
+          db.createObjectStore('search-tokens', { keyPath: 'token' })
+          const docs = db.createObjectStore('search-docs', { keyPath: 'indexId' })
+          docs.createIndex('timestamp', 'timestamp')
+          docs.createIndex('conversationId', 'conversationId')
+          docs.createIndex('identityKeys', 'identityKeys', { multiEntry: true })
+          db.createObjectStore('search-meta', { keyPath: 'key' })
+        },
+      })
+      legacy.close()
+      _resetDBForTesting()
+
+      await initSearchIndex('test@example.com')
+      expect(await docIndexNames()).toEqual(['conversationId', 'docNo', 'identityKeys'])
+    })
+
+    it('creates no timestamp index on a fresh docs store', async () => {
+      await initSearchIndex('test@example.com')
+      expect(await docIndexNames()).toEqual(['conversationId', 'docNo', 'identityKeys'])
     })
   })
 
@@ -491,13 +802,12 @@ describe('searchIndex', () => {
       expect(results[0].conversationId).toBe('alice@example.com')
     })
 
-    it('should handle removing non-existent message gracefully', async () => {
-      const msg = createChatMessage('alice@example.com', {
-        body: 'Never indexed',
-      })
-
-      // Should not throw
-      await removeMessage(msg)
+    it('leaves stored data unchanged when removing a missing message', async () => {
+      await indexMessage(createChatMessage('alice@example.com', { id: 'kept', body: 'Existing review' }))
+      const before = await readIndexState()
+      await removeMessage(createChatMessage('alice@example.com', { id: 'missing', body: 'Never indexed' }))
+      expect(await readIndexState()).toEqual(before)
+      expect((await search('existing')).map(r => r.messageId)).toEqual(['kept'])
     })
 
     // The end of the window a remote search used to open: the projection now
@@ -741,14 +1051,14 @@ describe('searchIndex', () => {
 
     it('promotes an indexed row even when its twin is cached in the same transaction', async () => {
       const bare = createChatMessage('alice@example.com', { id: 'reused', body: 'original first' })
-      await messageCache.saveMessage(bare)
+      await messageCache.saveMessage('chat', bare)
       await indexMessage(bare)
       const first = { ...bare, stanzaId: 'archive-first' }
       const second = { ...bare, stanzaId: 'archive-second', body: 'untouched second' }
 
-      await messageCache.saveMessages([first, second])
+      await messageCache.saveMessages('chat', [first, second])
       await indexMessages([first, second])
-      const corrected = await messageCache.applyChatCorrection(first.conversationId, first.stanzaId, {
+      const corrected = await messageCache.applyCorrection('chat', first.conversationId, first.stanzaId, {
         body: 'corrected first', isEdited: true,
       }, { actorJid: first.from })
       expect(corrected).toBeTruthy()
@@ -758,7 +1068,7 @@ describe('searchIndex', () => {
       expect(await search('corrected')).toHaveLength(1)
       expect(await search('untouched')).toHaveLength(1)
       expect(await indexedIds()).toHaveLength(2)
-      const [copy] = await messageCache.findChatMessageCopies(first.conversationId, corrected!)
+      const [copy] = await messageCache.findMessageCopies('chat', first.conversationId, corrected!)
       await removeMessage(copy.message, undefined, copy)
       expect(await search('first')).toEqual([])
       expect(await search('untouched')).toHaveLength(1)
@@ -767,16 +1077,16 @@ describe('searchIndex', () => {
 
     it.each(['stanzaId', 'originId'] as const)('rekeys a document before revoking its cached %s alias', async tier => {
       const original = createChatMessage('alice@example.com', { id: 'revoked', [tier]: 'rejected', body: 'obsolete content' })
-      await messageCache.saveMessage(original)
+      await messageCache.saveMessage('chat', original)
       await indexMessage(original)
-      await messageCache.updateMessage(original.conversationId, original.id, { [tier]: undefined }, original.from)
-      const current = await messageCache.getMessage(original.conversationId, original.id)
+      await messageCache.updateMessage('chat', original.conversationId, original.id, { [tier]: undefined }, original.from)
+      const current = await messageCache.getMessage('chat', original.conversationId, original.id)
       expect(current?.[tier]).toBeUndefined()
       expect(await search('obsolete')).toEqual([expect.objectContaining({ [tier]: undefined })])
       await indexMessage(original)
       expect(await indexedIds()).toHaveLength(1)
       expect(await search('obsolete')).toEqual([expect.objectContaining({ [tier]: undefined })])
-      const corrected = await messageCache.applyChatCorrection(original.conversationId, original.id, {
+      const corrected = await messageCache.applyCorrection('chat', original.conversationId, original.id, {
         body: 'replacement content', isEdited: true,
       }, { actorJid: original.from })
       await updateMessage(corrected!)
@@ -789,9 +1099,9 @@ describe('searchIndex', () => {
     it('finds both twins in one conversation', async () => {
       const first = twin('alice@example.com', 'archive-1', 'twin first')
       const second = twin('alice@example.com', 'archive-2', 'twin second')
-      await messageCache.saveMessage(first)
+      await messageCache.saveMessage('chat', first)
       await indexMessage(first)
-      await messageCache.saveMessage(second)
+      await messageCache.saveMessage('chat', second)
       await indexMessage(second)
 
       expect((await search('twin')).map(r => r.body).sort()).toEqual(['twin first', 'twin second'])
@@ -815,7 +1125,7 @@ describe('searchIndex', () => {
       const second = twin('alice@example.com', 'archive-2', 'twin second')
       const elsewhere = twin('bob@example.com', 'archive-3', 'twin elsewhere')
       for (const message of [first, second, elsewhere]) {
-        await messageCache.saveMessage(message)
+        await messageCache.saveMessage('chat', message)
         await indexMessage(message)
       }
       expect(await indexedIds()).toHaveLength(3)
@@ -834,10 +1144,10 @@ describe('searchIndex', () => {
 
     it('keeps one document for a message whose archive id arrives after it was indexed', async () => {
       const bare = createChatMessage('alice@example.com', { id: 'late-archive', body: 'late archive body' })
-      await messageCache.saveMessage(bare)
+      await messageCache.saveMessage('chat', bare)
       await indexMessage(bare)
       const confirmed = { ...bare, stanzaId: 'archive-late' }
-      await messageCache.saveMessage(confirmed)
+      await messageCache.saveMessage('chat', confirmed)
       await indexMessage(confirmed)
 
       expect(await search('late')).toHaveLength(1)
@@ -849,11 +1159,11 @@ describe('searchIndex', () => {
 
     it('removes a document keyed by a tier the surviving row absorbed', async () => {
       const bare = createChatMessage('alice@example.com', { id: 'absorbed', body: 'absorbed body' })
-      await messageCache.saveMessage(bare)
+      await messageCache.saveMessage('chat', bare)
       await indexMessage(bare)
       const confirmed = { ...bare, stanzaId: 'archive-absorbed' }
-      await messageCache.saveMessage(confirmed)
-      const [copy] = await messageCache.findChatMessageCopies('alice@example.com', confirmed)
+      await messageCache.saveMessage('chat', confirmed)
+      const [copy] = await messageCache.findMessageCopies('chat', 'alice@example.com', confirmed)
 
       await removeMessage(copy.message, undefined, { ids: copy.ids, identityKeys: copy.identityKeys })
 
@@ -862,7 +1172,7 @@ describe('searchIndex', () => {
 
     it('keeps another twin that holds a conflicting archive id when a lower rung is dropped', async () => {
       const other = twin('alice@example.com', 'archive-other', 'twin other')
-      await messageCache.saveMessage(other)
+      await messageCache.saveMessage('chat', other)
       await indexMessage(other)
 
       await removeMessage({ ...other, stanzaId: 'archive-mine', body: 'twin mine' })
@@ -873,8 +1183,8 @@ describe('searchIndex', () => {
     it.each([true, false])('rebuilds a legacy index with completion marker %s', async completed => {
       const first = twin('alice@example.com', 'archive-1', 'twin first')
       const second = twin('alice@example.com', 'archive-2', 'twin second')
-      await messageCache.saveMessage(first)
-      await messageCache.saveMessage(second)
+      await messageCache.saveMessage('chat', first)
+      await messageCache.saveMessage('chat', second)
       await initSearchIndex('test@example.com')
       const db = await openDB('fluux-search-index:test@example.com')
       const tx = db.transaction(['search-tokens', 'search-docs', 'search-meta'], 'readwrite')
@@ -903,17 +1213,17 @@ describe('searchIndex', () => {
     it.each(['index', 'update', 'remove', 'closure'] as const)(
       'preserves an unpromoted fallback owned by another cached row during %s', async operation => {
         const bare = createChatMessage('alice@example.com', { id: 'reused', body: 'twin original' })
-        await messageCache.saveMessage(bare)
+        await messageCache.saveMessage('chat', bare)
         await indexMessage(bare)
-        await messageCache.saveMessage({ ...bare, stanzaId: 'archive-original' })
+        await messageCache.saveMessage('chat', { ...bare, stanzaId: 'archive-original' })
         const other = { ...bare, stanzaId: 'archive-other', body: 'twin other' }
-        await messageCache.saveMessage(other)
+        await messageCache.saveMessage('chat', other)
 
         if (operation === 'index') await indexMessage(other)
         if (operation === 'update') await updateMessage({ ...other, body: 'twin corrected', isEdited: true })
         if (operation === 'remove') await removeMessage(other)
         if (operation === 'closure') {
-          const [copy] = await messageCache.findChatMessageCopies(other.conversationId, other)
+          const [copy] = await messageCache.findMessageCopies('chat', other.conversationId, other)
           await removeMessage(copy.message, undefined, copy)
         }
 
@@ -926,10 +1236,10 @@ describe('searchIndex', () => {
       const original = createChatMessage('alice@example.com', {
         id: 'z', [tier === 'promotedOrigin' ? 'originId' : tier]: 'stable-identity', body: 'original text',
       })
-      await messageCache.saveMessage(original)
+      await messageCache.saveMessage('chat', original)
       await indexMessage(original)
-      await messageCache.saveMessage({ ...original, id: 'a', ...(tier === 'promotedOrigin' ? { stanzaId: 'archive' } : {}) })
-      const corrected = await messageCache.applyChatCorrection(original.conversationId, 'a', {
+      await messageCache.saveMessage('chat', { ...original, id: 'a', ...(tier === 'promotedOrigin' ? { stanzaId: 'archive' } : {}) })
+      const corrected = await messageCache.applyCorrection('chat', original.conversationId, 'a', {
         body: 'corrected text', isEdited: true,
       }, { actorJid: original.from })
       expect(corrected?.id).toBe('a')
@@ -1013,9 +1323,12 @@ describe('searchIndex', () => {
       expect(results).toHaveLength(1)
     })
 
-    it('should handle empty array', async () => {
+    it('leaves stored data unchanged for an empty batch', async () => {
+      await indexMessage(createChatMessage('alice@example.com', { id: 'kept', body: 'Existing review' }))
+      const before = await readIndexState()
       await indexMessages([])
-      // Should not throw
+      expect(await readIndexState()).toEqual(before)
+      expect((await search('existing')).map(r => r.messageId)).toEqual(['kept'])
     })
   })
 
@@ -1084,10 +1397,13 @@ describe('searchIndex', () => {
   // ===========================================================================
 
   describe('initSearchIndex', () => {
-    it('should create the database without errors', async () => {
+    it('initializes the search store layout', async () => {
       await closeSearchIndex()
       _resetDBForTesting()
-      await expect(initSearchIndex('user@example.com')).resolves.not.toThrow()
+      await initSearchIndex('user@example.com')
+      expect(Object.keys(await readIndexState('user@example.com'))).toEqual([
+        'search-docs', 'search-meta', 'search-postings', 'search-tokens',
+      ])
     })
   })
 
@@ -1102,8 +1418,8 @@ describe('searchIndex', () => {
         ? createChatMessage('peer@example.com', { id: `m-${i}`, body: 'shared original', timestamp: new Date(i) })
         : createRoomMessage('room@example.com', { id: `m-${i}`, stanzaId: `archive-${i}`, body: 'shared original', timestamp: new Date(i) }))
       const saveRows = async (messages: typeof rows) => {
-        if (kind === 'chat') await messageCache.saveMessages(messages as StoredMessage[])
-        else await messageCache.saveRoomMessages(messages as RoomMessage[])
+        if (kind === 'chat') await messageCache.saveMessages('chat', messages as StoredMessage[])
+        else await messageCache.saveMessages('room', messages as RoomMessage[])
       }
       await saveRows(rows)
       const get = IDBObjectStore.prototype.get, put = IDBObjectStore.prototype.put, remove = IDBObjectStore.prototype.delete
@@ -1148,13 +1464,18 @@ describe('searchIndex', () => {
     })
   })
 
-  it('removes an obsolete fallback while retaining an unchanged enriched document', async () => {
+  it.each([false, true])('removes an obsolete fallback while retaining an unchanged enriched document (legacy=%s)', async legacy => {
+    if (legacy) await useOldLists()
     const original = createRoomMessage('room@example.com', { id: 'original', originId: 'origin', occupantId: 'occupant', body: 'obsolete caption' })
     const current = { ...backfillRoomStanzaId(original, { ...original, stanzaId: 'archive-original' }), body: '', isEdited: true }
     await indexMessage(original)
     await indexMessage(current)
     expect(await search('obsolete')).toHaveLength(1)
-    await messageCache.saveRoomMessages([current])
+    if (legacy) {
+      const db = await openDB('fluux-search-index:test@example.com')
+      try { expect(await db.count('search-tokens')).toBeGreaterThan(0) } finally { db.close() }
+    }
+    await messageCache.saveMessages('room', [current])
     const put = vi.spyOn(IDBObjectStore.prototype, 'put')
     try {
       await indexMessages([original, current])
@@ -1179,8 +1500,8 @@ describe('searchIndex', () => {
         const rows = Array.from({ length: 552 }, (_, i) => kind === 'chat'
           ? createChatMessage('peer@example.com', { id: `m-${String(i).padStart(3, '0')}`, body: 'searchable fixture', timestamp: new Date(i) })
           : createRoomMessage('room@example.com', { id: `m-${String(i).padStart(3, '0')}`, body: 'searchable fixture', timestamp: new Date(i) }))
-        if (kind === 'chat') await messageCache.saveMessages(rows as StoredMessage[])
-        else await messageCache.saveRoomMessages(rows as RoomMessage[])
+        if (kind === 'chat') await messageCache.saveMessages('chat', rows as StoredMessage[])
+        else await messageCache.saveMessages('room', rows as RoomMessage[])
         const resolve = messageCache.resolveMessagesForIndex
         let calls = 0
         const fault = vi.spyOn(messageCache, 'resolveMessagesForIndex').mockImplementation((...args) => {
@@ -1214,21 +1535,21 @@ describe('searchIndex', () => {
         createChatMessage('alice@example.com', { id: 'first', body: 'searchable first' }),
         createChatMessage('alice@example.com', { id: 'second', body: 'searchable second' }),
       ]
-      await messageCache.saveMessages(rows)
+      await messageCache.saveMessages('chat', rows)
       let start!: () => void
       let release!: () => void
       const started = new Promise<void>(resolve => { start = resolve })
       const released = new Promise<void>(resolve => { release = resolve })
       const iterate = messageCache.iterateAllMessages
       let scans = 0
-      const pause = vi.spyOn(messageCache, 'iterateAllMessages').mockImplementation(async (size, batch) => {
-        if (++scans === 1) {
-          await batch([rows[0]])
+      const pause = vi.spyOn(messageCache, 'iterateAllMessages').mockImplementation(async (kind, size, batch) => {
+        if (kind === 'chat' && ++scans === 1) {
+          await batch([rows[0]] as never)
           start()
           await released
-          await batch([rows[1]])
+          await batch([rows[1]] as never)
         } else {
-          await iterate(size, batch)
+          await iterate(kind, size, batch as never)
         }
       })
       const run = (kind: string) => kind === 'backfill' ? backfillFromMessageCache() : rebuildSearchIndex()
@@ -1263,11 +1584,11 @@ describe('searchIndex', () => {
 
     it('should index existing chat messages from messageCache', async () => {
       // Seed messageCache with some messages
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'old-chat-1',
         body: 'Historical chat message one',
       }))
-      await messageCache.saveMessage(createChatMessage('bob@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('bob@example.com', {
         id: 'old-chat-2',
         body: 'Historical chat message two',
       }))
@@ -1279,7 +1600,7 @@ describe('searchIndex', () => {
     })
 
     it('should index existing room messages from messageCache', async () => {
-      await messageCache.saveRoomMessage(createRoomMessage('dev@conference.example.com', {
+      await messageCache.saveMessage('room', createRoomMessage('dev@conference.example.com', {
         id: 'old-room-1',
         stanzaId: 'stanza-old-1',
         body: 'Historical room discussion',
@@ -1293,7 +1614,7 @@ describe('searchIndex', () => {
     })
 
     it('should not run twice (idempotent)', async () => {
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'backfill-msg',
         body: 'Backfill test message',
       }))
@@ -1302,7 +1623,7 @@ describe('searchIndex', () => {
       expect(await search('backfill')).toHaveLength(1)
 
       // Add another message to messageCache after backfill
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'post-backfill-msg',
         body: 'Post backfill only message',
       }))
@@ -1316,11 +1637,11 @@ describe('searchIndex', () => {
     })
 
     it('should handle mixed chat and room messages', async () => {
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'mixed-chat',
         body: 'Searchable content in chat',
       }))
-      await messageCache.saveRoomMessage(createRoomMessage('room@conference.example.com', {
+      await messageCache.saveMessage('room', createRoomMessage('room@conference.example.com', {
         id: 'mixed-room',
         stanzaId: 'stanza-mixed',
         body: 'Searchable content in room',
@@ -1360,7 +1681,7 @@ describe('searchIndex', () => {
       expect(await search('directly')).toHaveLength(1)
 
       // Seed messageCache with different messages
-      await messageCache.saveMessage(createChatMessage('bob@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('bob@example.com', {
         id: 'cache-msg',
         body: 'Message from cache only',
       }))
@@ -1376,13 +1697,13 @@ describe('searchIndex', () => {
     })
 
     it('should return total count of messages indexed', async () => {
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'count-1', body: 'First message',
       }))
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'count-2', body: 'Second message',
       }))
-      await messageCache.saveRoomMessage(createRoomMessage('room@conference.example.com', {
+      await messageCache.saveMessage('room', createRoomMessage('room@conference.example.com', {
         id: 'count-3', stanzaId: 'stanza-count-3', body: 'Third message',
       }))
 
@@ -1392,14 +1713,14 @@ describe('searchIndex', () => {
 
     it('should allow backfill to run again after rebuild', async () => {
       // First backfill
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'phase1', body: 'Phase one message',
       }))
       await backfillFromMessageCache()
       expect(await search('phase')).toHaveLength(1)
 
       // Add more messages
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'phase2', body: 'Phase two message',
       }))
 
@@ -1428,7 +1749,7 @@ describe('searchIndex', () => {
       // index database.
       const totalMessages = 520
       for (let i = 0; i < totalMessages; i++) {
-        await messageCache.saveMessage(createChatMessage('alice@example.com', {
+        await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
           id: `bulk-${i}`,
           body: `Searchable bulk message number ${i}`,
           timestamp: new Date(Date.now() - i * 1000),
@@ -1446,7 +1767,7 @@ describe('searchIndex', () => {
     it('should complete when room message count exceeds batch size', async () => {
       const totalMessages = 520
       for (let i = 0; i < totalMessages; i++) {
-        await messageCache.saveRoomMessage(createRoomMessage('dev@conference.example.com', {
+        await messageCache.saveMessage('room', createRoomMessage('dev@conference.example.com', {
           id: `bulk-room-${i}`,
           stanzaId: `stanza-bulk-${i}`,
           body: `Searchable bulk room message ${i}`,
@@ -1462,13 +1783,13 @@ describe('searchIndex', () => {
     })
 
     it('should invoke onProgress callback with indexed count and total', async () => {
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'prog-1', body: 'First progress message',
       }))
-      await messageCache.saveMessage(createChatMessage('bob@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('bob@example.com', {
         id: 'prog-2', body: 'Second progress message',
       }))
-      await messageCache.saveRoomMessage(createRoomMessage('room@conference.example.com', {
+      await messageCache.saveMessage('room', createRoomMessage('room@conference.example.com', {
         id: 'prog-3', stanzaId: 'stanza-prog-3', body: 'Third progress message',
       }))
 
@@ -1488,7 +1809,7 @@ describe('searchIndex', () => {
     })
 
     it('should not fail when onProgress is not provided', async () => {
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'no-prog', body: 'No progress callback',
       }))
 
@@ -1526,7 +1847,7 @@ describe('searchIndex', () => {
 
       // Seed messageCache with a message after clear
       const messageCache = await import('./messageCache')
-      await messageCache.saveMessage(createChatMessage('alice@example.com', {
+      await messageCache.saveMessage('chat', createChatMessage('alice@example.com', {
         id: 'post-clear',
         body: 'Post clear backfill message',
       }))
@@ -1536,9 +1857,17 @@ describe('searchIndex', () => {
       expect(await search('post clear')).toHaveLength(1)
     })
 
-    it('should not throw on empty index', async () => {
+    it('restores empty ready storage when clearing an empty index', async () => {
+      await initSearchIndex('test@example.com')
+      const db = await openDB('fluux-search-index:test@example.com')
+      try { await db.clear('search-meta') } finally { db.close() }
       await clearSearchIndex()
-      // Should not throw
+      const state = await readIndexState()
+      for (const [store, rows] of Object.entries(state)) {
+        if (store !== 'search-meta') expect(rows).toEqual({ keys: [], values: [] })
+      }
+      expect(await isPostingsReady()).toBe(true)
+      expect(await isFilterIndexReady()).toBe(true)
     })
   })
 

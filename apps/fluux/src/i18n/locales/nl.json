@@ -1,5 +1,6 @@
 {
     "common": {
+        "suggestionLimit": "{{shown}} van {{total}} getoond. Typ verder om te verfijnen",
         "cancel": "Annuleren",
         "save": "Opslaan",
         "saving": "Opslaan...",
@@ -22,6 +23,29 @@
         "dismiss": "Verwerpen"
     },
     "login": {
+        "certificate": {
+            "mobileIntro": "Voer de SHA-256-vingerafdruk in die je van de serverbeheerder hebt gekregen, niet de vingerafdruk die hier staat.",
+            "administratorFingerprint": "Vingerafdruk van de serverbeheerder",
+            "review": "Certificaat bekijken",
+            "intro": "Fluux kon niet controleren wie dit certificaat heeft uitgegeven. Als je serverbeheerder je de SHA-256-vingerafdruk heeft gegeven, kun je die hieronder controleren. Je wachtwoord wordt pas verstuurd nadat je het certificaat vertrouwt en de verbinding is gecontroleerd.",
+            "account": "Account",
+            "domain": "Server",
+            "address": "Adres",
+            "validity": "Geldig van {{from}} tot {{to}}",
+            "fingerprint": "SHA-256-vingerafdruk",
+            "paste": "Vingerafdruk van je serverbeheerder (optioneel)",
+            "risk": "Als je dit leeg laat, vertrouw je het getoonde certificaat zonder het te controleren. Iedereen die deze verbinding kan onderscheppen, zou een ander certificaat kunnen tonen.",
+            "mismatch": "De vingerafdruk komt niet overeen.",
+            "trust": "Vertrouwen en opnieuw proberen",
+            "cancel": "Annuleren",
+            "changedTitle": "Certificaat gewijzigd",
+            "trusted": "Certificaat dat je vertrouwde",
+            "sent": "Certificaat dat de server stuurde",
+            "forget": "Certificaat vergeten",
+            "forgotten": "Certificaat vergeten. Bij de volgende keer inloggen gelden de gebruikelijke certificaatcontroles.",
+            "notReviewable": "Dit certificaat is verlopen of uitgegeven voor een andere naam, dus het kan niet worden vertrouwd.",
+            "failed": "Deze stap kon niet worden voltooid: {{error}}"
+        },
         "title": "Fluux Messenger",
         "subtitle": "Verbind met je XMPP-server",
         "jidLabel": "JID (Jabber ID)",
@@ -58,7 +82,8 @@
                 "expired": "Het certificaat van de server is verlopen. Neem contact op met de serverbeheerder. Als het adres onjuist is, bewerk dan het serverveld hieronder.",
                 "nameMismatch": "Het certificaat van de server is uitgegeven voor een andere hostnaam. Controleer het serveradres hieronder of neem contact op met de serverbeheerder.",
                 "untrusted": "Het certificaat van de server is zelfondertekend of uitgegeven door een onbekende autoriteit, zodat het niet vertrouwd kan worden. Controleer het serveradres of neem contact op met de serverbeheerder.",
-                "generic": "Het beveiligingscertificaat van de server kon niet worden geverifieerd. Controleer het serveradres hieronder of neem contact op met de serverbeheerder."
+                "generic": "Het beveiligingscertificaat van de server kon niet worden geverifieerd. Controleer het serveradres hieronder of neem contact op met de serverbeheerder.",
+                "changed": "De server heeft een ander certificaat gestuurd dan het certificaat dat je voor dit account vertrouwde, dus het inloggen is gestopt. Overleg met de serverbeheerder voordat je het nieuwe vertrouwt."
             }
         },
         "advancedMode": "Geavanceerde modus"
@@ -77,7 +102,8 @@
         "viewProfile": "Profiel bekijken",
         "resizeHint": "Sleep om te verkleinen, dubbelklik om te herstellen",
         "dismiss": "Sluiten",
-        "search": "Zoeken"
+        "search": "Zoeken",
+        "saved": "Bewaard"
     },
     "newMessage": {
         "title": "Nieuw bericht",
@@ -96,7 +122,9 @@
         "statusPlaceholder": "Wat ben je aan het doen?",
         "active": "Actief",
         "activeNow": "Nu actief",
-        "idle": "Inactief",
+        "idleMinutes": "Inactief {{count}}m",
+        "idleHours": "Inactief {{count}}u",
+        "idleDays": "Inactief {{count}}d",
         "lastSeen": "Laatst gezien {{time}}",
         "justNow": "zojuist",
         "minutesAgo": "{{count}}m geleden",
@@ -131,6 +159,7 @@
         "deleteConfirmMessage": "De berichtgeschiedenis wordt permanent verwijderd.",
         "draft": "Concept",
         "messageRequestPreview": "Berichtverzoek",
+        "messageRequestCapNotice": "De nieuwste {{limit}} berichten worden getoond. De rest gaat naar de chat zodra je accepteert.",
         "messageRequestsHeading": "Berichtverzoeken"
     },
     "contacts": {
@@ -142,6 +171,7 @@
         "rename": "Hernoemen",
         "removeContact": "Contact verwijderen",
         "removeFromRoster": "Verwijderen uit mijn contacten",
+        "removeFromSelection": "{{name}} uit de selectie verwijderen",
         "addContact": "Contact toevoegen",
         "renameContact": "Contact hernoemen",
         "displayName": "Weergavenaam",
@@ -160,6 +190,7 @@
         "contact": "Contact",
         "startConversation": "Gesprek starten",
         "addToContacts": "Toevoegen aan Contacten",
+        "copyAddress": "Adres kopiëren",
         "connectedDevices": "Verbonden apparaten",
         "about": "Over",
         "groups": "Groepen",
@@ -172,7 +203,7 @@
         "manage": "Beheren",
         "searchContacts": "Contacten zoeken...",
         "addMoreContacts": "Meer contacten toevoegen...",
-        "keyboardHint": "Tab/↑↓ om te navigeren, Enter om te selecteren",
+        "keyboardHint": "Tab/↑↓ om te navigeren, Enter om te selecteren, Esc om te sluiten",
         "noContactsFound": "Geen contacten gevonden",
         "pressEnterToAdd": "Druk op Enter om toe te voegen",
         "blockUser": "Gebruiker blokkeren",
@@ -201,7 +232,38 @@
             "glanceEncrypted": "Versleuteld, niet geverifieerd",
             "glanceNotEncrypted": "Niet versleuteld",
             "glanceDisabled": "Versleuteling uit",
-            "glanceLocked": "Versleuteld, vergrendeld"
+            "glanceLocked": "Versleuteld, vergrendeld",
+            "methodInUse": "In gebruik",
+            "receivesMessages": "Ontvangt uw berichten",
+            "receivesNoMessages": "Ontvangt uw berichten niet",
+            "wouldReceiveMessages": "Zou ontvangen met deze methode",
+            "listErrorTitle": "De sleutels konden niet worden geladen",
+            "listErrorDescription": "De sleutels van dit contact konden niet worden gelezen. Probeer het opnieuw.",
+            "tryAgain": "Opnieuw proberen",
+            "needsDecisionTitle": "Wacht op uw beslissing",
+            "needsDecisionDescription": "Berichten aan dit contact kunnen niet worden versleuteld totdat u over een sleutel hebt beslist.",
+            "trustPendingTitle": "Wacht op je eerdere vertrouwensbeslissingen",
+            "trustPendingDescription": "Berichten aan dit contact kunnen niet worden versleuteld totdat dit apparaat je vertrouwensbeslissingen uit een eerdere versie of van je andere apparaten heeft. Dit wordt automatisch opnieuw geprobeerd.",
+            "distrustedTitle": "Geen vertrouwde sleutel",
+            "distrustedDescription": "Berichten aan dit contact kunnen niet worden verzonden totdat u een van de sleutels vertrouwt.",
+            "receivesWhenUnlocked": "Ontvangt uw berichten zodra u ontgrendelt",
+            "keyTrust": {
+                "verified": "Geverifieerd",
+                "introduced": "Geïntroduceerd",
+                "tofu": "Vertrouwd, niet geverifieerd",
+                "unknown": "Wacht op uw beslissing",
+                "untrusted": "Niet vertrouwd"
+            },
+            "notUsedReason": {
+                "awaiting-decision": "wacht op uw beslissing",
+                "distrusted": "u vertrouwt hem niet",
+                "no-key": "het contact publiceert hem niet meer",
+                "invalid-key": "ongeldig certificaat",
+                "over-limit": "te veel apparaten, dit wordt overgeslagen",
+                "trust-pending": "wacht op je vertrouwensbeslissingen uit een eerdere versie of van je andere apparaten"
+            },
+            "trustButton": "Deze sleutel vertrouwen",
+            "distrustButton": "Deze sleutel niet vertrouwen"
         },
         "actionsMenu": "Meer acties",
         "requestsHeading": "Verzoeken"
@@ -247,6 +309,7 @@
         "nicknamePlaceholder": "Je weergavenaam in de groep",
         "pleaseEnterNickname": "Voer een bijnaam in",
         "failedToSaveBookmark": "Bladwijzer opslaan mislukt",
+        "failedToRemoveBookmark": "Bladwijzer verwijderen mislukt",
         "autoJoinLabel": "Auto-deelnemen",
         "autoJoinDescription": "Automatisch deze groep joinen bij verbinden",
         "joinRoomTitle": "Groep joinen",
@@ -282,6 +345,7 @@
         "allMessages": "Alle berichten",
         "thisSessionOnly": "Alleen deze sessie",
         "alwaysSavedToBookmark": "Altijd (opgeslagen in bladwijzer)",
+        "notificationsOff": "Uit",
         "showMembers": "Leden tonen",
         "hideMembers": "Leden verbergen",
         "members": "Leden",
@@ -384,6 +448,7 @@
         "invitingTo": "Contacten uitnodigen voor {{room}}",
         "selectContacts": "Selecteer contacten",
         "searchContactsToInvite": "Zoek contacten om uit te nodigen...",
+        "alreadyInRoom": "Al in de groep",
         "inviteReason": "Reden (optioneel)",
         "inviteReasonPlaceholder": "Waarom nodig je ze uit?",
         "inviteError": "Uitnodigingen verzenden mislukt",
@@ -413,6 +478,95 @@
         "destroyRoomConfirm": "Dit zal de kamer permanent verwijderen en alle leden verwijderen. Deze actie kan niet ongedaan worden gemaakt.",
         "destroyRoomError": "Kan kamer niet verwijderen.",
         "dangerZone": "Gevarenzone",
+        "settings": {
+            "sectionsLabel": "Secties van groepsinstellingen",
+            "unsaved": "Niet-opgeslagen wijzigingen",
+            "footer": "Groepsinstellingen gelden voor iedereen zodra ze zijn opgeslagen. Meldingen gelden alleen voor jou, en meteen.",
+            "currentTopic": "Huidig onderwerp",
+            "noTopic": "Geen onderwerp ingesteld",
+            "topicHint": "Wordt in de kopbalk onder de groepsnaam getoond. Wijzigen plaatst een melding in de groep.",
+            "membersDesc": "Lidmaatschap verlenen of intrekken, beheerders aanstellen en adressen verbannen.",
+            "bulkModerationDesc": "Veel berichten tegelijk verwijderen.",
+            "destroyTitle": "Deze groep verwijderen",
+            "sections": {
+                "general": {
+                    "label": "Algemeen",
+                    "description": "Naam, beschrijving en onderwerp die iedereen ziet."
+                },
+                "notifications": {
+                    "label": "Meldingen",
+                    "description": "Geldt alleen voor jou en gaat meteen in."
+                },
+                "access": {
+                    "label": "Toegang en privacy",
+                    "description": "Wie de groep kan vinden en eraan kan deelnemen, en wat ze kunnen zien."
+                },
+                "permissions": {
+                    "label": "Rechten",
+                    "description": "Wat deelnemers mogen doen."
+                },
+                "moderation": {
+                    "label": "Moderatie",
+                    "description": "Spreekrecht, bezoekers en de mensen die de groep beheren."
+                },
+                "advanced": {
+                    "label": "Geschiedenis en geavanceerd",
+                    "description": "Archivering en serverspecifieke opties."
+                },
+                "danger": {
+                    "label": "Gevarenzone",
+                    "description": "Onomkeerbare acties."
+                }
+            },
+            "groups": {
+                "identity": "Identiteit",
+                "notifyMe": "Stuur me een melding bij",
+                "visibility": "Zichtbaarheid",
+                "joining": "Deelnemen",
+                "participantsCan": "Deelnemers mogen",
+                "privateMessages": "Privéberichten",
+                "memberList": "Ledenlijst",
+                "voice": "Spreekrecht",
+                "visitors": "Bezoekers",
+                "people": "Mensen",
+                "history": "Geschiedenis",
+                "features": "Functies",
+                "other": "Overige serveropties"
+            },
+            "fields": {
+                "roomName": "Groepsnaam",
+                "roomDesc": "Beschrijving",
+                "lang": "Taal",
+                "publicRoom": "Tonen in de openbare lijst",
+                "persistentRoom": "Groep behouden als die leeg is",
+                "publicList": "Iedereen kan zien wie er in de groep zit",
+                "whois": "Echte adressen zichtbaar voor",
+                "membersOnly": "Alleen leden",
+                "passwordProtected": "Wachtwoord vereisen",
+                "roomSecret": "Wachtwoord",
+                "captchaProtected": "CAPTCHA vereisen",
+                "captchaWhitelist": "CAPTCHA overslaan voor deze adressen",
+                "maxUsers": "Maximaal aantal deelnemers",
+                "allowSubscription": "Abonneren zonder deelnemen toestaan",
+                "changeSubject": "Het onderwerp wijzigen",
+                "allowInvites": "Anderen uitnodigen",
+                "allowQueryUsers": "Andere deelnemers opvragen",
+                "allowPm": "Wie privéberichten mag sturen",
+                "allowPmFromVisitors": "Bezoekers mogen berichten sturen naar",
+                "getMemberList": "Wie de ledenlijst mag opvragen",
+                "presenceBroadcast": "Komen en gaan melden van",
+                "moderatedRoom": "Gemodereerde groep",
+                "membersByDefault": "Nieuwe gebruikers krijgen spreekrecht",
+                "allowVoiceRequests": "Bezoekers mogen spreekrecht aanvragen",
+                "voiceRequestMinInterval": "Seconden tussen spreekrechtaanvragen",
+                "allowVisitorStatus": "Bezoekers mogen een statusbericht instellen",
+                "allowVisitorNickChange": "Bezoekers mogen hun bijnaam wijzigen",
+                "mam": "Berichten archiveren (MAM)",
+                "enableLogging": "Openbare logboeken",
+                "enableHats": "Badges (rolbadges)",
+                "pubsub": "Gekoppelde PubSub-node"
+            }
+        },
         "createRoom": "Kamer aanmaken",
         "roomName": "Kamernaam",
         "roomNamePlaceholder": "bijv., Teamchat",
@@ -514,6 +668,26 @@
         "reply": "Beantwoorden",
         "copyMessage": "Tekst kopiëren",
         "replyQuoteHiddenEncrypted": "Citaat verborgen: origineel was versleuteld",
+        "forwardMessageLink": "Bericht doorsturen",
+        "forwardLinkOnly": "Verstuurt je opmerking, een geciteerde kopie van het bericht en een link naar het origineel. Iedereen op de bestemming kan het citaat lezen.",
+        "forwardQuotedCopy": "Geciteerde kopie van een doorgestuurd bericht",
+        "forwardedCopyUnknownAuthor": "een onbekende afzender",
+        "forwardedFromLabel": "Doorgestuurd van",
+        "forwardedCopyDirectChat": "Directe chat",
+        "forwardedCopyOpen": "Oorspronkelijk bericht openen",
+        "forwardedCopyUnknownSource": "een onbekende groep",
+        "forwardedCopyDiffers": "De kopie van de doorsturende persoon wijkt af van het originele bericht",
+        "forwardedCopyClaimed": "Door de doorsturende persoon verzonden kopie:",
+        "forwardedOriginNotFound": "Het oorspronkelijke bericht staat niet in je geschiedenis",
+        "forwardQuoteOnly": "Verstuurt je opmerking en een geciteerde kopie van het bericht. Iedereen op de bestemming kan het citaat lezen.",
+        "forwardEncryptedOnly": "Dit bericht komt uit een versleutelde chat en kan daarom alleen naar een versleutelde chat worden doorgestuurd.",
+        "forwardDestination": "Chat of groep",
+        "forwardChoose": "Kies een chat of groep",
+        "forwardUnavailable": "Bestemming niet beschikbaar",
+        "forwardComment": "Opmerking (optioneel)",
+        "forwardSend": "Verzenden",
+        "forwardSending": "Verzenden…",
+        "forwardFailed": "Het bericht kon niet worden verzonden. Je selectie en opmerking blijven bewaard.",
         "forwardMessage": "Bericht doorsturen (binnenkort)",
         "moreReactions": "Meer reacties",
         "reactions": "Reacties",
@@ -536,14 +710,18 @@
         "scrollToBottom": "Naar beneden scrollen",
         "edited": "(bewerkt)",
         "originalMessage": "Origineel: {{body}}",
+        "originalMessageNotFound": "Oorspronkelijk bericht niet gevonden",
         "messageWasEdited": "Bericht is bewerkt",
         "audioFile": "Audiobestand",
         "audio": "Audio",
         "file": "Bestand",
+        "fileTypeText": "Tekstbestand",
         "loadingPreview": "Voorbeeld laden...",
         "previewUnavailable": "Voorbeeld niet beschikbaar",
         "truncated": "ingekort",
         "messageDeleted": "Bericht verwijderd",
+        "joinRoomToSeeMessage": "Neem deel aan de ruimte om het bericht te zien",
+        "linkedMessagePreview": "Bericht in de ruimte openen",
         "messageModerated": "Bericht verwijderd door {{moderator}}",
         "deleteMessage": "Bericht verwijderen",
         "deleteMessageConfirm": "Dit bericht wordt verwijderd. Deze actie kan niet ongedaan worden gemaakt.",
@@ -558,6 +736,22 @@
         "copyMessageLink": "Berichtlink kopiëren",
         "linkedMessageUnavailable": "Dit bericht is niet meer beschikbaar",
         "linkedMessageLoadFailed": "Dit bericht kon niet worden geladen",
+        "jumpToDate": {
+            "title": "Naar datum gaan",
+            "date": "Datum",
+            "go": "Ga",
+            "searching": "Zoeken...",
+            "today": "Vandaag",
+            "weekAgo": "Een week geleden",
+            "monthAgo": "Een maand geleden",
+            "yearAgo": "Een jaar geleden",
+            "none": "Geen berichten op of na {{date}}",
+            "failed": "Het berichtenarchief is niet bereikbaar. Probeer het opnieuw zodra je online bent.",
+            "showingLater": "Geen berichten op {{date}}. {{shown}} wordt getoond.",
+            "invalid": "Kies een dag die niet in de toekomst ligt.",
+            "fromPill": "{{date}}. Naar datum gaan",
+            "showingLatest": "Geen berichten op of na {{date}}. Het nieuwste bericht wordt getoond."
+        },
         "copyLinkChoose": "Welke link kopiëren?",
         "openInBrowser": "Openen in browser",
         "saveImage": "Afbeelding opslaan",
@@ -587,19 +781,34 @@
             "verifiedTooltip": "Geverifieerde OpenPGP-sleutel",
             "tofuNewTooltip": "Nieuw contact. Verifieer de vingerafdruk voor volledig vertrouwen",
             "unverifiedKeysetTooltip": "Dit contact heeft een nieuwe sleutel die niet is geverifieerd.",
-            "blocked": "Encryption paused",
-            "blockedTooltip": "Peer's key has changed. Resolve to resume encryption",
+            "blocked": "Versleuteling gepauzeerd",
+            "blockedTooltip": "De sleutel van je gesprekspartner is gewijzigd. Los dit op om de versleuteling te hervatten",
             "sendBlockedEncryptionRequired": "Bericht niet verzonden. Versleuteling is vereist voor dit gesprek, maar is op dit moment niet beschikbaar.",
             "sendBlockedKeyChanged": "Bericht niet verzonden. De versleutelingssleutel van dit contact is gewijzigd. Controleer de sleutelwijziging voordat je verzendt.",
             "sendBlockedKeyLocked": "Bericht niet verzonden. Ontgrendel je versleutelingssleutel om dit bericht te verzenden.",
             "sendBlockedKeyConflict": "Bericht niet verzonden. Los het conflict met je versleutelingssleutel op voordat je verzendt.",
             "sendBlockedGeneric": "Bericht niet verzonden. Versleuteling mislukt.",
-            "plaintextForced": "Encryption disabled",
-            "plaintextForcedTooltip": "You've disabled encryption for this conversation, messages are sent in plaintext",
+            "sendBlockedKeysDistrusted": "Bericht niet verzonden. Je vertrouwt geen enkele sleutel van dit contact. Vertrouw er een voordat je verzendt.",
+            "sendBlockedTrustPending": "Bericht niet verzonden. De sleutels van dit contact wachten op je vertrouwensbeslissingen uit een eerdere versie of van je andere apparaten. Probeer het zo meteen opnieuw.",
+            "heldKeys": {
+                "partial": "{{name}} heeft een nieuwe sleutel toegevoegd nadat je dit contact hebt geverifieerd. Die ontvangt geen berichten totdat je hem vertrouwt of verifieert.",
+                "all": "{{name}} heeft een nieuwe sleutel toegevoegd nadat je dit contact hebt geverifieerd. Die ontvangt geen berichten totdat je hem vertrouwt of verifieert. Tot die tijd kun je geen berichten verzenden.",
+                "distrusted": "Je vertrouwt geen enkele sleutel van {{name}}. Je kunt geen berichten verzenden totdat je er een vertrouwt.",
+                "pendingPartial": "Sommige sleutels van {{name}} ontvangen geen berichten totdat dit apparaat je vertrouwensbeslissingen uit een eerdere versie of van je andere apparaten heeft. Dit wordt automatisch opnieuw geprobeerd.",
+                "pendingAll": "De sleutels van {{name}} ontvangen geen berichten totdat dit apparaat je vertrouwensbeslissingen uit een eerdere versie of van je andere apparaten heeft. Tot die tijd kun je geen berichten verzenden. Dit wordt automatisch opnieuw geprobeerd.",
+                "review": "Sleutels bekijken"
+            },
+            "plaintextForced": "Versleuteling uitgeschakeld",
+            "plaintextForcedTooltip": "Je hebt de versleuteling voor dit gesprek uitgeschakeld, dus berichten worden in platte tekst verzonden",
             "keyLocked": "Versleuteling vergrendeld",
             "keyLockedTooltip": "Versleuteling vergrendeld. Klik om te ontgrendelen",
             "encryptedClickToUnlock": "Versleuteld bericht. Klik om te ontgrendelen",
             "encryptedCouldNotDecrypt": "Dit bericht kon niet worden ontsleuteld",
+            "previewDecrypting": "Ontsleutelen…",
+            "previewWaiting": "Versleuteld bericht · wachtend",
+            "previewLocked": "Versleuteld bericht · vergrendeld",
+            "previewDisabled": "Versleuteld bericht · uitgeschakeld",
+            "previewVerification": "Versleuteld bericht · wacht op verificatie",
             "encryptedDecrypting": "Versleuteld bericht, ontsleutelen...",
             "encryptedDisabled": "Versleuteling uitgeschakeld. Schakel deze in de instellingen in",
             "unsupportedMethodTooltip": "Versleuteld met {{method}}, een methode die dit apparaat nog niet ondersteunt",
@@ -613,8 +822,8 @@
                 "fingerprint_mismatch": "Vingerafdruk komt niet overeen met de opgegeven waarde",
                 "uid_mismatch": "Certificaatidentiteit komt niet overeen met het adres van de gesprekspartner"
             },
-            "disableEncryption": "Disable encryption for this conversation",
-            "enableEncryption": "Re-enable encryption",
+            "disableEncryption": "Versleuteling uitschakelen voor dit gesprek",
+            "enableEncryption": "Versleuteling weer inschakelen",
             "tooltip": {
                 "header": "Versleuteld",
                 "protocol": {
@@ -656,22 +865,15 @@
             "confirmSuccess": "Vingerafdruk geverifieerd",
             "revokeAction": "Verificatie verwijderen"
         },
-        "keyChangeBanner": {
-            "title": "De versleutelingssleutel van {{name}} is veranderd",
-            "body": "Het lijkt erop dat dit contact zijn versleutelingssleutel heeft geroteerd. Je kunt de nieuwe vingerafdruk verifiëren om het volledige vertrouwen te herstellen, of accepteren zonder te verifiëren om door te gaan met basisvertrouwen.",
-            "reVerify": "Opnieuw verifiëren",
-            "encryptionBlocked": "Versleuteling is gepauzeerd voor dit gesprek totdat je de wijziging oplost.",
-            "acceptWithoutVerifying": "Accepteren zonder te verifiëren",
-            "acceptedWithoutVerifying": "Nieuwe sleutel geaccepteerd. Contact is niet geverifieerd",
-            "acceptFailed": "Kon de nieuwe sleutel niet accepteren. Probeer opnieuw"
-        },
         "offlinePlaceholder": "Offline. Je kunt verzenden zodra de verbinding is hersteld.",
         "loadImage": "Afbeelding laden",
         "loadVideo": "Video laden",
         "loadAudio": "Audio laden",
         "loadFilePreview": "Voorbeeld laden",
         "showLinkImage": "Afbeelding tonen",
-        "emojiSuggestions": "Emoji-suggesties"
+        "emojiSuggestions": "Emoji-suggesties",
+        "saveMessage": "Bericht bewaren",
+        "removeFromSaved": "Verwijderen uit bewaard"
     },
     "dates": {
         "today": "Vandaag",
@@ -692,6 +894,9 @@
     "oxNotificationPreviewNeedsPassword": "Voer je wachtwoord in zodat de meldingsextensie versleutelde berichten kan ophalen.",
     "oxNotificationPreviewKeyUnavailable": "Je OpenPGP-sleutel kan niet worden gebruikt voor voorbeelden. Controleer of OpenPGP ontgrendeld is en je sleutel een niet-verlopen versleutelingssubsleutel heeft.",
     "oxNotificationPreviewServerUnreachable": "Je server kon niet worden bereikt om voorbeelden in te stellen. Controleer je verbinding en probeer het opnieuw.",
+    "oxNotificationPreviewPolicyRefused": "Je server kon niet voldoen aan het minimale verbindingsniveau dat je hebt gekozen, dus voorbeelden zijn niet ingesteld. Meldingen blijven algemeen.",
+    "oxNotificationPreviewPolicyUnsupported": "Dit apparaat kan uw minimale verbindingsniveau niet bieden, dus voorbeelden zijn niet ingesteld. Meldingen blijven algemeen.",
+    "oxNotificationPreviewCertificateUntrusted": "Het certificaat van uw server is geweigerd, dus voorbeelden zijn niet ingesteld. Meldingen blijven algemeen.",
     "oxNotificationPreviewPasswordRefused": "De server heeft dit wachtwoord geweigerd.",
     "oxNotificationPreviewPasswordSubmit": "Voorbeelden inschakelen",
         "title": "Instellingen",
@@ -708,6 +913,20 @@
             "privacy": "Privacy",
             "mcp": "Claude-integratie",
             "advanced": "Geavanceerd"
+        },
+        "categoryDescriptions": {
+            "profile": "Je profiel, account en verbonden apparaten.",
+            "appearance": "Thema, modus, weergavedichtheid en accentkleur.",
+            "accessibility": "Tekstgrootte, leesbreedte, beweging en transparantie.",
+            "language": "Taal van de interface en regionale notaties.",
+            "notifications": "Kies hoe en wanneer Fluux je waarschuwt.",
+            "encryption": "End-to-end-versleutelingssleutels voor je gesprekken.",
+            "privacy": "Berichtarchivering op de server en automatisch downloaden van media.",
+            "blocked": "Mensen die je geen berichten kunnen sturen en je status niet zien.",
+            "storage": "Media in de cache op dit apparaat en de ruimte die ze innemen.",
+            "updates": "Houd Fluux up-to-date.",
+            "mcp": "Instellingen voor de lokale Claude-brug.",
+            "advanced": "Ontwikkelaarstools en diagnose."
         },
         "groups": {
             "general": "Algemeen",
@@ -800,6 +1019,17 @@
         "notificationStatus": "Desktopmeldingen",
         "notificationStatusWeb": "Meldingen",
         "notificationEnabled": "Ingeschakeld. Je ontvangt meldingen",
+        "notificationDeniedMac": "Meldingen geblokkeerd in macOS. Schakel ze in via de systeeminstellingen.",
+        "notificationUnknownMac": "De macOS-meldingsmachtiging kon niet worden gelezen. Keer terug naar deze pagina om opnieuw te controleren.",
+        "notificationUnsupportedMac": "Meldingsmachtiging wordt niet ondersteund in deze omgeving.",
+        "badgesEnabled": "App-icoonbadges ingeschakeld",
+        "badgesDisabledMac": "App-icoonbadges uitgeschakeld in macOS. Schakel ze in via de systeeminstellingen.",
+        "badgesUnsupported": "App-icoonbadges worden niet ondersteund.",
+        "badgesUnknown": "De machtiging voor app-icoonbadges is onbekend.",
+        "alertsEnabledMac": "Waarschuwingen ingeschakeld in macOS",
+        "alertsDisabledMac": "Waarschuwingen uitgeschakeld in macOS",
+        "alertsUnsupported": "Waarschuwingen worden niet ondersteund",
+        "alertsUnknown": "De macOS-waarschuwingsinstellingen zijn onbekend",
         "notificationDenied": "Uitgeschakeld. Inschakelen in systeeminstellingen",
         "notificationDefault": "Niet geconfigureerd. Klik om in te schakelen",
         "notificationUnavailable": "Niet beschikbaar in deze browser",
@@ -865,10 +1095,55 @@
             "indexRebuilt": "{{count}} berichten geïndexeerd",
             "logs": "Logboeken",
             "logsDescription": "Open de map met diagnostische logboeken van Fluux.",
-            "openLogs": "Logboekmap openen"
+            "openLogs": "Logboekmap openen",
+            "saveDiagnostics": "Diagnose opslaan…",
+            "saveDiagnosticsDescription": "Slaat één tekstbestand op met je systeemgegevens en de laatste 7 dagen van het logboek. Chatadressen worden vervangen en er wordt niets geüpload. Kamernamen en bijnamen kunnen erin blijven staan. Controleer het voordat je het deelt.",
+            "diagnosticsSaved": "Diagnose opgeslagen",
+            "diagnosticsSaveFailed": "Diagnose kon niet worden opgeslagen"
         },
         "encryption": {
-            "experimental": "Experimenteel",
+            "openpgpName": "OpenPGP",
+            "omemoName": "OMEMO",
+            "overview": {
+                "intro": "Elke chat gebruikt één versleutelingsmethode. Als beide beschikbaar zijn, krijgt OMEMO de voorkeur boven OpenPGP, tenzij een chat op een bepaalde methode staat.",
+                "stateOff": "Uit",
+                "stateOn": "Aan",
+                "stateLocked": "Vergrendeld",
+                "stateOnBackedUp": "Aan, back-up gemaakt",
+                "stateOnNoBackup": "Aan, nog geen back-up",
+                "stateOnBackupUnconfirmed": "Aan, back-up niet bevestigd",
+                "stateOnBackupChanged": "Aan, back-up gewijzigd",
+                "stateOnBackupOutOfDate": "Aan, back-up verouderd",
+                "stateWaiting": "Aan, wacht op verbinding",
+                "stateNeedsAttention": "Aandacht nodig",
+                "omemoNotUsed": "Nog niet in gebruik",
+                "omemoNotUsedDevices": "Nog niet in gebruik · apparaten op je account: {{devices}}",
+                "omemoDescription": "Bekijk en verwijder de OMEMO-apparaten die op je account zijn geregistreerd."
+            },
+            "omemoDevices": {
+                "title": "Je OMEMO-apparaten",
+                "description": "Apparaten die andere apps voor OMEMO op je account hebben geregistreerd. Fluux gebruikt OMEMO nog niet; deze lijst dient alleen om ze te bekijken en te verwijderen.",
+                "offline": "Verbind om je OMEMO-apparaten te zien.",
+                "loading": "Apparaten laden…",
+                "loadFailed": "Je OMEMO-apparaten konden niet worden gelezen.",
+                "retry": "Opnieuw proberen",
+                "listUnreadable": "Deze lijst kon niet worden gelezen.",
+                "empty": "Geen apparaten.",
+                "unnamed": "Naamloos apparaat",
+                "deviceId": "Apparaat-ID {{id}}",
+                "noFingerprint": "Sleutel niet beschikbaar",
+                "remove": "Verwijderen",
+                "removeDevice": "{{name}} verwijderen",
+                "removeTitle": "Dit apparaat verwijderen?",
+                "removeMessage": "{{name}} wordt uit de OMEMO-apparatenlijst van je account verwijderd en contacten versleutelen geen berichten meer voor dit apparaat. Het kan zichzelf bij de volgende verbinding opnieuw toevoegen.",
+                "removeAction": "Apparaat verwijderen",
+                "removed": "Apparaat verwijderd.",
+                "removeFailed": "Het apparaat kon niet worden verwijderd.",
+                "protocol": {
+                    "omemo2": "OMEMO 2",
+                    "legacy": "Oudere OMEMO"
+                }
+            },
             "openpgpLabel": "OpenPGP end-to-end-versleuteling",
             "openpgpDescription": "Publiceer een openbare sleutel op je server en versleutel 1-op-1-berichten naar contacten die er ook een hebben.",
             "statusLabel": "Status",
@@ -908,6 +1183,11 @@
             "backupLabel": "Sleutelback-up",
             "backupDescription": "Publiceer een versleutelde kopie van je sleutel op je XMPP-server. Beschermd door een wachtwoordzin die alleen jij kent en alleen leesbaar door je account (access_model: whitelist). Je kunt versleutelde geschiedenis op een nieuw apparaat lezen na inloggen en het invoeren van de wachtwoordzin.",
             "backupAction": "Naar server back-uppen",
+            "backupCheckAction": "Controleren met code",
+            "backupCheckDialogTitle": "De serverback-up controleren",
+            "backupCheckDialogBody": "Voer de back-upcode in. De back-up wordt alleen geopend om te controleren: er wordt niets hersteld, vervangen of gepubliceerd.",
+            "backupCheckConfirm": "Controleren",
+            "backupCheckSuccess": "Back-up bevestigd",
             "backupDialogTitle": "Je OpenPGP-sleutel back-uppen",
             "backupDialogBody": "Er is een wachtwoordzin gegenereerd om je sleutel te beschermen. Schrijf die op of bewaar hem in een wachtwoordmanager. Je hebt hem nodig om op een ander apparaat te herstellen.",
             "backupDialogWarning": "Als je deze wachtwoordzin verliest, is de back-up niet meer terug te halen en wordt je versleutelde geschiedenis op een nieuw apparaat onleesbaar. Bewaar hem nu.",
@@ -929,6 +1209,8 @@
             "backupStatusInSync": "Deze sleutel staat op de server geback-upt.",
             "backupStatusMismatch": "Er staat een back-up op de server, maar die komt niet overeen met de sleutel van dit apparaat.",
             "backupStatusUnconfirmed": "Er is een back-up op deze server, maar het is niet bevestigd dat de back-up deze sleutel bevat.",
+            "backupStatusChanged": "Back-up gewijzigd. Voer de code in om hem te bevestigen.",
+            "backupStatusOutOfDate": "Back-up verouderd. Er ontbreekt een deel van deze sleutel. Maak opnieuw een back-up om hem bij te werken.",
             "backupStatusUnknown": "Kon niet controleren of er een back-up bestaat op deze server.",
             "backupStatusRetry": "Opnieuw controleren",
             "statusRecoveryNeeded": "De lokale sleutel kon niet worden ontgrendeld. Herstel een back-up om de versleutelingsidentiteit van dit account te herstellen.",
@@ -996,7 +1278,7 @@
             "rotatePluginUnavailable": "OpenPGP-module niet beschikbaar",
             "trustStateCompromised": {
                 "title": "Integriteitscontrole van vertrouwensstatus mislukt",
-                "description": "Lokale vertrouwensgegevens zijn mogelijk gemanipuleerd. Stille herbevestiging van de sleutel is geblokkeerd om sleutelvervanging te voorkomen.",
+                "description": "Lokale vertrouwensgegevens zijn mogelijk gemanipuleerd. Controleer de sleutels van je contacten voordat je verdergaat.",
                 "reestablishButton": "Opnieuw verifiëren en doorgaan"
             },
             "ownKeyConflict": {
@@ -1111,6 +1393,7 @@
             "toolLocations": "Waar vind je deze hulpmiddelen?",
             "consoleLocation": "Open na het inschakelen van deze modus de console via het opdrachtenpalet.",
             "serverLocation": "Het veld voor een eigen server verschijnt op het aanmeldscherm.",
+            "minimumLocation": "Het minimale verbindingsniveau staat op het aanmeldscherm en, na het aanmelden, onder Verbinding in Profiel › Account.",
             "title": "Geavanceerd",
             "warning": "Deze opties zijn voor gevorderde gebruikers. Ze wijzigen kan de verbinding verstoren of de beveiliging verzwakken.",
             "empty": "Geavanceerde opties verschijnen hier.",
@@ -1151,6 +1434,7 @@
         "whatsNew": "Wat is nieuw",
         "keyboardShortcuts": "Sneltoetsen",
         "about": "Over",
+        "helpAndInfo": "Help en info",
         "reportIssue": "Probleem melden",
         "logOut": "Uitloggen",
         "logoutConfirm": "Weet je zeker dat je wilt verbreken?",
@@ -1162,7 +1446,8 @@
         "added": "Toegevoegd",
         "changed": "Gewijzigd",
         "fixed": "Opgelost",
-        "removed": "Verwijderd"
+        "removed": "Verwijderd",
+        "viewFull": "Volledig wijzigingslogboek bekijken"
     },
     "about": {
         "title": "Over",
@@ -1176,6 +1461,8 @@
         "copyVersionInfo": "Versie-info kopieren"
     },
     "profile": {
+        "trustedCertificate": "Vertrouwd certificaat",
+        "trustedCertificateDescription": "Je vertrouwde dit servercertificaat voor {{domain}}. SHA-256: {{fingerprint}}",
         "authentication": "Authenticatie",
         "deviceDetails": "Apparaatdetails",
         "sessionId": "Sessie-ID",
@@ -1205,6 +1492,38 @@
         "priority": "Prioriteit",
         "offlineNotice": "Profielbewerking is niet beschikbaar terwijl u offline bent",
         "connection": "Verbinding",
+        "tls": {
+            "level0": "Niveau 0 · Versleuteld met verouderd algoritme",
+            "level1": "Niveau 1 · Klassieke TLS 1.2",
+            "level2": "Niveau 2 · Klassieke TLS 1.3",
+            "level3": "Niveau 3 · Hybride postkwantum-TLS 1.3",
+            "unknown": "Versleuteld · niveau onbekend",
+            "outside-defined-levels": "Versleuteld · buiten gedefinieerde niveaus",
+            "plaintext": "Niet versleuteld",
+            "encrypted": "Versleuteld",
+            "identity-unverified": "Serveridentiteit niet geverifieerd",
+            "checking": "Verbinding controleren",
+            "disconnected": "Niet verbonden",
+            "details": "Verbindingsbeveiliging",
+            "unavailable": "Niet beschikbaar",
+            "route": "Transport",
+            "route_websocket": "Door de browser beheerde WebSocket",
+            "route_direct-tls": "Native TCP · directe TLS",
+            "route_starttls": "Native TCP · STARTTLS",
+            "version": "TLS-versie",
+            "suite": "Versleutelingssuite",
+            "group": "Sleuteluitwisselingsgroep",
+            "identity": "Serveridentiteit",
+            "identity_pinned": "Certificaat dat je vertrouwde",
+            "identity_verified": "Geverifieerd",
+            "identity_bypassed": "Omzeild",
+            "identity_unknown": "Niet beschikbaar",
+            "identity_browser": "Beheerd door de browser",
+            "retired-draft": "Ingetrokken sleuteluitwisselingsontwerp; niet noodzakelijk gekraakt",
+            "prohibited-rc4": "RC4-suite verboden door RFC 7465",
+            "hybridNote": "Niveau 3 betreft sleuteluitwisseling, niet postkwantum-authenticatie van de server.",
+            "reportingOnly": "Het niveau van de actieve verbinding staat los van het gekozen minimum."
+        },
         "connectionMethod_proxy": "TCP/TLS",
         "connectionMethod_websocket": "WebSocket",
         "webPush": "Webmeldingen",
@@ -1251,6 +1570,10 @@
             "description": "Selecteer een gesprek uit de zijbalk of start er een vanuit je contactenlijst.",
             "action": "Start een gesprek"
         },
+        "welcome": {
+            "title": "Welkom bij Fluux",
+            "description": "Begin een gesprek met een van je contacten of zoek een groep om lid van te worden."
+        },
         "rooms": {
             "title": "Chatgroepen",
             "description": "Join een groep uit je bladwijzers of maak een nieuwe groepschat om te beginnen.",
@@ -1267,7 +1590,7 @@
         },
         "search": {
             "title": "Zoekresultaten",
-            "description": "Selecteer een resultaat in de zijbalk om het gesprek te bekijken."
+            "description": "Berichtvoorbeelden verschijnen hier."
         }
     },
     "avatar": {
@@ -1289,6 +1612,18 @@
         "chooseDifferentSource": "Kies andere bron",
         "takePhoto": "Foto maken"
     },
+    "pins": {
+        "group": "Vastgezette gesprekken",
+        "pinChat": "Chat vastmaken",
+        "unpinChat": "Chat losmaken",
+        "pinRoom": "Ruimte vastmaken",
+        "unpinRoom": "Ruimte losmaken",
+        "pinned": "Vastgemaakt",
+        "unpin": "Losmaken",
+        "moveLeft": "Naar links verplaatsen",
+        "moveRight": "Naar rechts verplaatsen",
+        "more": "Meer vastgezette gesprekken"
+    },
     "shortcuts": {
         "title": "Sneltoetsen",
         "navigation": "Navigatie",
@@ -1300,12 +1635,15 @@
         "toggleLightDarkMode": "Lichte/donkere modus wisselen",
         "javascriptConsole": "JavaScript-console (indien ingeschakeld)",
         "nextUnread": "Volgend ongelezen gesprek",
+        "openPinned": "Vastgezet gesprek openen",
+        "togglePin": "Gesprek vastmaken of losmaken",
         "messagesView": "Berichten",
         "roomsView": "Kamers",
         "connectionsView": "Contacten",
         "archiveView": "Archief",
         "eventsView": "Evenementen",
         "adminView": "Beheer",
+        "closeConversation": "Gesprek sluiten",
         "findInConversation": "Zoeken in gesprek",
         "nextMatch": "Volgend resultaat",
         "previousMatch": "Vorig resultaat",
@@ -1326,6 +1664,9 @@
         "notSupported": "Bestand uploaden wordt niet ondersteund door deze server",
         "fileTooLarge": "Bestand is te groot (max {{max}}MB)",
         "failed": "Upload mislukt",
+        "uploadingFile": "{{name}} wordt geüpload",
+        "cancelUpload": "Upload annuleren",
+        "timedOut": "Time-out bij uploaden",
         "dropToUpload": "Bestand neerzetten om te uploaden"
     },
     "admin": {
@@ -1441,6 +1782,14 @@
         }
     },
     "commandPalette": {
+        "drafts": "Concepten",
+        "searchDrafts": "Zoek een concept…",
+        "confirmResumeTitle": "Concept openen?",
+        "confirmResumeEdit": "Als je het concept opent, gaan niet-opgeslagen wijzigingen aan dit bericht verloren.",
+        "confirmResumeWhisper": "Als je het kamerconcept opent, gaat niet-verzonden privétekst verloren.",
+        "confirmResumeWhisperFile": "Als je het kamerconcept opent, gaan niet-verzonden privétekst en het bijgevoegde bestand verloren.",
+        "confirmResumeAction": "Verwerpen en concept openen",
+        "moreMatches": "Meer resultaten",
         "open": "Opdrachtenpalet openen",
         "placeholder": "Ga naar...",
         "noResults": "Geen resultaten gevonden",
@@ -1484,11 +1833,11 @@
         "members_by_default": "Nieuwe gebruikers krijgen automatisch de deelnemerrol, waardoor ze mogen spreken in gemodereerde kamers.",
         "allow_private_messages_from_visitors": "Bepaalt of bezoekers (gebruikers zonder spreekrecht) privéberichten kunnen sturen.",
         "allow_query_users": "Gebruikers toestaan om informatiequery's (servicedetectie) te sturen naar andere deelnemers.",
-        "allow_visitor_status": "Bezoekers toestaan om een statusbericht op te nemen bij hun aanwezigheid.",
-        "allow_visitor_nickchange": "Bezoekers toestaan om hun bijnaam in de kamer te wijzigen.",
-        "allow_voice_requests": "Bezoekers in een gemodereerde kamer toestaan om spreekrecht aan te vragen.",
+        "muc#roomconfig_allowvisitorstatus": "Bezoekers toestaan om een statusbericht op te nemen bij hun aanwezigheid.",
+        "muc#roomconfig_allowvisitornickchange": "Bezoekers toestaan om hun bijnaam in de kamer te wijzigen.",
+        "muc#roomconfig_allowvoicerequests": "Bezoekers in een gemodereerde kamer toestaan om spreekrecht aan te vragen.",
         "allow_subscription": "Gebruikers toestaan om zich te abonneren op kamerberichten zonder aanwezig te zijn. Abonnees ontvangen berichten zonder deel te nemen aan de kamer, handig voor mobiele clients of meldingen.",
-        "voice_request_min_interval": "Minimale wachttijd (in seconden) tussen spreekverzoeken van dezelfde bezoeker.",
+        "muc#roomconfig_voicerequestmininterval": "Minimale wachttijd (in seconden) tussen spreekverzoeken van dezelfde bezoeker.",
         "enable_hats": "Weergave van badges naast deelnemersnamen inschakelen, die speciale rollen of affiliaties tonen.",
         "mam": "Berichtenarchief (MAM) inschakelen zodat clients eerdere berichten kunnen ophalen bij het deelnemen of opnieuw verbinden. Dit is de geschiedenis die deelnemers zien in hun chat-app."
     },
@@ -1536,7 +1885,7 @@
     },
     "reactions": {
         "mention": "{{emoji}} {{name}} reageerde op '{{preview}}'",
-        "mentionNoPreview": "{{emoji}} {{name}} reacted to your message",
+        "mentionNoPreview": "{{emoji}} {{name}} reageerde op je bericht",
         "see": "Bekijken"
     },
     "commands": {
@@ -1621,6 +1970,65 @@
         "sent": "Bericht verzonden. Je kunt dit geïmporteerde item verwijderen."
     },
     "search": {
+        "panel": {
+            "senderPlaceholder": "Afzenders zoeken…",
+            "noSenders": "Geen overeenkomende afzenders",
+            "title": "Filters",
+            "from": "Van",
+            "anyone": "Iedereen",
+            "me": "Ik",
+            "date": "Datum",
+            "anyTime": "Elke periode",
+            "custom": "Aangepaste periode",
+            "start": "Eerste dag",
+            "end": "Laatste dag",
+            "contains": "Bevat",
+            "image": "Afbeeldingen",
+            "link": "Links",
+            "file": "Bestanden",
+            "poll": "Peilingen",
+            "clear": "Filters wissen",
+            "apply": "Toepassen",
+            "localEmpty": "Geen overeenkomsten in de geschiedenis op dit apparaat.",
+            "archiveEmpty": "Geen andere overeenkomsten in het serverarchief.",
+            "pageEmpty": "Geen andere overeenkomsten op deze pagina. Laad meer om oudere berichten te controleren.",
+            "invalidRange": "De eerste dag mag niet na de laatste liggen.",
+            "invalidFilters": "Vul de filters aan of corrigeer ze voordat je zoekt.",
+            "incomplete": "Sommige oudere overeenkomsten ontbreken mogelijk omdat hun inhoudsgegevens niet beschikbaar zijn op dit apparaat.",
+            "unavailable": "Fluux kon de zoekfilters op dit apparaat niet voorbereiden."
+        },
+        "filtersBuilding": "Fluux bereidt afzender- en inhoudsfilters voor de geschiedenis op dit apparaat voor. De resultaten verschijnen zodra alles klaar is.",
+        "needsWords": "Voeg een woord toe of kies een afzender of inhoud bij Filters om binnen deze datums te zoeken",
+        "values": {
+            "mine": "Je eigen berichten",
+            "link": "Berichten met een link",
+            "image": "Berichten met een afbeelding",
+            "file": "Berichten met een bestand",
+            "poll": "Berichten met een peiling"
+        },
+        "chip": {
+            "from": "Van {{name}}",
+            "mine": "Door mij verzonden",
+            "link": "Met link",
+            "image": "Met afbeelding",
+            "file": "Met bestand",
+            "poll": "Met peiling",
+            "list": "Zoekfilters",
+            "after": "Na {{date}}",
+            "before": "Vóór {{date}}",
+            "on": "Datum: {{date}}",
+            "invalid": "Fluux begrijpt {{filter}} niet",
+            "remove": "{{label}} verwijderen"
+        },
+        "dates": {
+            "today": "Vandaag",
+            "yesterday": "Gisteren",
+            "thisMonth": "Deze maand",
+            "thisYear": "Dit jaar"
+        },
+        "operators": {
+            "label": "Filters"
+        },
         "filter": {
             "all": "Alles",
             "conversations": "Chats",
@@ -1640,7 +2048,9 @@
         "previewBanner": "U bekijkt een voorbeeld van een zoekresultaat",
         "goToMessage": "Ga naar bericht",
         "loadingContext": "Berichten laden…",
+        "previewCapNotice": "De voorvertoning is beperkt tot {{limit}} berichten. Eerdere berichten staan in het gesprek.",
         "errors": {
+            "serverNeedsWords": "Het serverarchief heeft woorden nodig om te zoeken, behalve in een één-op-ééngesprek",
             "failed": "Zoeken mislukt",
             "archiveRooms": "De server ondersteunt geen archiefzoekopdrachten voor kamers",
             "archiveUnsupported": "De server ondersteunt geen archiefzoekopdrachten. Probeer te zoeken binnen een gesprek.",
@@ -1653,5 +2063,149 @@
         "edit": "{{nickname}} (bewerkt): {{text}}",
         "retraction": "{{nickname}} heeft een bericht verwijderd",
         "messages": "{{nickname}}: {{count}} nieuwe berichten"
+    },
+    "saved": {
+        "title": "Bewaarde berichten",
+        "marker": "Bewaard",
+        "empty": "Geen bewaarde berichten",
+        "emptyHint": "Open het menu Meer van een bericht en kies Bericht bewaren om het hier te houden.",
+        "remove": "Verwijderen uit bewaard",
+        "encrypted": "Versleuteld bericht",
+        "deleted": "Bericht verwijderd",
+        "tryAgain": "Opnieuw proberen",
+        "full": "De lijst met bewaarde berichten is vol ({{count}}). Verwijder er een om een ander te bewaren.",
+        "refused": "Je server weigerde dit bericht op te slaan.",
+        "locked": "Saved messages are locked",
+        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
+        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
+        "unverified": "Not verified: not sealed with your key",
+        "headerButton": "Opgeslagen in dit gesprek ({{count}}). Alleen jij ziet ze.",
+        "scopeLabel": "In {{name}}",
+        "clearScope": "Alle opgeslagen berichten tonen",
+        "onlyYou": "Alleen jij ziet je opgeslagen berichten",
+        "zeroTitle": "Bewaar de berichten die ertoe doen",
+        "factPrivate": "Alleen jij ziet ze, ook in kamers",
+        "factDevices": "Beschikbaar op al je apparaten",
+        "factOriginal": "Eén klik terug naar het origineel",
+        "paneSavedOn": "Bewaard op {{date}}",
+        "panePosition": "{{index}} van {{total}}",
+        "copyOnly": "De gespreksgeschiedenis staat niet op dit apparaat; dit is de kopie die je hebt bewaard."
+    },
+    "errorBoundary": {
+        "title": "Er is iets misgegaan",
+        "description": "Dit deel van Fluux kon niet worden weergegeven. De rest van de app blijft werken.",
+        "panel": "Dit paneel kon niet worden weergegeven.",
+        "message": "Dit bericht kon niet worden weergegeven.",
+        "retry": "Opnieuw proberen",
+        "appDescription": "Fluux is op een onverwachte fout gestuit. Opnieuw laden lost dit meestal op.",
+        "renderLoopTitle": "Fluux heeft een renderlus gestopt",
+        "renderLoopDescription": "Fluux heeft een renderlus gedetecteerd en gestopt voordat de app vastliep. Dit is een bug. De diagnostische gegevens helpen ons die op te lossen.",
+        "recentStateChanges": "Recente statuswijzigingen ({{count}})",
+        "technicalDetails": "Technische details",
+        "copyDiagnostic": "Diagnostische gegevens kopiëren",
+        "copyFailed": "Kopiëren mislukt",
+        "reloadApp": "Fluux opnieuw laden",
+        "forceReloadHint": "Als dit blijft gebeuren, druk dan op Cmd+Shift+R (Ctrl+Shift+R op Windows en Linux) om geforceerd opnieuw te laden."
+    },
+    "storageOutdated": {
+        "title": "Fluux is bijgewerkt in een ander tabblad",
+        "description": "Laad dit tabblad opnieuw om de nieuwe versie te gebruiken. Tot die tijd kunnen geschiedenis en zoeken trager zijn.",
+        "reload": "Opnieuw laden"
+    },
+    "readMarkers": {
+        "sharingRequirements": "Voorwaarden voor delen",
+        "shareInRoom": "Mijn leespositie delen",
+        "roomDescription": "Alleen verzenden in geverifieerde, niet-vermelde, niet-anonieme kamers uitsluitend voor leden, met minder dan 20 aanwezigen met vaste kameridentiteiten. Versleutelde berichten zijn uitgesloten.",
+        "offHidesReaders": "Delen uitschakelen verbergt de leesposities van anderen en stopt nieuwe updates, maar wist geen gearchiveerde posities.",
+        "metadata": "De kamer ontvangt je leespositie en kan die archiveren. Mensen in de kamer kunnen die zien.",
+        "readThroughHere": "Gelezen tot hier:",
+        "others_one": "+{{count}} andere",
+        "others_other": "+{{count}} anderen",
+        "readerCount_one": "{{count}} lezer",
+        "readerCount_other": "{{count}} lezers",
+        "exactPosition": "Mensen met latere leesposities staan niet in deze lijst.",
+        "readThrough": "Gelezen tot en met dit bericht",
+        "readers": "Gelezen tot en met dit bericht: {{names}}",
+        "saveFailed": "Deze keuze kon niet op dit apparaat worden opgeslagen. Delen staat hier uit, maar kan na het opnieuw openen van de app hervatten. Controleer de toegang tot de opslag.",
+        "sharedChoice": "De instelling wordt gesynchroniseerd tussen bijgewerkte apps van dit account. Oudere apps kunnen hun lokale instelling gebruiken.",
+        "syncFailed": "Delen staat op dit apparaat uit. Je accountkeuze of laatste wijziging kon niet worden bevestigd. Andere apparaten kunnen nog delen."
+    },
+    "connectionMinimum": {
+        "label": "Minimaal verbindingsniveau",
+        "none": "Geen minimum",
+        "atLeast": "Niveau {{level}} of hoger",
+        "only": "Alleen niveau 3",
+        "saveReconnect": "Opslaan en opnieuw verbinden",
+        "description": "Geldt voor dit account op dit apparaat.",
+        "invalid": "Opgeslagen minimum is ongeldig of niet ondersteund",
+        "notSaved": "Het gekozen niveau is niet opgeslagen, dus het vorige blijft gelden. Probeer het opnieuw.",
+        "accountAddress": "Voor dit accountadres kan geen niveau worden opgeslagen. Voer het in als name@example.com, zonder poort of pad.",
+        "refusal": {
+            "server": {
+                "title": "Server voldoet niet aan uw minimumniveau",
+                "body": "Er zijn geen aanmeldgegevens verzonden. Om uw minimum te behouden, maakt u opnieuw verbinding of bewerkt u het serveradres. Om deze server toch te gebruiken, kiest u een lager niveau."
+            },
+            "unavailable": {
+                "title": "Minimumniveau niet beschikbaar op dit apparaat",
+                "body": "Dit apparaat kan het voor dit account opgeslagen minimumniveau niet bieden, dus er zijn geen aanmeldgegevens verzonden. Kies een ander niveau en maak daarna verbinding."
+            },
+            "endpoint": {
+                "title": "Minimumniveau vereist een directe verbinding",
+                "body": "Een minimumniveau werkt alleen via een directe TLS- of STARTTLS-verbinding, niet via een WebSocket-adres, dus er zijn geen aanmeldgegevens verzonden. Laat het serveradres leeg, voer een tls://- of tcp://-adres in of kies ‘Geen minimum’."
+            },
+            "changed": {
+                "title": "Minimumniveau gewijzigd tijdens het aanmelden",
+                "body": "Deze aanmelding is gestopt voordat er aanmeldgegevens werden verzonden. Maak opnieuw verbinding om het nu gekozen niveau te gebruiken."
+            },
+            "notSaved": {
+                "title": "Minimumniveau niet opgeslagen",
+                "body": "Uw laatste wijziging van het minimumniveau kon niet worden opgeslagen, dus het vorige niveau blijft gelden. Er zijn geen aanmeldgegevens verzonden. Kies het niveau opnieuw of maak verbinding om u aan te melden met het vorige niveau."
+            },
+            "invalid": {
+                "title": "Minimumniveau kon niet worden gelezen",
+                "body": "Het voor dit account opgeslagen minimumniveau kon niet worden gelezen, dus er zijn geen aanmeldgegevens verzonden. Kies een niveau en maak daarna verbinding."
+            },
+            "setup": {
+                "title": "Verbinding kon niet worden voorbereid",
+                "body": "De app kon geen verbinding op uw minimumniveau voorbereiden, dus er zijn geen aanmeldgegevens verzonden. Maak opnieuw verbinding. Als het blijft mislukken, start de app dan opnieuw."
+            },
+            "account": {
+                "title": "Controleer uw accountadres",
+                "body": "Met dit accountadres kunt u zich niet aanmelden, dus er zijn geen aanmeldgegevens verzonden. Voer het in als name@example.com, zonder poort of pad, en maak daarna verbinding."
+            }
+        }
+    },
+    "tlsHelp": {
+        "liveTitle": "Over TLS-niveaus",
+        "minimumTitle": "Over minimumniveaus",
+        "rule": "Als je een minimum instelt, blokkeert Fluux het aanmelden wanneer de verbinding daar niet aan voldoet.",
+        "scope": "Deze niveaus beschrijven TLS tussen Fluux en je server, niet de end-to-endversleuteling van berichten of verbindingen tussen servers.",
+        "requirements": "Niveaus 1–3 vereisen een geverifieerde serveridentiteit, een goedgekeurde cipher suite en een goedgekeurde methode voor sleuteluitwisseling. In de desktopapp telt ook een certificaat dat je voor het account vertrouwde mee, zelfs als je de vingerafdruk niet hebt vergeleken.",
+        "requirementsMobile": "Niveaus 1–3 vereisen een geverifieerde serveridentiteit, een goedgekeurde cipher suite en een goedgekeurde methode voor sleuteluitwisseling. Een certificaat dat je voor dit account vertrouwt nadat de vingerafdruk overeenkwam met die van de serverbeheerder, telt als geverifieerde identiteit. De verbinding moet nog steeds voldoen aan de versleutelingsvereisten van het niveau.",
+        "level": "Niveau {{level}}",
+        "level1": "TLS 1.2 met klassieke sleuteluitwisseling.",
+        "level2": "TLS 1.3 met klassieke sleuteluitwisseling.",
+        "level3": "TLS 1.3 met hybride postkwantumsleuteluitwisseling (klassiek en ML-KEM).",
+        "level0": "Niveau 0 waarschuwt voor een verouderd algoritme; je kunt het niet als minimum kiezen.",
+        "none": "Behoudt de normale onderhandeling zonder een TLS-niveau te vereisen.",
+        "accept1": "Accepteert niveaus 1, 2 en 3.",
+        "accept2": "Accepteert niveaus 2 en 3.",
+        "accept3": "Accepteert alleen niveau 3.",
+        "availability": "Nieuwe keuzes hangen af van wat deze appversie kan afdwingen, niet van het huidige verbindingsniveau."
+    },
+    "preview": {
+        "pollClosed": "Peiling gesloten: {{title}}",
+        "photo": "Foto",
+        "video": "Video",
+        "audio": "Audio",
+        "code": "Code",
+        "text": "Tekst",
+        "pdf": "PDF",
+        "book": "Boek",
+        "spreadsheet": "Spreadsheet",
+        "presentation": "Presentatie",
+        "document": "Document",
+        "archive": "Archief",
+        "file": "Bestand"
     }
 }

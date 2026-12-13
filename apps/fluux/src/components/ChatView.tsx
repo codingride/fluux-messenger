@@ -1,57 +1,51 @@
 import { iosHaptic } from '@/platform/ios/haptics'
-import { getActiveMessageListController } from './conversation/activeMessageListController'
 import type { ChatMessageTarget, GapInterval } from '@fluux/sdk'
 import type { MessageRowRef } from '@fluux/sdk'
-import { messageRowId, readMessageRowId, messageRowRefFromRowId } from './conversation/messageRowIdentity'
-import React, { useState, useRef, useEffect, useCallback, useMemo, useImperativeHandle, memo, type RefObject } from 'react'
+import { messageRowId } from './conversation/messageRowIdentity'
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, memo, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { format } from 'date-fns'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import type { CopyMessageMeta } from '@/utils/buildCopyText'
 import { deriveCopyBody } from '@/utils/copyMessageBody'
-import { useChatActive, useContactIdentities, useReferencedMessage, getBareJid, getLocalPart, getMyReactions, useXMPPContext, chatStore, getStorageScopeJid, currentViewportGeneration, reportViewport, type Message, type ContactIdentity, type ViewportEvidenceKey } from '@fluux/sdk'
-import { useVerifiedPeerKeysStore } from '@/stores/verifiedPeerKeysStore'
+import { useChatActive, useContactIdentities, useRosterActions, useBlocking, useReferencedMessage, getBareJid, getLocalPart, getMyReactions, useXMPPContext, chatStore, connectionSelectors, getStorageScopeJid, editableForward, isEncryptedSource, type Message, type ContactIdentity } from '@fluux/sdk'
 import { useToastStore } from '@/stores/toastStore'
 import { useConversationPlaintextOverrideStore } from '@/stores/conversationPlaintextOverrideStore'
 import { VerifyPeerDialog } from './VerifyPeerDialog'
-import { useChatStore, useConnectionStore } from '@fluux/sdk/react'
-import { useFileUpload, useLinkPreview, useTypeToFocus, useMessageCopy, useMode, useMessageSelection, useMessageHoverState, useDragAndDrop, useConversationDraft, useTimeFormat } from '@/hooks'
-import { Upload, Loader2 } from 'lucide-react'
-import { MessageBubble, MessageList as MessageListComponent, shouldShowAvatar, ownGroupKey as computeOwnGroupKey, buildReplyContext } from './conversation'
-import { FindOnPageBar } from './conversation/FindOnPageBar'
-import { useFindOnPage, type FindOnPageHandle } from '@/hooks/useFindOnPage'
-import { usePendingAttachment } from '@/hooks/usePendingAttachment'
-import { useConversationEncryptionState, type ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
+import { useChatStore, useConnectionStore, useBlockingStore } from '@fluux/sdk/react'
+import { useMessageHoverState, useConversationDraft, useTimeFormat } from '@/hooks'
+import { useConversationThread } from '@/hooks/useConversationThread'
+import { useDraftResumeTarget, type RegisterDraftResume } from '@/hooks/useDraftResumeTarget'
+import { Loader2 } from 'lucide-react'
+import { MessageBubble, MessageList as MessageListComponent, shouldShowAvatar, groupHeaderIndex, buildReplyContext } from './conversation'
+import type { FindOnPageHandle } from '@/hooks/useFindOnPage'
+import { useConversationEncryptionState, encryptionSendBlock, type ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
+import { HeldKeysBanner } from './HeldKeysBanner'
+import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
+import { useConversationFileDropStore } from '@/stores/conversationFileDropStore'
 import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
-import { EasterEggAnimation } from './easter-eggs/EasterEggAnimation'
-import { ConversationColumn, ConversationTail } from './conversation/ConversationColumn'
+import { ConversationThread } from './conversation/ConversationThread'
 import { ChatHeader } from './ChatHeader'
 import { MessageComposer, type ReplyInfo, type EditInfo, type MessageComposerHandle, type PendingAttachment } from './MessageComposer'
 import { useSlashCommands } from '@/hooks/useSlashCommands'
 import { visibleCommands } from '@/commands/registry'
 import { CommandHelpPanel } from './composer/CommandHelpPanel'
 import type { CommandContext } from '@/commands/types'
-import { findLastEditableMessage } from '@/utils/messageUtils'
-import { isEncryptedSource } from '@/utils/replyEncryption'
-import { useExpandedMessagesStore } from '@/stores/expandedMessagesStore'
 import { ConfirmDialog } from './ConfirmDialog'
-import { MediaAutoloadProvider } from '@/contexts'
 import { computeMediaAutoload } from '@/utils/mediaAutoload'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { auroraSenderColor } from '@/utils/senderColor'
-import { useViewportBottom } from '@/hooks/useViewportBottom'
-import { registerViewportScroller } from '@/utils/viewportScroller'
-import { ReactionMentions } from './conversation/ReactionMentions'
-import { reactionMentionStore } from '@/stores/reactionMentionStore'
-import { EasterEggMentions } from './conversation/EasterEggMentions'
-import { easterEggMentionStore } from '@/stores/easterEggMentionStore'
+import type { MessageListHandle } from './conversation/messageListBoundary'
 import { donateIOSConversation } from '@/platform/ios/shareSuggestions'
 import { trackSend } from '@/utils/pendingSends'
+import { encryptionSendErrorKey } from '@/e2ee/encryptionSendError'
 
 interface ChatViewProps {
+  onRegisterDraftResume?: RegisterDraftResume
   onBack?: () => void
   onSwitchToMessages?: (conversationId: string) => void
   onSearchInConversation?: (conversationId: string) => void
+  onShowSavedInConversation?: (conversationId: string) => void
   /** Open the contact management screen for the given JID. 1:1 chats only. */
   onShowProfile?: (jid: string) => void
   // Focus zone refs for Tab cycling
@@ -61,11 +55,16 @@ interface ChatViewProps {
   findOnPageRef?: RefObject<FindOnPageHandle | null>
 }
 
-export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, onShowProfile, mainContentRef, composerRef, findOnPageRef }: ChatViewProps) {
+
+// Stable identities: the thread reads them in effects keyed on the conversation
+const setChatTargetMessageId = (target: string | MessageRowRef) => chatStore.getState().setTargetMessageId(target)
+const triggerChatAnimation = (id: string, animation: string, senderName: string) => chatStore.getState().triggerAnimation(id, animation, senderName)
+
+export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, onShowSavedInConversation, onShowProfile, mainContentRef, composerRef, findOnPageRef, onRegisterDraftResume }: ChatViewProps) {
   const { t } = useTranslation()
   // Use useChatActive instead of useChat to avoid subscribing to the conversation list.
   // This prevents re-renders during background MAM sync of other conversations.
-  const { activeConversation, firstNewMessageRow, firstNewMessageIsProvisional, firstNewMessageCount, readPointerRow, activeMessages, activeMessageIngressVersion, activeTypingUsers, sendMessage, sendReaction, sendCorrection, retractMessage, retryMessage, sendChatState, isArchived, archiveConversation, unarchiveConversation, setDraft, getDraft, clearDraft, activeAnimation, sendEasterEgg, clearAnimation, clearFirstNewMessageId, advanceReadPointer, activeHistoryState, fetchOlderHistory, loadMessagesAround, loadNewer, recenterToLatest, windowAtLiveEdge, continueChatCatchUp, targetMessageId, clearTargetMessageId } = useChatActive()
+  const { activeConversation, firstNewMessageRow, firstNewMessageIsProvisional, firstNewMessageCount, readPointerRow, openingReadAnchor, activeMessages, activeMessageIngressVersion, activeTypingUsers, sendMessage, sendReaction, sendCorrection, retractMessage, retryMessage, sendChatState, isArchived, archiveConversation, unarchiveConversation, setDraft, getDraft, clearDraft, activeAnimation, sendEasterEgg, clearAnimation, clearFirstNewMessageId, advanceReadPointer, activeHistoryState, fetchOlderHistory, loadMessagesAround, loadNewer, recenterToLatest, windowAtLiveEdge, continueChatCatchUp, targetMessageId, clearTargetMessageId } = useChatActive()
   detectRenderLoop('ChatView', activeMessageIngressVersion)
   const interiorPlacementVersion = useChatStore((state) => {
     const id = state.activeConversationId
@@ -74,283 +73,72 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
   // Use useContactIdentities instead of useRoster() to avoid re-renders on
   // presence changes. ChatView only needs contact names and avatars for display.
   const contactsByJid = useContactIdentities()
+  const { addContact, removeContact, renameContact } = useRosterActions()
+  const { blockJid, unblockJid } = useBlocking()
+  const blockedJids = useBlockingStore((s) => s.blockedJids)
   const mediaPolicy = useSettingsStore((s) => s.mediaAutoDownload)
   // NOTE: Use focused selectors instead of useConnection() hook to avoid
   // re-renders when unrelated connection state changes (error, reconnectAttempt, etc.)
   const jid = useConnectionStore((s) => s.jid)
   const ownAvatar = useConnectionStore((s) => s.ownAvatar)
   const ownNickname = useConnectionStore((s) => s.ownNickname)
-  const status = useConnectionStore((s) => s.status)
-  const isConnected = status === 'online'
-  const { uploadFile, isUploading, progress, isSupported, error: uploadError, clearError: clearUploadError, maxFileSize } = useFileUpload()
-  const { processMessageForLinkPreview } = useLinkPreview()
-  const { resolvedMode } = useMode()
   const myBareJid = jid ? getBareJid(jid) : undefined
 
-  // Reply state - which message are we replying to
-  const [replyingTo, setReplyingTo] = useState<Message | null>(null)
-
-  // Edit state - which message are we editing
-  const [editingMessage, setEditingMessage] = useState<Message | null>(null)
-
-  // Pending attachment state - staged file ready to send with next message
-  const { pendingAttachment, stage: stageAttachment, clear: clearPendingAttachment, choosePhoto } = usePendingAttachment(maxFileSize)
-
-  // Track last sent message ID for send animation
-  const [lastSentMessageId, setLastSentMessageId] = useState<string | null>(null)
-  const lastSentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-
-  // Find the last outgoing message ID for edit button visibility (skip retracted)
-  const lastEditableMessage = findLastEditableMessage(activeMessages)
-  const lastOutgoingMessageId = lastEditableMessage ? messageRowId(lastEditableMessage) ?? null : null
-
-  // Last message ID - reply button is disabled for last message (context is already clear)
-  const lastMessageId = activeMessages.length > 0 ? messageRowId(activeMessages[activeMessages.length - 1]) ?? null : null
-
-  // Handler to open search scoped to this conversation
-  const handleSearchInConversation = activeConversation && onSearchInConversation
-    ? () => onSearchInConversation(activeConversation.id)
-    : undefined
-
-  // Latest messages in a ref so the stable callbacks below don't close over
-  // `activeMessages` (which changes on every incoming message). This keeps the
-  // props passed to the memoized MessageInput referentially stable, so the
-  // composer does not re-render once per message (RenderLoopDetector warning).
+  // Latest messages in a ref so the composer's edit-last callback doesn't close over
+  // `activeMessages` (which changes on every incoming message). This keeps the props passed
+  // to the memoized MessageInput referentially stable, so the composer does not re-render
+  // once per message (RenderLoopDetector warning).
   const activeMessagesRef = useRef(activeMessages)
-  activeMessagesRef.current = activeMessages
+  useLayoutEffect(() => { activeMessagesRef.current = activeMessages }, [activeMessages])
+  const readActiveMessages = useCallback(() => activeMessagesRef.current, [])
+  const archiveAvailable = useConnectionStore(connectionSelectors.archiveSupport)
 
-  // Handler to edit the last outgoing message (triggered by Up arrow in empty composer)
-  const handleEditLastMessage = useCallback(() => {
-    const msg = findLastEditableMessage(activeMessagesRef.current)
-    if (msg) {
-      setEditingMessage(msg)
-    }
-  }, [])
-
-  // Composing state - hides message toolbars when user is typing
-  const [isComposing, setIsComposing] = useState(false)
-
-  // Track which message has reaction picker open (hides other toolbars)
-  const [activeReactionPickerMessageId, setActiveReactionPickerMessageId] = useState<string | null>(null)
-
-  // Callbacks for child components (stable identities for the memoized MessageInput)
-  const handleCancelReply = useCallback(() => setReplyingTo(null), [])
-  const handleCancelEdit = useCallback(() => setEditingMessage(null), [])
-  // Stable identity so it does not break the memo bailout of every message row.
-  const handleReactionPickerChange = useCallback((messageId: string, isOpen: boolean) => {
-    setActiveReactionPickerMessageId(isOpen ? messageId : null)
-  }, [])
-
-  // Upload state object — memoized so it stays referentially stable between
-  // renders when no upload is in progress, preventing the memoized MessageInput
-  // from re-rendering on every ChatView render.
-  const uploadStateObj = useMemo(
-    () => ({ isUploading, progress, error: uploadError, clearError: clearUploadError }),
-    [isUploading, progress, uploadError, clearUploadError],
-  )
-
-  // Composer handle ref for type-to-focus (separate from focus zone ref)
-  const composerHandleRef = useRef<MessageComposerHandle>(null)
-
-  // Type-to-focus: auto-focus composer when user starts typing anywhere
-  useTypeToFocus(composerHandleRef)
-
-  // Find on page: browser-style search within this conversation
-  const find = useFindOnPage(activeMessages, activeConversation?.id)
-
-  // Expose find-on-page handle to parent for keyboard shortcuts
-  useImperativeHandle(findOnPageRef, () => ({
-    open: find.open,
-    close: find.close,
-    isOpen: find.isOpen,
-    goToNext: find.goToNext,
-    goToPrev: find.goToPrev,
-  }), [find.open, find.close, find.isOpen, find.goToNext, find.goToPrev])
-
-  // Scroll ref for programmatic scrolling and keyboard navigation
-  const scrollRef = useRef<HTMLElement>(null)
-  // Whether the viewport is showing the newest message — owned by useViewportBottom, which also
-  // publishes it so the global focus handler can tell a reader who is genuinely looking at the
-  // newest message from a view merely parked at the live edge (issue #1076).
-  const { ref: isAtBottomRef, assume: assumeViewportBottom } =
-    useViewportBottom('conversation', activeConversation?.id)
-
-  // Publish the scroll element too. Unlike the ref above this is not consumed in
-  // release builds; it exists so a dev-only check can measure the viewport WITHOUT
-  // going through the scroll hook's own at-bottom state, which is exactly the value
-  // under suspicion when the list and its affordances disagree.
-  useEffect(() => {
-    if (!__FLUUX_ANOMALY__) return
-    const id = activeConversation?.id
-    if (!id) return
-    return registerViewportScroller('conversation', id, scrollRef)
-  }, [activeConversation?.id])
-
-  // Stable handler for the send-animation: clears the highlight after 400 ms.
-  const handleMessageIdSent = useCallback((id: string) => {
-    if (lastSentTimerRef.current) clearTimeout(lastSentTimerRef.current)
-    setLastSentMessageId(id)
-    lastSentTimerRef.current = setTimeout(() => setLastSentMessageId(null), 400)
-  }, [])
-
-  // Drop the pending send-animation timer on unmount: it is the only timer here
-  // that sets React state, so left armed it fires into a torn-down tree.
-  useEffect(() => () => {
-    if (lastSentTimerRef.current) {
-      clearTimeout(lastSentTimerRef.current)
-      lastSentTimerRef.current = null
-    }
-  }, [])
-
-  // Note: Media load scroll handling is now managed by useMessageListScroll hook
-  // via the handleMediaLoad callback passed through renderMessage. This provides
-  // batched scroll correction to avoid jitter when multiple images load.
-
-  // Keyboard navigation for message selection
-  const {
-    selectedMessageId,
-    hasKeyboardSelection,
-    showToolbarForSelection,
-    handleKeyDown: handleMessageListKeyDown,
-    clearSelection,
-    handleMouseMove,
-    handleMouseLeave,
-  } = useMessageSelection(activeMessages, scrollRef, {
-    getRowId: messageRowId,
-    onReachedFirstMessage: fetchOlderHistory,
+  const thread = useConversationThread<Message>({
+    kind: 'chat',
+    id: activeConversation?.id,
+    displayMessages: activeMessages,
+    allMessages: activeMessages,
+    readAllMessages: readActiveMessages,
+    fetchOlderHistory,
     isLoadingOlder: activeHistoryState?.isLoading,
+    historyGaps: activeHistoryState?.gaps,
+    archiveAvailable,
+    windowAtLiveEdge,
+    recenterToLatest,
     isHistoryComplete: activeHistoryState?.isHistoryComplete,
-    onEnterPressed: (id: string) => useExpandedMessagesStore.getState().toggle(id),
-    onKeyboardNavigate: () => assumeViewportBottom(false),
-    onKeyboardScrolled: () => {
-      const id = activeConversation?.id
-      if (id) getActiveMessageListController()?.observeKeyboardNavigation(id)
-    },
+    clearFirstNewMessageId,
+    advanceReadPointer,
+    setTargetMessageId: setChatTargetMessageId,
+    triggerAnimation: triggerChatAnimation,
+    activeAnimation: activeAnimation && activeAnimation.conversationId === activeConversation?.id ? activeAnimation : null,
+    clearAnimation,
+    onSearchInConversation,
+    onShowSavedInConversation,
+    findOnPageRef,
   })
+  const { setReplyingTo, focusComposer, stageAttachment, composerHandleRef } = thread
 
-  // Format copied messages with sender headers
-  useMessageCopy(scrollRef)
-
-  // Reply targets are resolved reactively per-row via useReferencedMessage (in
-  // ChatMessageBubble), so this view holds no render-time lookup map: a value
-  // derived from one would freeze inside the memoized row when the quoted
-  // message only loads later. Store subscription = reactive, no freeze.
-
-  // Clear reply/edit/pending attachment state when conversation changes
-  // Note: scroll position is managed by MessageList component
-  useEffect(() => {
-    return () => {
-      // Clear stale reaction mentions when leaving a conversation
-      if (activeConversation?.id) {
-        reactionMentionStore.getState().clearConversation(activeConversation.id)
-      }
-    }
-  }, [activeConversation?.id])
-
-  // Auto-play a pending easter egg once when its conversation opens. The chip
-  // stays (via EasterEggMentions) as a Replay control until dismissed.
-  useEffect(() => {
-    const id = activeConversation?.id
-    if (!id) return
-    const egg = easterEggMentionStore.getState().mentions.get(id)
-    if (egg && !egg.played) {
-      chatStore.getState().triggerAnimation(id, egg.animation, egg.senderName)
-      easterEggMentionStore.getState().markPlayed(id)
-    }
-  }, [activeConversation?.id])
-
-  useEffect(() => {
-    setReplyingTo(null)
-    setEditingMessage(null)
-    // Releases the preview URL and any photo preparation of the previous conversation
-    clearPendingAttachment()
-    clearSelection()
-  }, [activeConversation?.id, clearSelection, clearPendingAttachment])
-
-  // XEP-0313: Message history is now auto-fetched by the SDK (useChat hook)
-  // - Cache is loaded immediately when conversation becomes active
-  // - MAM query runs in background when connected
-  // - No manual orchestration needed here
-
-  // File drop handler - stages file for preview only (no upload yet - privacy protection)
-  // Upload happens when user clicks Send, not on drop (prevents accidental data leaks)
-  const handleFileDrop = useCallback((file: File) => {
-    if (!activeConversation || !isSupported) return
-    // Previews images/videos; on iOS a large photo is reduced locally first
-    stageAttachment(file)
-    // Focus composer so user can add a message
-    setTimeout(() => composerHandleRef.current?.focus(), 0)
-  }, [activeConversation, isSupported, stageAttachment])
-
-  // Clear pending attachment and revoke preview URL
-  const handleRemovePendingAttachment = clearPendingAttachment
-
-  // Drag-and-drop for file upload (handles both HTML5 and Tauri native)
-  const { isDragging, dragHandlers } = useDragAndDrop({
-    onFileDrop: handleFileDrop,
-    isUploadSupported: isSupported,
-  })
-
-  // Handle reply button click - set reply state and focus composer.
+  // Reply: stage the message, then focus the composer so the user can start typing immediately.
   // Stable identity so it does not break the memo bailout of every message row.
   const handleReply = useCallback((message: Message) => {
     setReplyingTo(message)
-    // Focus composer so user can start typing immediately
+    focusComposer()
+  }, [setReplyingTo, focusComposer])
+
+  // A file dropped on this conversation's sidebar row. It is staged here, after the thread's
+  // reset on a conversation switch, because switching conversations clears the attachment.
+  const isUploadSupported = thread.composerProps.isUploadSupported
+  const droppedOnConversation = useConversationFileDropStore((s) => s.pending)
+  useEffect(() => {
+    if (!droppedOnConversation || droppedOnConversation.conversationId !== activeConversation?.id) return
+    useConversationFileDropStore.getState().take(droppedOnConversation)
+    // A file dropped under another account is discarded, never staged for this one
+    if (!isUploadSupported || droppedOnConversation.account !== getStorageScopeJid()) return
+    // The same staging as a drop on the chat: previews only, uploads on Send
+    stageAttachment(droppedOnConversation.file)
     setTimeout(() => composerHandleRef.current?.focus(), 0)
-  }, [])
+  }, [droppedOnConversation, activeConversation?.id, isUploadSupported, stageAttachment, composerHandleRef])
 
-  const conversationId = activeConversation?.id
-  const handleClearFirstNewMessageId = () => {
-    if (conversationId) {
-      clearFirstNewMessageId(conversationId)
-    }
-  }
-
-  // Gate the on-arrival read-pointer advance on a
-  // REAL viewport-at-live-edge signal instead of `isActive && windowVisible`
-  // alone (which wrongly treated a scrolled-up-but-focused conversation as
-  // "seen"). The SDK's `setActiveConversation` is the SOLE caller of
-  // `beginViewportGeneration` — this view only ever READS the current
-  // generation and reports measured geometry, or conservatively revokes follow-edge
-  // evidence while an interaction owns the view.
-  //
-  // The generation is an ACTIVATION value, so it is read on EVERY render (not
-  // memoized on conversationId alone): a same-entity reactivation bumps the
-  // generation without changing conversationId, and a stale useMemo would
-  // keep echoing the OLD token, causing every later report to be rejected as
-  // stale forever. Reactivity comes for free here: `activeConversation`
-  // itself is what changes when the SDK activates, so this component already
-  // re-renders exactly when the generation moves.
-  // Memoized on conversationId only — the KEY itself (kind/entityId/accountScope)
-  // has no time-varying data, so it is safe (and desirable, for the memoized
-  // ChatMessageList below) to keep its identity stable across renders. This is
-  // NOT the value the brief warns against memoizing: `viewportGeneration`
-  // (below) is read fresh every render, never folded into this useMemo.
-  const viewportEvidenceKey: ViewportEvidenceKey | null = useMemo(
-    () => (conversationId ? { kind: 'chat', entityId: conversationId, accountScope: getStorageScopeJid() ?? '' } : null),
-    [conversationId],
-  )
-  const viewportGeneration = viewportEvidenceKey ? currentViewportGeneration(viewportEvidenceKey) : 0
-  // Never call `currentViewportGeneration` INSIDE this callback — closing over
-  // the token captured for THIS render is what makes a delayed callback from a
-  // previous activation carry the OLD (and thus correctly-rejected) token.
-  const reportLiveEdge = useCallback(
-    (atEdge: boolean) => {
-      if (!viewportEvidenceKey) return
-      reportViewport(viewportEvidenceKey, viewportGeneration, atEdge ? 'at-edge' : 'away')
-    },
-    [viewportEvidenceKey, viewportGeneration],
-  )
-
-  // Viewport observer callback: advance the read pointer as the user scrolls.
-  // The observer reports a ROW HANDLE; decoding it keeps the occupant attached
-  // across the SDK boundary instead of collapsing to a client id.
-  const handleMessageSeen = (rowId: string) => {
-    if (conversationId) {
-      advanceReadPointer(conversationId, messageRowRefFromRowId(rowId))
-    }
-  }
 
   // E2EE: encryption status displayed as an icon in the chat header.
   // Hooks must run before the early return below.
@@ -359,45 +147,64 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
     activeConversation?.type ?? 'chat',
   )
   const { client } = useXMPPContext()
-  const setPeerVerified = useVerifiedPeerKeysStore((s) => s.setVerified)
-  const clearPeerVerified = useVerifiedPeerKeysStore((s) => s.clearVerified)
   const addToast = useToastStore((s) => s.addToast)
   const setForcedPlaintext = useConversationPlaintextOverrideStore((s) => s.setForcedPlaintext)
   const [verifyDialogState, setVerifyDialogState] = useState<
     | { open: false }
-    | { open: true; peerJid: string; peerFingerprint: string; ownFingerprint: string | null }
+    | {
+        open: true
+        peerJid: string
+        peerFingerprint: string
+        ownFingerprint: string | null
+        protocolId: string
+        identityId: string | null
+      }
   >({ open: false })
-  const handleOpenVerify = useCallback(() => {
+  // The verify dialog is offered only when the protocol accepts a decision for this contact.
+  const canDecideTrust =
+    encryptionState.kind === 'encrypted' && (encryptionState.canVerify === true || encryptionState.canClearVerification === true)
+  const handleOpenVerify = useCallback(async () => {
     if (activeConversation?.type !== 'chat' || !activeConversation?.id) return
-    // Open the verify dialog for both encrypted (verify current key) and blocked
-    // (verify the new advertised key so encryption can resume).
-    const peerFingerprint =
-      encryptionState.kind === 'encrypted'
-        ? encryptionState.fingerprint
-        : encryptionState.kind === 'blocked'
-          ? encryptionState.advertisedFingerprint
-          : null
-    if (!peerFingerprint) return
-    const plugin = client.e2ee?.getPlugin('openpgp') as
-      | { getOwnFingerprint?: () => string | null }
-      | null
-      | undefined
+    // The dialog shows the key in use; the decision is recorded through the SDK.
+    if (encryptionState.kind !== 'encrypted' || !encryptionState.fingerprint) return
+    const { protocolId, fingerprint, identityId } = encryptionState
+    const ownFingerprint = (await client.e2ee?.getOwnFingerprint(protocolId)) ?? null
     setVerifyDialogState({
       open: true,
       peerJid: activeConversation.id,
-      peerFingerprint,
-      ownFingerprint: plugin?.getOwnFingerprint?.() ?? null,
+      peerFingerprint: fingerprint,
+      ownFingerprint,
+      protocolId,
+      identityId: identityId ?? null,
     })
   }, [client, activeConversation, encryptionState])
-  const handleVerifyConfirm = useCallback(
-    (fingerprint: string) => {
-      if (!verifyDialogState.open) return
-      setPeerVerified(verifyDialogState.peerJid, fingerprint)
-      setVerifyDialogState({ open: false })
-      addToast('success', t('chat.verifyPeer.confirmSuccess'))
+  const handleEncryptionClick = useCallback(() => void handleOpenVerify(), [handleOpenVerify])
+  const decideTrust = useCallback(
+    async (decision: 'verified' | 'tofu', successKey: string) => {
+      if (!verifyDialogState.open || !verifyDialogState.identityId) return
+      const { protocolId, peerJid, identityId } = verifyDialogState
+      try {
+        const e2ee = client.e2ee
+        if (e2ee) await e2ee.setIdentityTrust(protocolId, peerJid, identityId, decision)
+        setVerifyDialogState({ open: false })
+        addToast('success', t(successKey))
+      } catch (err) {
+        addToast('error', err instanceof Error ? err.message : String(err))
+      }
     },
-    [verifyDialogState, setPeerVerified, addToast, t],
+    [client, verifyDialogState, addToast, t],
   )
+  const handleVerifyConfirm = useCallback(
+    () => decideTrust('verified', 'chat.verifyPeer.confirmSuccess'),
+    [decideTrust],
+  )
+
+  const requestContactSecurity = useContactSecurityRequestStore((s) => s.requestContactSecurity)
+  /** Open the contact's Security details, where each held key can be trusted or verified. */
+  const handleReviewKeys = useCallback((peer: string) => {
+    requestContactSecurity(peer)
+    onShowProfile?.(peer)
+  }, [requestContactSecurity, onShowProfile])
 
   const handleDisableEncryption = useCallback(() => {
     if (activeConversation?.type !== 'chat' || !activeConversation?.id) return
@@ -432,38 +239,41 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
   )
 
   return (
-    <div
-      className="flex flex-col h-full min-h-0 relative"
-      {...dragHandlers}
-    >
-      {/* Drop zone overlay */}
-      {isDragging && (
-        <div className="absolute inset-0 z-50 bg-fluux-bg/95 backdrop-blur-sm flex items-center justify-center pointer-events-none">
-          <div className="flex flex-col items-center gap-4 p-8 border-2 border-dashed border-fluux-brand rounded-xl bg-fluux-bg/50">
-            <Upload className="size-12 text-fluux-brand" />
-            <p className="text-lg font-medium text-fluux-text">{t('upload.dropToUpload')}</p>
-          </div>
-        </div>
-      )}
-
-      <ConversationColumn>
-        {/* Header */}
+    <ConversationThread
+      thread={thread.layout}
+      mainContentRef={mainContentRef}
+      mediaAutoLoad={mediaAutoLoad}
+      rootClassName="flex flex-col h-full min-h-0 relative"
+      header={
         <ChatHeader
           name={activeConversation.name}
           type={activeConversation.type}
           contact={contact}
           jid={activeConversation.id}
           onBack={onBack}
-          onSearchInConversation={handleSearchInConversation}
+          onSearchInConversation={thread.handleSearchInConversation}
+          onJumpToDate={thread.handleJumpToDate}
+          onShowSavedInConversation={thread.handleShowSaved}
           encryptionState={encryptionState}
-          onEncryptionClick={encryptionState.kind === 'encrypted' || encryptionState.kind === 'blocked' ? handleOpenVerify : undefined}
+          onEncryptionClick={canDecideTrust ? handleEncryptionClick : undefined}
           onDisableEncryptionClick={encryptionState.kind === 'encrypted' ? handleDisableEncryption : undefined}
           onEnableEncryptionClick={encryptionState.kind === 'plaintextForced' ? handleEnableEncryption : undefined}
+          onReviewKeysClick={
+            activeConversation.type === 'chat' && onShowProfile
+              ? () => handleReviewKeys(activeConversation.id)
+              : undefined
+          }
           onShowProfile={
             activeConversation.type === 'chat' && onShowProfile
               ? () => onShowProfile(activeConversation.id)
               : undefined
           }
+          isBlocked={blockedJids.has(activeConversation.id)}
+          onRenameContact={activeConversation.type === 'chat' && contact ? (name) => renameContact(activeConversation.id, name) : undefined}
+          onAddContact={activeConversation.type === 'chat' && !contact ? () => void addContact(activeConversation.id) : undefined}
+          onBlock={activeConversation.type === 'chat' ? () => void blockJid(activeConversation.id) : undefined}
+          onUnblock={activeConversation.type === 'chat' ? () => void unblockJid(activeConversation.id) : undefined}
+          onRemoveContact={activeConversation.type === 'chat' && contact ? () => void removeContact(activeConversation.id) : undefined}
           isArchived={activeConversation.type === 'chat' ? isArchived(activeConversation.id) : undefined}
           onArchive={
             activeConversation.type === 'chat'
@@ -476,181 +286,103 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
               : undefined
           }
         />
-
-        {/* Key-change alert banner — UNMOUNTED in Stage 1. The single-primary
-            TOFU pin and its key-change alert are retired for OpenPGP (an extra
-            announced key is normal under multi-key, and `encrypt()` no longer
-            gates on an alert), so a persisted alert from ≤0.17.2 would otherwise
-            render a "blocked / re-verify" banner — and offer an accept action
-            that re-pins off the retired model — while sending works fine. The
-            component and the sealed alert store are left intact; Stage 2 remounts
-            a reworded banner driven by the derived `unverified-keyset` state. */}
-
-        {/* Verify-peer dialog — opened from the encryption icon in the header */}
-        {verifyDialogState.open && jid && (
-          <VerifyPeerDialog
-            peerName={activeConversation.name}
-            peerJid={verifyDialogState.peerJid}
-            peerFingerprint={verifyDialogState.peerFingerprint}
-            ownJid={jid}
-            ownFingerprint={verifyDialogState.ownFingerprint}
-            alreadyVerified={encryptionState.kind === 'encrypted' && encryptionState.trust === 'verified'}
-            onConfirm={handleVerifyConfirm}
-            onCancel={() => setVerifyDialogState({ open: false })}
-            onRevoke={() => {
-              if (!verifyDialogState.open) return
-              clearPeerVerified(verifyDialogState.peerJid)
-              setVerifyDialogState({ open: false })
-              addToast('success', t('contacts.encryption.removeVerificationSuccess'))
-            }}
-          />
-        )}
-
-        {/* Messages - focusable zone for Tab cycling */}
-        <div
-          ref={mainContentRef as React.RefObject<HTMLDivElement>}
-          tabIndex={0}
-          // `composer-active` hides the per-message hover toolbars while typing via
-          // CSS (index.css), instead of threading `isComposing` into every row's
-          // `hideToolbar` prop — which re-rendered (and relayouted) the whole
-          // non-virtualized list on each typing burst.
-          className={`focus-zone flex-1 flex flex-col min-h-0 p-1 relative${isComposing ? ' composer-active' : ''}`}
-          onKeyDown={handleMessageListKeyDown}
-          onMouseMove={(e) => {
-            // Find which message is being hovered (for keyboard nav starting point)
-            const target = e.target as HTMLElement
-            const messageEl = target.closest<HTMLElement>('[data-message-row-id]') ?? target.closest<HTMLElement>('[data-message-id]')
-            const messageId = messageEl ? readMessageRowId(messageEl) : undefined
-            handleMouseMove(e, messageId)
-          }}
-          onMouseLeave={handleMouseLeave}
-        >
-          {find.isOpen && (
-            <FindOnPageBar
-              searchText={find.searchText}
-              onSearchTextChange={find.setSearchText}
-              currentMatchIndex={find.currentMatchIndex}
-              totalMatches={find.matchIds.length}
-              onNext={find.goToNext}
-              onPrev={find.goToPrev}
-              onClose={find.close}
+      }
+      aboveList={
+        <>
+          {/* Why some or all of the contact's keys receive no messages: a verified
+              contact's new key waits for the user's decision, or every key was refused. */}
+          {activeConversation.type === 'chat' && (
+            <HeldKeysBanner
+              state={encryptionState}
+              peerName={activeConversation.name}
+              onReview={onShowProfile ? () => handleReviewKeys(activeConversation.id) : undefined}
             />
           )}
-          <MediaAutoloadProvider autoLoad={mediaAutoLoad}>
-            <ChatMessageList
-              messages={activeMessages}
-              messageIngressVersion={activeMessageIngressVersion}
-              interiorPlacementVersion={interiorPlacementVersion}
-              contactsByJid={contactsByJid}
-              typingUsers={activeTypingUsers}
-              scrollerRef={scrollRef}
-              isAtBottomRef={isAtBottomRef}
-              onLiveEdgeMeasured={reportLiveEdge}
-              conversationId={activeConversation.id}
-              conversationType={activeConversation.type}
-              sendReaction={sendReaction}
-              myBareJid={myBareJid}
-              ownAvatar={ownAvatar}
-              ownNickname={ownNickname}
-              onReply={handleReply}
-              onEdit={setEditingMessage}
-              lastOutgoingMessageId={lastOutgoingMessageId}
-              lastMessageId={lastMessageId}
-              activeReactionPickerMessageId={activeReactionPickerMessageId}
-              onReactionPickerChange={handleReactionPickerChange}
-              retractMessage={retractMessage}
-              retryMessage={retryMessage}
-              selectedMessageId={selectedMessageId}
-              hasKeyboardSelection={hasKeyboardSelection}
-              showToolbarForSelection={showToolbarForSelection}
-              firstNewMessageRow={firstNewMessageRow}
-              firstNewMessageIsProvisional={firstNewMessageIsProvisional}
-              firstNewMessageCount={firstNewMessageCount}
-              readPointerRow={readPointerRow}
-              unreadCount={activeConversation.unreadCount}
-              targetMessageId={targetMessageId}
-              clearTargetMessageId={clearTargetMessageId}
-              clearFirstNewMessageId={handleClearFirstNewMessageId}
-              onMessageSeen={handleMessageSeen}
-              isDarkMode={resolvedMode === 'dark'}
-            onScrollToTop={fetchOlderHistory}
-            onLoadAround={loadMessagesAround}
-            isLoadingOlder={activeHistoryState?.isLoading ?? false}
-            onLoadNewer={loadNewer}
-            windowAtLiveEdge={windowAtLiveEdge}
-            onJumpToLatest={recenterToLatest}
-            isHistoryComplete={activeHistoryState?.isHistoryComplete ?? false}
-            historyUnavailable={Boolean(activeHistoryState?.error)}
-            gaps={activeHistoryState?.gaps}
-            onCatchUpHistory={continueChatCatchUp}
-            isCatchingUp={activeHistoryState?.isLoading ?? false}
-            // SDK auto-fetches cache + MAM in background, no blocking spinner needed
-            isInitialLoading={false}
-            highlightTerms={find.highlightTerms}
-            currentMatchId={find.currentMatchId}
-            lastSentMessageId={lastSentMessageId}
+
+          {/* Verify-peer dialog — opened from the encryption icon in the header */}
+          {verifyDialogState.open && jid && (
+            <VerifyPeerDialog
+              peerName={activeConversation.name}
+              peerJid={verifyDialogState.peerJid}
+              peerFingerprint={verifyDialogState.peerFingerprint}
+              ownJid={jid}
+              ownFingerprint={verifyDialogState.ownFingerprint}
+              alreadyVerified={encryptionState.kind === 'encrypted' && encryptionState.trust === 'verified'}
+              onConfirm={() => void handleVerifyConfirm()}
+              onCancel={() => setVerifyDialogState({ open: false })}
+              onRevoke={() => void decideTrust('tofu', 'contacts.encryption.removeVerificationSuccess')}
             />
-          </MediaAutoloadProvider>
-        </div>
-
-        <ConversationTail>
-          {/* Reaction mention pills — pinned above the composer */}
-          <ReactionMentions conversationId={activeConversation.id} onSee={(id) => chatStore.getState().setTargetMessageId(id)} />
-          <EasterEggMentions conversationId={activeConversation.id} onReplay={(animation, senderName) => chatStore.getState().triggerAnimation(activeConversation.id, animation, senderName)} />
-
-          {/* Input */}
-          <MessageInput
-            composerRef={composerHandleRef}
-            textareaRef={composerRef as React.RefObject<HTMLTextAreaElement | null>}
-            conversationId={activeConversation.id}
-            conversationName={activeConversation.name}
-            type={activeConversation.type}
-            onMessageIdSent={handleMessageIdSent}
-            replyingTo={replyingTo}
-            onCancelReply={handleCancelReply}
-            editingMessage={editingMessage}
-            onCancelEdit={handleCancelEdit}
-            onEditLastMessage={handleEditLastMessage}
-            sendMessage={sendMessage}
-            sendCorrection={sendCorrection}
-            retractMessage={retractMessage}
-            sendChatState={sendChatState}
-            isArchived={isArchived}
-            unarchiveConversation={unarchiveConversation}
-            setDraft={setDraft}
-            getDraft={getDraft}
-            clearDraft={clearDraft}
-            clearFirstNewMessageId={clearFirstNewMessageId}
-            contactsByJid={contactsByJid}
-            onComposingChange={setIsComposing}
-            sendEasterEgg={sendEasterEgg}
-            uploadState={uploadStateObj}
-            isUploadSupported={isSupported}
-            onFileSelect={handleFileDrop}
-            uploadFile={uploadFile}
-            pendingAttachment={pendingAttachment}
-            onRemovePendingAttachment={handleRemovePendingAttachment}
-            onChoosePhoto={choosePhoto}
-            processLinkPreview={processMessageForLinkPreview}
-            isConnected={isConnected}
-            onSwitchToMessages={onSwitchToMessages}
-            encryptionState={encryptionState}
-            onEncryptionClick={
-              encryptionState.kind === 'encrypted' || encryptionState.kind === 'blocked'
-                ? handleOpenVerify
-                : undefined
-            }
-            isDarkMode={resolvedMode === 'dark'}
-          />
-        </ConversationTail>
-
-      </ConversationColumn>
-
-      {/* Easter egg animation */}
-      {activeAnimation?.conversationId === activeConversation.id && (
-        <EasterEggAnimation animation={activeAnimation.animation} onComplete={clearAnimation} senderName={activeAnimation.senderName} />
-      )}
-    </div>
+          )}
+        </>
+      }
+      list={
+        <ChatMessageList
+          {...thread.listProps}
+          messages={activeMessages}
+          messageIngressVersion={activeMessageIngressVersion}
+          interiorPlacementVersion={interiorPlacementVersion}
+          contactsByJid={contactsByJid}
+          typingUsers={activeTypingUsers}
+          conversationId={activeConversation.id}
+          conversationType={activeConversation.type}
+          sendReaction={sendReaction}
+          myBareJid={myBareJid}
+          ownAvatar={ownAvatar}
+          ownNickname={ownNickname}
+          onReply={handleReply}
+          retractMessage={retractMessage}
+          retryMessage={retryMessage}
+          firstNewMessageRow={firstNewMessageRow}
+          firstNewMessageIsProvisional={firstNewMessageIsProvisional}
+          firstNewMessageCount={firstNewMessageCount}
+          readPointerRow={readPointerRow}
+          openingReadAnchor={openingReadAnchor}
+          unreadCount={activeConversation.unreadCount}
+          targetMessageId={targetMessageId}
+          clearTargetMessageId={clearTargetMessageId}
+          isDarkMode={thread.isDarkMode}
+          onScrollToTop={fetchOlderHistory}
+          onLoadAround={loadMessagesAround}
+          isLoadingOlder={activeHistoryState?.isLoading ?? false}
+          onLoadNewer={loadNewer}
+          windowAtLiveEdge={windowAtLiveEdge}
+          onJumpToLatest={recenterToLatest}
+          isHistoryComplete={activeHistoryState?.isHistoryComplete ?? false}
+          historyUnavailable={Boolean(activeHistoryState?.error)}
+          gaps={activeHistoryState?.gaps}
+          onCatchUpHistory={continueChatCatchUp}
+          isCatchingUp={activeHistoryState?.isLoading ?? false}
+          // SDK auto-fetches cache + MAM in background, no blocking spinner needed
+          isInitialLoading={false}
+        />
+      }
+      composer={
+        <MessageInput
+          {...thread.composerProps}
+          onRegisterDraftResume={onRegisterDraftResume}
+          composerRef={composerHandleRef}
+          textareaRef={composerRef as React.RefObject<HTMLTextAreaElement | null>}
+          conversationId={activeConversation.id}
+          conversationName={activeConversation.name}
+          type={activeConversation.type}
+          sendMessage={sendMessage}
+          sendCorrection={sendCorrection}
+          retractMessage={retractMessage}
+          sendChatState={sendChatState}
+          isArchived={isArchived}
+          unarchiveConversation={unarchiveConversation}
+          setDraft={setDraft}
+          getDraft={getDraft}
+          clearDraft={clearDraft}
+          clearFirstNewMessageId={clearFirstNewMessageId}
+          contactsByJid={contactsByJid}
+          sendEasterEgg={sendEasterEgg}
+          onSwitchToMessages={onSwitchToMessages}
+          encryptionState={encryptionState}
+          onEncryptionClick={canDecideTrust ? handleEncryptionClick : undefined}
+        />
+      }
+    />
   )
 }
 
@@ -660,8 +392,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   interiorPlacementVersion = 0,
   contactsByJid,
   typingUsers,
-  scrollerRef,
-  isAtBottomRef,
+  listHandleRef,
   onLiveEdgeMeasured,
   conversationId,
   conversationType,
@@ -672,7 +403,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   onReply,
   onEdit,
   lastOutgoingMessageId,
-  lastMessageId,
+  replyDisabled = false,
   activeReactionPickerMessageId,
   onReactionPickerChange,
   retractMessage,
@@ -684,6 +415,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   firstNewMessageIsProvisional,
   firstNewMessageCount,
   readPointerRow,
+  openingReadAnchor,
   unreadCount,
   targetMessageId,
   clearTargetMessageId,
@@ -702,6 +434,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   highlightTerms,
   currentMatchId,
   lastSentMessageId,
+  onJumpToDate,
   gaps,
   onCatchUpHistory,
   isCatchingUp,
@@ -711,8 +444,8 @@ export const ChatMessageList = memo(function ChatMessageList({
   interiorPlacementVersion?: number
   contactsByJid: Map<string, ContactIdentity>
   typingUsers: string[]
-  scrollerRef: React.RefObject<HTMLElement | null>
-  isAtBottomRef: React.MutableRefObject<boolean>
+  /** Holds the list's command handle; filled in while the list is mounted. */
+  listHandleRef: RefObject<MessageListHandle | null>
   onLiveEdgeMeasured?: (atEdge: boolean) => void
   conversationId: string
   conversationType: 'chat' | 'groupchat'
@@ -723,7 +456,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   onReply: (message: Message) => void
   onEdit: (message: Message) => void
   lastOutgoingMessageId: string | null
-  lastMessageId: string | null
+  replyDisabled?: boolean
   activeReactionPickerMessageId: string | null
   onReactionPickerChange: (messageId: string, isOpen: boolean) => void
   retractMessage: (conversationId: string, messageId: ChatMessageTarget) => Promise<void>
@@ -735,10 +468,11 @@ export const ChatMessageList = memo(function ChatMessageList({
   firstNewMessageIsProvisional?: boolean
   firstNewMessageCount?: number
   readPointerRow?: MessageRowRef
+  openingReadAnchor?: { conversationId: string; row: MessageRowRef }
   /** The canonical unread count fed to every numeric surface
    *  MessageList renders (divider, floating pill, FAB badge) via the shared formatUnreadCount. */
   unreadCount?: number
-  targetMessageId?: string | null
+  targetMessageId?: string | MessageRowRef | null
   clearTargetMessageId?: () => void
   clearFirstNewMessageId: () => void
   onMessageSeen?: (messageId: string) => void
@@ -755,6 +489,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   highlightTerms?: string[]
   currentMatchId?: string
   lastSentMessageId?: string | null
+  onJumpToDate?: (date: string) => void
   gaps?: readonly GapInterval[]
   onCatchUpHistory?: (gapStart: number) => void
   isCatchingUp?: boolean
@@ -764,7 +499,7 @@ export const ChatMessageList = memo(function ChatMessageList({
 
   // Selection-aware, hover-intent toolbar hover state (stable handler identities)
   const { hoveredMessageId, handleMessageHover, handleMessageLeave } =
-    useMessageHoverState({ scrollRef: scrollerRef, resetKey: conversationId })
+    useMessageHoverState({ list: listHandleRef, resetKey: conversationId })
 
   const formatTypingUser = (jid: string) => {
     const bareJid = getBareJid(jid)
@@ -799,7 +534,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       message={msg}
       showAvatar={shouldShowAvatar(groupMessages, idx)}
       isGroupEnd={idx === groupMessages.length - 1 || shouldShowAvatar(groupMessages, idx + 1)}
-      ownGroupKey={computeOwnGroupKey(groupMessages, idx)}
+      groupSecurityContext={groupMessages[groupHeaderIndex(groupMessages, idx)].securityContext}
       avatar={msg.isOutgoing ? ownAvatar ?? undefined : contactsByJid.get(msg.from)?.avatar}
       ownAvatar={ownAvatar}
       ownNickname={ownNickname}
@@ -811,7 +546,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       onReply={onReply}
       onEdit={onEdit}
       isLastOutgoing={messageRowId(msg) === lastOutgoingMessageId}
-      isLastMessage={messageRowId(msg) === lastMessageId}
+      replyDisabled={replyDisabled}
       hideToolbar={activeReactionPickerMessageId !== null && activeReactionPickerMessageId !== messageRowId(msg)}
       onReactionPickerChange={onReactionPickerChange}
       retractMessage={retractMessage}
@@ -839,47 +574,46 @@ export const ChatMessageList = memo(function ChatMessageList({
       // all — bleeds between conversations. Restoration survives via scrollStateManager (an
       // external singleton keyed by conversation id).
       key={conversationId}
-      messages={messages}
-      messageIngressVersion={messageIngressVersion}
-      interiorPlacementVersion={interiorPlacementVersion}
       conversationId={conversationId}
-      firstNewMessageRow={firstNewMessageRow}
-      firstNewMessageIsProvisional={firstNewMessageIsProvisional}
-      firstNewMessageCount={firstNewMessageCount}
-      readPointerRow={readPointerRow}
-      unreadCount={unreadCount}
-      targetMessageId={targetMessageId}
-      onTargetMessageConsumed={clearTargetMessageId}
-      clearFirstNewMessageId={clearFirstNewMessageId}
-      onMessageSeen={onMessageSeen}
-      scrollerRef={scrollerRef}
-      isAtBottomRef={isAtBottomRef}
-      onLiveEdgeMeasured={onLiveEdgeMeasured}
-      typingUsers={typingUsers}
-      formatTypingUser={formatTypingUser}
+      timeline={{
+        messages,
+        ingressVersion: messageIngressVersion,
+        interiorPlacementVersion,
+        history: {
+          onLoadOlder: onScrollToTop,
+          isLoadingOlder,
+          isComplete: isHistoryComplete,
+          unavailable: historyUnavailable,
+          onLoadAround,
+        },
+        window: { atLiveEdge: windowAtLiveEdge, onLoadNewer, onJumpToLatest, onJumpToDate },
+        gaps: { intervals: gaps, onCatchUp: onCatchUpHistory, isCatchingUp },
+      }}
+      readMarkers={{
+        firstNewRow: firstNewMessageRow,
+        firstNewIsProvisional: firstNewMessageIsProvisional,
+        firstNewCount: firstNewMessageCount,
+        readPointerRow,
+        openingReadAnchor,
+        unreadCount,
+        onSeen: onMessageSeen,
+        onClear: clearFirstNewMessageId,
+        onLiveEdgeMeasured,
+      }}
+      target={{ id: targetMessageId, onConsumed: clearTargetMessageId }}
+      handleRef={listHandleRef}
+      typing={{ users: typingUsers, format: formatTypingUser }}
       renderMessage={renderMessage}
       formatMessageForCopy={formatMessageForCopy}
       lastSentMessageId={lastSentMessageId}
-      onScrollToTop={onScrollToTop}
-      onLoadAround={onLoadAround}
-      isLoadingOlder={isLoadingOlder}
-      onLoadNewer={onLoadNewer}
-      windowAtLiveEdge={windowAtLiveEdge}
-      onJumpToLatest={onJumpToLatest}
-      isHistoryComplete={isHistoryComplete}
-      historyUnavailable={historyUnavailable}
-      gaps={gaps}
-      onCatchUpHistory={onCatchUpHistory}
-      isCatchingUp={isCatchingUp}
-      isLoading={isInitialLoading}
-      loadingState={
+      loading={isInitialLoading ? (
         <div className="flex-1 flex items-center justify-center text-fluux-muted">
           <div className="flex items-center gap-2">
             <Loader2 className="size-5 animate-spin" />
             <span>{t('chat.loadingMessages')}</span>
           </div>
         </div>
-      }
+      ) : undefined}
     />
   )
 })
@@ -888,8 +622,8 @@ interface ChatMessageBubbleProps {
   message: Message
   showAvatar: boolean
   isGroupEnd: boolean
-  /** Own-message run key (see ownGroupKey); undefined for incoming/solo rows. */
-  ownGroupKey?: string
+  /** Security context of this row's group header (see MessageBubble's groupSecurityContext). */
+  groupSecurityContext?: Message['securityContext']
   avatar?: string
   ownAvatar?: string | null
   ownNickname?: string | null
@@ -901,7 +635,7 @@ interface ChatMessageBubbleProps {
   onReply: (message: Message) => void
   onEdit: (message: Message) => void
   isLastOutgoing: boolean
-  isLastMessage: boolean
+  replyDisabled?: boolean
   hideToolbar?: boolean
   // Receives the row's own id so the row can be passed a STABLE handler (the id
   // is bound inside the row, not via a per-render closure in the parent).
@@ -934,7 +668,7 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
   message,
   showAvatar,
   isGroupEnd,
-  ownGroupKey,
+  groupSecurityContext,
   avatar,
   ownAvatar,
   ownNickname,
@@ -946,7 +680,7 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
   onReply,
   onEdit,
   isLastOutgoing,
-  isLastMessage,
+  replyDisabled,
   hideToolbar,
   onReactionPickerChange,
   retractMessage,
@@ -1012,7 +746,7 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
       if (originalMsg) {
         return contactsByJid.get(getBareJid(originalMsg.from))?.name || getLocalPart(originalMsg.from)
       }
-      return fallbackId ? getLocalPart(fallbackId) : 'Unknown'
+      return fallbackId ? getLocalPart(fallbackId) : t('contacts.unknown')
     },
     (originalMsg, fallbackId, dark) => {
       // Own messages: use the dedicated AA-safe self color
@@ -1036,6 +770,7 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
         avatarIdentifier: senderId || 'unknown',
       }
     },
+    t,
     isDarkMode
   )
 
@@ -1055,13 +790,13 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
         message={message}
         showAvatar={showAvatar}
         isGroupEnd={isGroupEnd}
-        ownGroupKey={ownGroupKey}
+        groupSecurityContext={groupSecurityContext}
         isSelected={isSelected}
         hasKeyboardSelection={hasKeyboardSelection}
         showToolbarForSelection={showToolbarForSelection}
         hideToolbar={hideToolbar}
         isLastOutgoing={isLastOutgoing}
-        isLastMessage={isLastMessage}
+        replyDisabled={replyDisabled}
         isDarkMode={isDarkMode}
         isHovered={isHovered}
         onMouseEnter={() => rowId && onMouseEnter?.(rowId)}
@@ -1087,7 +822,13 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
         onReply={() => onReply(message)}
         onEdit={() => onEdit(message)}
         onDelete={async () => setShowDeleteConfirm(true)}
-        onRetry={message.deliveryError ? () => { void retryMessage(conversationId, message.id) } : undefined}
+        onRetry={message.deliveryError ? () => {
+          retryMessage(conversationId, message.id).catch((err: unknown) => {
+            const key = encryptionSendErrorKey(err)
+            if (key) useToastStore.getState().addToast('error', t(key))
+            else console.error('Failed to resend message:', err)
+          })
+        } : undefined}
         onMediaLoad={onMediaLoad}
         replyContext={replyContext}
         onReactionPickerChange={(isOpen) => rowId && onReactionPickerChange?.(rowId, isOpen)}
@@ -1115,6 +856,7 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
 })
 
 export const MessageInput = memo(function MessageInput({
+  onRegisterDraftResume,
   composerRef,
   textareaRef,
   conversationId,
@@ -1153,6 +895,7 @@ export const MessageInput = memo(function MessageInput({
   onEncryptionClick,
   isDarkMode,
 }: {
+  onRegisterDraftResume?: RegisterDraftResume
   composerRef: React.RefObject<MessageComposerHandle | null>
   textareaRef?: React.RefObject<HTMLTextAreaElement | null>
   conversationId: string
@@ -1163,7 +906,7 @@ export const MessageInput = memo(function MessageInput({
   onCancelReply: () => void
   editingMessage: Message | null
   onCancelEdit: () => void
-  sendMessage: (to: string, body: string, options?: { replyTo?: { id: string; to?: string; fallback?: { author: string; body: string; fromEncrypted?: boolean } }; attachment?: import('@fluux/sdk').FileAttachment }) => Promise<string>
+  sendMessage: (to: string, body: string, options?: { replyTo?: { message: Message }; attachment?: import('@fluux/sdk').FileAttachment }) => Promise<string>
   sendCorrection: (conversationId: string, messageId: ChatMessageTarget, newBody: string, attachment?: import('@fluux/sdk').FileAttachment) => Promise<void>
   retractMessage: (conversationId: string, messageId: ChatMessageTarget) => Promise<void>
   sendChatState: (to: string, state: import('@fluux/sdk').ChatStateNotification, type?: 'chat' | 'groupchat') => Promise<void>
@@ -1175,7 +918,7 @@ export const MessageInput = memo(function MessageInput({
   clearFirstNewMessageId: (conversationId: string) => void
   contactsByJid: Map<string, ContactIdentity>
   onComposingChange?: (isComposing: boolean) => void
-  sendEasterEgg: (to: string, type: 'chat' | 'groupchat', animation: string) => Promise<void>
+  sendEasterEgg: ReturnType<typeof useChatActive>['sendEasterEgg']
   isConnected: boolean
   onEditLastMessage?: () => void
   uploadState?: { isUploading: boolean; progress: number; error: string | null; clearError: () => void }
@@ -1196,9 +939,8 @@ export const MessageInput = memo(function MessageInput({
   const { t } = useTranslation()
   const openWebUnlockDialog = useWebUnlockDialogStore((s) => s.openWebUnlockDialog)
 
-  // Slash commands. A 1:1 chat supports /me, /say, /help, and /christmas; the
-  // room-only commands are context-gated out of this 'chat' context, so their
-  // sdk methods are never reached (they throw defensively if ever called).
+  // The registry gates out room-only commands before dispatch. The room
+  // operations below also reject calls in case that gate is bypassed.
   const [helpOpen, setHelpOpen] = useState(false)
   const chatCommandContext = useMemo<CommandContext>(() => {
     const notInRoom = async () => {
@@ -1218,20 +960,29 @@ export const MessageInput = memo(function MessageInput({
         invite: notInRoom,
       },
       ui: { openInviteModal: () => {}, openRoomConfig: () => {}, openHelp: () => setHelpOpen(true) },
-      app: { sendEasterEgg: (animation) => sendEasterEgg(conversationId, type, animation) },
+      app: { sendEasterEgg: (animation) => sendEasterEgg(conversationId, animation) },
       resolveNick: () => undefined,
       t,
     }
-  }, [conversationId, type, sendEasterEgg, t])
+  }, [conversationId, sendEasterEgg, t])
   const { resolveInput, classifyInput } = useSlashCommands(chatCommandContext)
 
   // Draft persistence - saves on conversation change, restores on load
-  const [text, setText, consumeDraft] = useConversationDraft({
+  const [text, setText, consumeDraft, , restoreMessageDraft] = useConversationDraft({
     conversationId,
     draftOperations: { owner: chatStore, getDraft, setDraft, clearDraft },
     composerRef,
     editingConversationId: editingMessage?.conversationId,
   })
+
+  useDraftResumeTarget(onRegisterDraftResume, 'chat', conversationId,
+    editingMessage?.conversationId === conversationId ? 'edit' : null,
+    editingMessage?.conversationId === conversationId ? editingMessage : null,
+    () => {
+      if (!restoreMessageDraft()) return false
+      onCancelEdit()
+      return true
+    })
 
   // Convert Message to ReplyInfo for the composer
   // XEP-0461: for chat-type messages, use the client-generated id (not stanza-id, which is only for groupchat)
@@ -1263,7 +1014,7 @@ export const MessageInput = memo(function MessageInput({
     ? {
         id: editingMessage.id,
         rowId: messageRowId(editingMessage),
-        body: editingMessage.body,
+        ...editableForward(editingMessage),
         attachment: editingMessage.attachment,
       }
     : null
@@ -1292,6 +1043,22 @@ export const MessageInput = memo(function MessageInput({
       return false
     }
 
+    // Nothing can be sent while every key of the contact waits for the user's
+    // decision or for trust data of an earlier version or of the account's
+    // other devices, or was refused:
+    // the SDK refuses to encrypt and never falls back to plaintext. Stop here
+    // so a staged file is not uploaded unencrypted.
+    const sendBlock = encryptionSendBlock(encryptionState)
+    if (sendBlock) {
+      const toast = {
+        'distrusted': 'chat.encryption.sendBlockedKeysDistrusted',
+        'trust-pending': 'chat.encryption.sendBlockedTrustPending',
+        'awaiting-decision': 'chat.encryption.sendBlockedKeyChanged',
+      }[sendBlock]
+      useToastStore.getState().addToast('error', t(toast))
+      return false
+    }
+
     // Unarchive conversation if archived (user is actively chatting)
     // and switch to Messages view to see it in the main list
     if (type === 'chat' && isArchived(conversationId)) {
@@ -1299,17 +1066,8 @@ export const MessageInput = memo(function MessageInput({
       onSwitchToMessages?.(conversationId)
     }
 
-    // Include reply info if replying to a message (with XEP-0428 fallback for compatibility)
-    // SDK resolves stanzaId vs id for the protocol reference (XEP-0461)
-    let replyTo: { id: string; to: string; fallback?: { author: string; body: string; fromEncrypted?: boolean } } | undefined
-    if (replyingTo) {
-      const authorName = contactsByJid.get(getBareJid(replyingTo.from))?.name || getLocalPart(replyingTo.from)
-      replyTo = {
-        id: replyingTo.id,
-        to: replyingTo.from,
-        fallback: { author: authorName, body: replyingTo.body, fromEncrypted: isEncryptedSource(replyingTo) }
-      }
-    }
+    // The SDK quotes the message for clients that cannot render the reply.
+    const replyTo = replyingTo ? { message: replyingTo } : undefined
 
     // If there's a pending attachment, upload it first (privacy: only upload when user explicitly sends).
     // When the conversation is E2EE-active we encrypt the file bytes
@@ -1375,7 +1133,6 @@ export const MessageInput = memo(function MessageInput({
         onComposingChange={onComposingChange}
         onConsumeDraft={consumeDraft}
         onSend={(text) => trackSend(handleSend(text))}
-        onSendEasterEgg={(animation) => sendEasterEgg(conversationId, type, animation)}
         onSendTypingState={handleTypingState}
         typingNotificationsEnabled={true}
         onFileSelect={onFileSelect}

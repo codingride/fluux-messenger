@@ -17,11 +17,25 @@ details.
 ### OMEMO (in development, not released)
 
 The primary value of OMEMO is interoperability with third-party XMPP clients (Conversations,
-Dino, Gajim, Monal). Work is on the `features/omemo` branch: a clean-room TypeScript
+Dino, Gajim, Monal). The OMEMO 2 library (`packages/omemo`) and its plugin adapter
+(`packages/omemo-plugin`) are on main but not registered in the app, so Fluux saves no OMEMO key
+and sends no OMEMO message. The one visible part is Settings → Encryption → OMEMO, which lists the account's
+OMEMO 2 and legacy devices and removes one after confirmation, without the plugin. The remaining work (desktop wiring with a sealed key store, per-device
+verification, trust redesigned for key sets) is still on the `features/omemo` branch. The library is a clean-room TypeScript
 implementation of X3DH and the Double Ratchet, built only on permissively licensed primitives
 so that no GPL or AGPL code we don't own enters the client. OMEMO 2 (`urn:xmpp:omemo:2`) comes
 first, followed by the legacy `eu.siacs.conversations.axolotl` envelope, which most clients
-still use. The branch has not been merged and is not scheduled for a release.
+still use. OMEMO is not scheduled for a release.
+
+Crossed session starts: when two devices start a conversation at the same moment, the exchange
+whose initiator identity key sorts higher wins on both ends. The winner keeps its session when the
+loser's first message arrives late, including after the winner already received a reply, for up to
+one hour after that reply (`CROSSED_START_WINDOW_MS`). The late message is still read, from a
+session that is never stored, and nothing is written until it authenticates. No older session is
+kept: a key exchange from a device that really lost its state keeps being resent, and the first
+copy after the window replaces the session as before. Known limit: a lost-state device with a
+lower-sorting identity that restarts within that hour of a confirmed session waits for the window
+to end before its new session takes over.
 
 ### MLS (future)
 
@@ -144,8 +158,13 @@ Sequence:
 
 ### 3: Voice / video
 
-1. 1:1 desktop calls via Jingle, bounded scope, ships independently
-2. Group calls via LiveKit SFU (already decided), larger investment, sequenced after 1:1
+1. [Internal LiveKit pilot](LIVEKIT_CALLING_PILOT.md): one-to-one voice and video between
+   Fluux clients on a self-hosted server. Start with an allowlisted web build and
+   foreground-only ringing. Use the trial to learn about call setup, media quality,
+   permissions and cleanup.
+2. Group calls remain planned on the LiveKit SFU after the one-to-one pilot.
+3. Revisit broader platform support and Jingle interoperability after the pilot.
+   The pilot neither implements Jingle nor sets the long-term calling protocol.
 
 ### 4: MLS
 

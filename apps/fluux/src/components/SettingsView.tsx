@@ -17,22 +17,28 @@ import {
   McpSettings,
   SETTINGS_CATEGORIES,
   resolveSettingsCategory,
+  resolveEncryptionSubPage,
+  ENCRYPTION_SUB_PAGE_LABEL_KEYS,
 } from './settings-components'
 import { ArrowLeft } from 'lucide-react'
 
 interface SettingsViewProps {
   onBack?: () => void
+  /** Leaves an encryption method screen for the overview; defaults to a plain navigation. */
+  onSubPageBack?: () => void
+  /** Draws the category's root screen even when the route names a sub-page. */
+  showOverview?: boolean
 }
 
 /**
  * Settings content view - renders the content for the selected settings category.
  * The settings category list is now in the main Sidebar component.
  */
-export function SettingsView({ onBack }: SettingsViewProps) {
+export function SettingsView({ onBack, onSubPageBack, showOverview = false }: SettingsViewProps) {
   detectRenderLoop('SettingsView')
   const { t } = useTranslation()
   const { dragRegionProps } = useWindowDrag()
-  const { settingsCategory } = useRouteSync()
+  const { settingsCategory, settingsSubPage, navigateToSettings } = useRouteSync()
 
   // Current category: default to profile if none specified, and fall back to
   // profile when the URL names a category this platform doesn't offer (e.g. a
@@ -43,6 +49,12 @@ export function SettingsView({ onBack }: SettingsViewProps) {
   const activeCategoryConfig = SETTINGS_CATEGORIES.find(cat => cat.id === activeCategory)
   const CategoryIcon = activeCategoryConfig?.icon
   const categoryLabel = activeCategoryConfig?.labelKey ? t(activeCategoryConfig.labelKey) : t('settings.title')
+
+  // Encryption has a screen per method behind its overview; an unknown one shows the overview.
+  const encryptionSubPage = activeCategory === 'encryption' && !showOverview ? resolveEncryptionSubPage(settingsSubPage) : null
+  const headerLabel = encryptionSubPage ? t(ENCRYPTION_SUB_PAGE_LABEL_KEYS[encryptionSubPage]) : categoryLabel
+  // The category summary describes the category's root screen, not one of its sub-pages.
+  const categoryDescription = activeCategoryConfig && !encryptionSubPage ? t(activeCategoryConfig.descriptionKey) : null
 
   // Render settings content based on active category
   const renderContent = () => {
@@ -68,7 +80,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
       case 'storage':
         return <StorageSettings />
       case 'encryption':
-        return <EncryptionSettings />
+        return <EncryptionSettings subPage={encryptionSubPage} />
       case 'mcp':
         return <McpSettings />
       case 'advanced':
@@ -81,29 +93,47 @@ export function SettingsView({ onBack }: SettingsViewProps) {
   return (
     <div className="h-full flex flex-col bg-fluux-chat">
       {/* Header */}
-      <div className="h-14 px-4 flex items-center border-b border-fluux-bg shadow-sm" {...dragRegionProps}>
-        {/* Back button - mobile only */}
-        {onBack && (
+      <div className="pane-header-min shrink-0 px-4 flex items-center border-b border-fluux-bg shadow-sm" {...dragRegionProps}>
+        {/* Back to the Encryption overview, at every width */}
+        {encryptionSubPage && (
           <button
             type="button"
-            onClick={onBack}
-            className="p-1 -ms-1 me-2 rounded hover:bg-fluux-hover md:hidden tap-target"
+            onClick={onSubPageBack ?? (() => navigateToSettings('encryption', { replace: true }))}
+            className="shrink-0 p-1 -ms-1 me-2 rounded hover:bg-fluux-hover tap-target"
             aria-label={t('common.back')}
           >
             <ArrowLeft className="size-5 text-fluux-muted rtl-mirror" />
           </button>
         )}
-        {CategoryIcon && <CategoryIcon className="size-5 text-fluux-muted me-2" />}
-        <h2 className="font-semibold text-fluux-text">{categoryLabel}</h2>
+        {/* Back button - mobile only */}
+        {onBack && !encryptionSubPage && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="shrink-0 p-1 -ms-1 me-2 rounded hover:bg-fluux-hover multi-pane:hidden tap-target"
+            aria-label={t('common.back')}
+          >
+            <ArrowLeft className="size-5 text-fluux-muted rtl-mirror" />
+          </button>
+        )}
+        {CategoryIcon && <CategoryIcon className="size-5 shrink-0 text-fluux-muted me-2" />}
+        <div className="pane-header-text min-w-0 py-2 md:py-0">
+          <h2 className="type-view-title text-fluux-text truncate !leading-tight">{headerLabel}</h2>
+          {categoryDescription && (
+            <p className="text-xs text-fluux-muted break-words md:truncate">{categoryDescription}</p>
+          )}
+        </div>
       </div>
 
-      {/* Content. Profile uses edge-to-edge hero (handles its own padding);
-          other categories center a narrow column inside p-6. */}
+      {/* Content. Profile uses an edge-to-edge hero that handles its own padding
+          and width; every other category fills one shared reading column. */}
       <div className="flex-1 overflow-y-auto">
         {activeCategory === 'profile' ? (
           <div className="py-6">{renderContent()}</div>
         ) : (
-          <div className="p-6 flex flex-col items-center">{renderContent()}</div>
+          <div className="px-4 py-6 md:px-8 md:py-8">
+            <div className="w-full max-w-2xl mx-auto">{renderContent()}</div>
+          </div>
         )}
       </div>
     </div>

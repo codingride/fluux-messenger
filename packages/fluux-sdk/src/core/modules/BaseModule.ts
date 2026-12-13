@@ -1,9 +1,10 @@
 import { AvatarStateOwner } from '../../utils/avatarState'
-import { getBareJid } from '../jid'
+import { getBareJid, getDomain } from '../jid'
+import { resolveDefaultMucNick } from '../nick'
 import type { DeferredDecryptEngine } from '../e2ee/deferredDecrypt'
 import { captureStorageScope } from '../../utils/storageScope'
 import type { Client, Element } from '@xmpp/client'
-import type { StoreBindings, ClientEvents, SDKEvents, StorageAdapter, ProxyAdapter, PrivacyOptions } from '../types'
+import type { StoreBindings, ClientEvents, SDKEvents, StorageAdapter, ProxyAdapter, PrivacyOptions, RoomMessage } from '../types'
 import type { E2EEManager } from '../e2ee'
 import type { PresenceReader } from '../presenceReader'
 import type { FastTokenStorageAdapter } from '../fastTokenStorage'
@@ -19,6 +20,16 @@ import type { FastTokenStorageAdapter } from '../fastTokenStorage'
 export interface ModuleDependencies {
   avatarState?: AvatarStateOwner
   stores: StoreBindings | null
+  /** Room-only peer marker port; the base must not depend on its concrete module. */
+  getRoomReadMarkers?: () => {
+    captureReplayBoundary?(): () => boolean
+    mayQualify(roomJid: string): boolean
+    ensureEligible(roomJid: string): Promise<boolean>
+    recordArchiveOrder(roomJid: string, ids: readonly string[], cursor?: { before?: string; after?: string }, replayCurrent?: () => boolean): void
+    receive(roomJid: string, stanza: Element, additional?: readonly RoomMessage[], archived?: boolean, replayCurrent?: () => boolean): Promise<void>
+  }
+  /** Reuse the archive's existing positive purged-anchor classification. */
+  lookUpRoomArchiveAnchor?: (roomJid: string, archiveId: string) => Promise<{ kind: 'found' | 'absent' | 'unknown' }>
   flushRoomOccupants?: (roomJid?: string) => void
   waitForRoomOccupants?: (roomJid: string) => Promise<void>
   /**
@@ -27,7 +38,8 @@ export interface ModuleDependencies {
    * connection store binding. Always provided (defaults to a headless reader).
    */
   presence: PresenceReader
-  sendStanza: (stanza: Element) => Promise<void>
+  /** Run beforeWrite synchronously after preflight, immediately before the stream write. */
+  sendStanza: (stanza: Element, beforeWrite?: () => void) => Promise<void>
   sendIQ: (iq: Element, timeoutMs?: number) => Promise<Element>
   getCurrentJid: () => string | null
   emit: <K extends keyof ClientEvents>(
@@ -39,6 +51,8 @@ export interface ModuleDependencies {
    * See createStoreBindings for the event-to-store mapping and update timing.
    */
   emitSDK: <K extends keyof SDKEvents>(event: K, payload: SDKEvents[K]) => void
+  /** A Retry is sending this chat message. Call the result once it is in the stream, or could not be sent. */
+  beginMessageRetry?: (to: string, messageId: string) => (sent: boolean) => void
   /** The underlying xmpp.js client, or null when no session is live. */
   getXmpp: () => Client | null
   /**
@@ -57,6 +71,15 @@ export interface ModuleDependencies {
    * Used by Connection module for native TCP/TLS connections.
    */
   proxyAdapter?: ProxyAdapter
+  /** Try to restore a previously unreadable chat snapshot before a transport starts. */
+  retryUnloadedChatAccount?: (jid: string) => void
+  /** Read the current per-account requirement before every new connection attempt; errors fail closed. */
+  getMinimumConnectionLevel?: (jid: string) => number
+  /**
+   * A per-account number the host changes to retire sign-ins already started: an attempt or logout
+   * that began under another number sends no credential, even once the same level is readable again.
+   */
+  getMinimumConnectionRevision?: (jid: string) => number
   /**
    * Register a MAM query collector.
    * The collector will be called for each incoming stanza while active.
@@ -76,6 +99,8 @@ export interface ModuleDependencies {
    * callbacks are ready for plugin registration.
    */
   getE2EEManager?: () => E2EEManager | null
+  /** Bare-account observation must be confirmed before trusting or publishing On. */
+  ensureRoomReadSubscription?: (node: string, current: () => boolean, newNode?: boolean, room?: string) => Promise<boolean>
   recoverCorrection?: DeferredDecryptEngine['recoverCorrection']
   /**
    * Pull-based predicate: "is automatic reconnection currently allowed?"
@@ -84,6 +109,12 @@ export interface ModuleDependencies {
    * Defaults to always-allowed when omitted.
    */
   shouldAutoReconnect?: () => boolean
+  /**
+   * The server accepted a new password for this account: later authentications
+   * of the session (every reconnect) use it instead of the one given at connect.
+   * Wired by XMPPClient to the Connection module; used by Profile.changePassword.
+   */
+  adoptChangedPassword?: (accountJid: string, password: string) => void
 }
 
 /**
@@ -125,6 +156,31 @@ export abstract class BaseModule {
   protected getRoomWithOccupants(roomJid: string) {
     this.deps.flushRoomOccupants?.(roomJid)
     return this.deps.stores?.room.getRoom(roomJid)
+  }
+
+  /**
+   * Whether an incoming address is a room, from what this session knows: a
+   * room Fluux holds, or an address on the account's own room service. Asks
+   * no one, so a stranger's stanza cannot make the client reveal it is online,
+   * and never goes by the server's name: people have accounts on chat.* too.
+   */
+  protected isKnownRoomAddress(bareJid: string): boolean {
+    const stores = this.deps.stores
+    if (!stores) return false
+    if (stores.room.getRoom(bareJid)) return true
+    const roomService = stores.admin.getMucServiceJid()
+    return !!roomService && getDomain(bareJid).toLowerCase() === roomService.toLowerCase()
+  }
+
+  /**
+   * The nickname to join a room with when its bookmark stores none: the
+   * profile username, then the account's local part (see
+   * resolveDefaultMucNick). Every source of a room's bookmark uses it, so a
+   * room Fluux is not in joins with the same nickname whichever arrives last.
+   */
+  protected defaultMucNick(): string {
+    const connection = this.deps.stores?.connection
+    return resolveDefaultMucNick(connection?.getOwnNickname?.(), connection?.getJid?.()) || 'user'
   }
 
   protected captureQuery() {
